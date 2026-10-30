@@ -8,7 +8,8 @@ Use a restrained fantasy parchment style. Keep the interface professional, reada
 
 `src/app.css` owns the global design tokens and base styles.
 
-- Account pages use the light parchment surface: `--paper`, `--paper-raised`, and `--paper-deep`.
+- Account pages use light parchment by default, with a dark theme option. Both use `--paper`, `--paper-raised`, and `--paper-deep`.
+- The first visit follows the device color preference. The theme control saves a manual choice in local storage.
 - The table uses `--surface-table` and `--surface-table-raised` behind its parchment controls.
 - Use `--ink` for text and `--ink-muted` for supporting text. Keep text contrast strong.
 - Use `--line` for separators and `--line-strong` for control borders.
