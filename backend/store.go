@@ -13,17 +13,17 @@ type Store struct {
 }
 
 type Account struct {
-	ID          string
-	Email       string
-	DisplayName string
-	CreatedAt   time.Time
+	ID          string    `json:"id"`
+	Email       string    `json:"email"`
+	DisplayName string    `json:"display_name"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type Campaign struct {
-	ID             string
-	Name           string
-	OwnerAccountID string
-	CreatedAt      time.Time
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	OwnerAccountID string    `json:"owner_account_id"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 type MembershipRole string

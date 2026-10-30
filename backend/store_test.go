@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -69,5 +70,142 @@ func TestStoreOperationsAndConstraints(t *testing.T) {
 	}
 	if err := store.AddMembership(ctx, campaign.ID, owner.ID, "owner"); err == nil {
 		t.Fatal("AddMembership accepted an invalid role")
+	}
+}
+
+func TestAuthInvitesAndSessions(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	owner, campaign, err := store.CreateOwner(ctx, "owner-"+suffix+"@example.invalid", "Owner", "owner-password", "Campaign")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CheckLogin(ctx, owner.Email, "wrong-password"); err == nil {
+		t.Fatal("wrong password succeeded")
+	}
+	session, err := store.CreateSession(ctx, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if account, err := store.SessionAccount(ctx, session); err != nil || account.ID != owner.ID {
+		t.Fatalf("session lookup: account=%+v err=%v", account, err)
+	}
+	if err := store.ResetPassword(ctx, owner.Email, "updated-password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SessionAccount(ctx, session); err == nil {
+		t.Fatal("password reset left an old session valid")
+	}
+	if _, err := store.CheckLogin(ctx, owner.Email, "updated-password"); err != nil {
+		t.Fatalf("new password failed: %v", err)
+	}
+	session, err = store.CreateSession(ctx, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SessionAccount(ctx, session); err == nil {
+		t.Fatal("deleted session remained valid")
+	}
+
+	nonOwner, err := store.CreateAccount(ctx, "other-"+suffix+"@example.invalid", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CheckLogin(ctx, nonOwner.Email, "any-password"); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("account without password hash logged in: %v", err)
+	}
+	if _, err := store.CreateInvite(ctx, campaign.ID, nonOwner.ID, RolePlayer); err == nil {
+		t.Fatal("non-owner created invite")
+	}
+	invite, err := store.CreateInvite(ctx, campaign.ID, owner.ID, RolePlayer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newAccount, err := store.AcceptInviteNewAccount(ctx, invite, "new-"+suffix+"@example.invalid", "New player", "player-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.InviteInfo(ctx, invite); err == nil {
+		t.Fatal("used invite remained available")
+	}
+	if _, err := store.AcceptInviteNewAccount(ctx, invite, "second-"+suffix+"@example.invalid", "Second", "player-password"); err == nil {
+		t.Fatal("invite was used twice")
+	}
+	members, err := store.CampaignMembers(ctx, campaign.ID, owner.ID)
+	if err != nil || len(members) != 2 {
+		t.Fatalf("members=%v err=%v", members, err)
+	}
+	if memberships, err := store.ListMyCampaigns(ctx, newAccount.ID); err != nil || len(memberships) != 1 {
+		t.Fatalf("campaigns=%v err=%v", memberships, err)
+	}
+
+	otherInvite, err := store.CreateInvite(ctx, campaign.ID, owner.ID, RoleDM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AcceptInviteExisting(ctx, otherInvite, nonOwner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AcceptInviteExisting(ctx, otherInvite, nonOwner.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second accept error=%v", err)
+	}
+	alreadyInvite, err := store.CreateInvite(ctx, campaign.ID, owner.ID, RolePlayer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AcceptInviteExisting(ctx, alreadyInvite, nonOwner.ID); !errors.Is(err, ErrAlreadyMember) {
+		t.Fatalf("existing member error=%v", err)
+	}
+	if _, err := store.InviteInfo(ctx, alreadyInvite); err != nil {
+		t.Fatalf("member rejection consumed invite: %v", err)
+	}
+	if err := store.DeleteAccountSessions(ctx, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInviteConcurrentAccept(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	owner, campaign, err := store.CreateOwner(ctx, "concurrent-owner-"+suffix+"@example.invalid", "Owner", "owner-password", "Campaign")
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := store.CreateInvite(ctx, campaign.ID, owner.ID, RolePlayer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func(i int) {
+			<-start
+			_, e := store.AcceptInviteNewAccount(ctx, invite, fmt.Sprintf("race-%d-%s@example.invalid", i, suffix), "Race", "player-password")
+			results <- e
+		}(i)
+	}
+	close(start)
+	first, second := <-results, <-results
+	if (first == nil) == (second == nil) {
+		t.Fatalf("concurrent accepts returned %v and %v", first, second)
 	}
 }

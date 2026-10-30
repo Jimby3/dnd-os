@@ -41,7 +41,7 @@ services:
       LIQUIBASE_COMMAND_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       LIQUIBASE_COMMAND_USERNAME: ${POSTGRES_USER}
       LIQUIBASE_COMMAND_PASSWORD: ${POSTGRES_PASSWORD}
-      LIQUIBASE_COMMAND_CHANGELOG_FILE: 001_accounts_campaigns.sql
+      LIQUIBASE_COMMAND_CHANGELOG_FILE: changelog.yaml
     volumes:
       - ./db/changelog:/liquibase/changelog:ro
     depends_on:
@@ -52,6 +52,10 @@ services:
     build: ./frontend
     image: dnd-os-frontend:latest
     restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8080
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: x-forwarded-host
     ports:
       - "127.0.0.1:3110:3000"
     depends_on:

@@ -80,9 +80,9 @@ docker run --rm --network dnd-os_default \
   -v "$PWD/backend:/src" -w /src golang:1.27-alpine go test ./...
 ```
 
-The test checks account creation, email uniqueness, campaign ownership, both
-foreign keys, duplicate memberships, and invalid membership roles. Remove the
-disposable database after the checks:
+The tests check account and campaign constraints, password hashing, sessions,
+invite registration and login, single-use behavior, concurrent accepts, and
+the login rate limit. Remove the disposable database after the checks:
 
 ```sh
 docker rm -f dnd-os-task300-test
@@ -99,3 +99,30 @@ curl -f http://127.0.0.1:3110/
 
 - Issues: [`Jimby3/backlog`, label `project/dnd-os`](https://github.com/Jimby3/backlog/issues?q=label%3Aproject%2Fdnd-os).
 - Parent issue: [#297](https://github.com/Jimby3/backlog/issues/297).
+
+## Account setup
+
+Apply migrations before the first login:
+
+```sh
+docker compose --profile tools run --rm liquibase update
+```
+
+Create the first owner and campaign. The command prompts for a password. It also accepts a password from standard input.
+
+```sh
+docker compose exec -it backend /backend create-owner \
+  --email owner@example.com --name "Campaign Owner" --campaign "My Campaign"
+```
+
+Reset an account password. This removes all of that account's sessions.
+
+```sh
+docker compose exec -it backend /backend reset-password --email owner@example.com
+```
+
+Run the Go command in the integration checks section against its disposable database. Then run the frontend checks:
+
+```sh
+cd frontend && npm run check && npm run build
+```

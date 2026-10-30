@@ -1,0 +1,5 @@
+databaseChangeLog:
+  - include:
+      file: 001_accounts_campaigns.sql
+  - include:
+      file: 002_auth_invites.sql

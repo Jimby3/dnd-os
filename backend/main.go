@@ -1,13 +1,314 @@
 package main
 
 import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/term"
 )
 
+type app struct {
+	store    *Store
+	failures *failureLimiter
+}
+type failureLimiter struct {
+	mu      sync.Mutex
+	entries map[string][]time.Time
+}
+
+func newFailureLimiter() *failureLimiter { return &failureLimiter{entries: map[string][]time.Time{}} }
+func (l *failureLimiter) blocked(ip string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	recent := l.entries[ip][:0]
+	for _, t := range l.entries[ip] {
+		if now.Sub(t) < 15*time.Minute {
+			recent = append(recent, t)
+		}
+	}
+	l.entries[ip] = recent
+	return len(recent) >= 10
+}
+func (l *failureLimiter) failed(ip string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.entries[ip] = append(l.entries[ip], now)
+}
+
 func main() {
-	http.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.Write([]byte("ok"))
-	})
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	if len(os.Args) > 1 && (os.Args[1] == "create-owner" || os.Args[1] == "reset-password") {
+		runCLI(os.Args[1:])
+		return
+	}
+	store, err := NewStore(context.Background())
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer store.Close()
+	a := &app{store: store, failures: newFailureLimiter()}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	mux.HandleFunc("POST /api/login", a.login)
+	mux.HandleFunc("POST /api/logout", a.logout)
+	mux.HandleFunc("GET /api/me", a.me)
+	mux.HandleFunc("GET /api/campaigns", a.campaigns)
+	mux.HandleFunc("GET /api/campaigns/{id}", a.campaign)
+	mux.HandleFunc("POST /api/campaigns/{id}/invites", a.createInvite)
+	mux.HandleFunc("GET /api/invites/{token}", a.inviteInfo)
+	mux.HandleFunc("POST /api/invites/{token}/register", a.registerInvite)
+	mux.HandleFunc("POST /api/invites/{token}/join", a.joinInvite)
+	log.Fatal(http.ListenAndServe(":8080", mux))
+}
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func decode(r *http.Request, v any) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
+	defer r.Body.Close()
+	return json.NewDecoder(r.Body).Decode(v)
+}
+func (a *app) account(w http.ResponseWriter, r *http.Request) (Account, bool) {
+	h := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	u, err := a.store.SessionAccount(r.Context(), h)
+	if err != nil {
+		writeJSON(w, 401, map[string]string{"error": "login required"})
+		return Account{}, false
+	}
+	return u, true
+}
+func (a *app) login(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if decode(r, &in) != nil {
+		writeJSON(w, 400, map[string]string{"error": "invalid request"})
+		return
+	}
+	ip := r.Header.Get("X-Client-IP")
+	if ip == "" {
+		ip = "unknown"
+	}
+	now := time.Now()
+	if a.failures.blocked(ip, now) {
+		writeJSON(w, 429, map[string]string{"error": "too many failed login attempts"})
+		return
+	}
+	u, err := a.store.CheckLogin(r.Context(), in.Email, in.Password)
+	if err != nil {
+		a.failures.failed(ip, now)
+		writeJSON(w, 401, map[string]string{"error": "invalid email or password"})
+		return
+	}
+	session, err := a.store.CreateSession(r.Context(), u.ID)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not create session"})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"token": session})
+}
+func (a *app) logout(w http.ResponseWriter, r *http.Request) {
+	h := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if err := a.store.DeleteSession(r.Context(), h); err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not end session"})
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+func (a *app) me(w http.ResponseWriter, r *http.Request) {
+	if u, ok := a.account(w, r); ok {
+		writeJSON(w, 200, u)
+	}
+}
+func (a *app) campaigns(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.account(w, r)
+	if !ok {
+		return
+	}
+	items, err := a.store.ListMyCampaigns(r.Context(), u.ID)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not list campaigns"})
+		return
+	}
+	writeJSON(w, 200, items)
+}
+func (a *app) campaign(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.account(w, r)
+	if !ok {
+		return
+	}
+	members, err := a.store.CampaignMembers(r.Context(), r.PathValue("id"), u.ID)
+	if errors.Is(err, ErrForbidden) {
+		writeJSON(w, 403, map[string]string{"error": "campaign membership required"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not load campaign"})
+		return
+	}
+	var campaign Campaign
+	if err = a.store.pool.QueryRow(r.Context(), `SELECT id,name,owner_account_id,created_at FROM campaigns WHERE id=$1`, r.PathValue("id")).Scan(&campaign.ID, &campaign.Name, &campaign.OwnerAccountID, &campaign.CreatedAt); err != nil {
+		writeJSON(w, 404, map[string]string{"error": "campaign not found"})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"campaign": campaign, "members": members})
+}
+func (a *app) createInvite(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.account(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Role MembershipRole `json:"role"`
+	}
+	if decode(r, &in) != nil {
+		writeJSON(w, 400, map[string]string{"error": "invalid request"})
+		return
+	}
+	value, err := a.store.CreateInvite(r.Context(), r.PathValue("id"), u.ID, in.Role)
+	if errors.Is(err, ErrForbidden) {
+		writeJSON(w, 403, map[string]string{"error": "only the owner can create invites"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": "could not create invite"})
+		return
+	}
+	writeJSON(w, 201, map[string]string{"token": value})
+}
+func (a *app) inviteInfo(w http.ResponseWriter, r *http.Request) {
+	info, err := a.store.InviteInfo(r.Context(), r.PathValue("token"))
+	if err != nil {
+		writeJSON(w, 404, map[string]string{"error": "invite is invalid or used"})
+		return
+	}
+	writeJSON(w, 200, info)
+}
+func (a *app) registerInvite(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email    string `json:"email"`
+		Name     string `json:"name"`
+		Password string `json:"password"`
+	}
+	if decode(r, &in) != nil {
+		writeJSON(w, 400, map[string]string{"error": "invalid request"})
+		return
+	}
+	u, err := a.store.AcceptInviteNewAccount(r.Context(), r.PathValue("token"), in.Email, in.Name, in.Password)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	session, err := a.store.CreateSession(r.Context(), u.ID)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not create session"})
+		return
+	}
+	writeJSON(w, 201, map[string]any{"token": session, "user": u})
+}
+func (a *app) joinInvite(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if decode(r, &in) != nil {
+		writeJSON(w, 400, map[string]string{"error": "invalid request"})
+		return
+	}
+	ip := r.Header.Get("X-Client-IP")
+	if ip == "" {
+		ip = "unknown"
+	}
+	now := time.Now()
+	if a.failures.blocked(ip, now) {
+		writeJSON(w, 429, map[string]string{"error": "too many failed login attempts"})
+		return
+	}
+	u, err := a.store.CheckLogin(r.Context(), in.Email, in.Password)
+	if err != nil {
+		a.failures.failed(ip, now)
+		writeJSON(w, 401, map[string]string{"error": "invalid email or password"})
+		return
+	}
+	if err = a.store.AcceptInviteExisting(r.Context(), r.PathValue("token"), u.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	session, err := a.store.CreateSession(r.Context(), u.ID)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not create session"})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"token": session, "user": u})
+}
+func writeStoreError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		writeJSON(w, 404, map[string]string{"error": "invite is invalid or used"})
+	case errors.Is(err, ErrAlreadyMember):
+		writeJSON(w, 409, map[string]string{"error": "already a campaign member"})
+	case errors.Is(err, ErrUnauthorized):
+		writeJSON(w, 401, map[string]string{"error": "invalid email or password"})
+	default:
+		writeJSON(w, 400, map[string]string{"error": "request rejected"})
+	}
+}
+func runCLI(args []string) {
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer store.Close()
+	switch args[0] {
+	case "create-owner":
+		f := flag.NewFlagSet("create-owner", flag.ExitOnError)
+		email := f.String("email", "", "owner email")
+		name := f.String("name", "", "owner display name")
+		campaign := f.String("campaign", "", "first campaign name")
+		_ = f.Parse(args[1:])
+		password := readPassword()
+		u, c, err := store.CreateOwner(ctx, *email, *name, password, *campaign)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Created owner %s (%s) and campaign %s (%s)\n", u.DisplayName, u.Email, c.Name, c.ID)
+	case "reset-password":
+		f := flag.NewFlagSet("reset-password", flag.ExitOnError)
+		email := f.String("email", "", "account email")
+		_ = f.Parse(args[1:])
+		password := readPassword()
+		if err = store.ResetPassword(ctx, *email, password); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Password reset for %s\n", *email)
+	}
+}
+func readPassword() string {
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		fmt.Fprint(os.Stderr, "Password: ")
+		password, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			log.Fatal("read password")
+		}
+		return string(password)
+	}
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && len(line) == 0 {
+		log.Fatal("read password from stdin")
+	}
+	return strings.TrimRight(line, "\r\n")
 }
