@@ -18,6 +18,10 @@ Copy `.env.example` to `.env`, then run:
 docker compose up -d --build
 ```
 
+Set `GITHUB_FEEDBACK_TOKEN` in `.env` to a dedicated GitHub token with Issues
+write access to `Jimby3/backlog`. The frontend uses it to create feedback
+issues. The token stays on the server.
+
 Open `https://dnd.jimmyohara.com`. The tunnel routes to the internal frontend
 and backend ports. Postgres has no host port. Data is in `dnd-os-pgdata`.
 

@@ -58,6 +58,7 @@ services:
       PUBLIC_WS_URL: ${PUBLIC_WS_URL:-wss://dnd.jimmyohara.com/ws}
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
+      GITHUB_FEEDBACK_TOKEN: ${GITHUB_FEEDBACK_TOKEN:-}
     ports:
       - "100.112.103.70:3110:3000"
     depends_on:
