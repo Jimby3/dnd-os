@@ -1,0 +1,57 @@
+# dnd-os design guide
+
+## Direction
+
+Use a restrained fantasy parchment style. Keep the interface professional, readable, and easy to navigate. Use warm neutral surfaces, thin borders, serif headings, and small details. Avoid ornate frames and heavy decoration.
+
+## Surfaces and tokens
+
+`src/app.css` owns the global design tokens and base styles.
+
+- Account pages use the light parchment surface: `--paper`, `--paper-raised`, and `--paper-deep`.
+- The table uses `--surface-table` and `--surface-table-raised` behind its parchment controls.
+- Use `--ink` for text and `--ink-muted` for supporting text. Keep text contrast strong.
+- Use `--line` for separators and `--line-strong` for control borders.
+- Use `--accent` for primary actions and `--danger` for errors.
+- Use the spacing, type, radius, shadow, and focus tokens in `app.css` before adding local values.
+- The paper uses a faint CSS gradient and noise filter. Do not add image texture assets.
+
+## Type
+
+Use Cormorant Garamond for headings. Use Source Serif 4 for body text. Both fonts are self-hosted through `@fontsource`. Keep body copy at a readable size and line height.
+
+## Components
+
+Use the small components in `src/lib/ui/` for shared patterns:
+
+- `Button` for actions and action links.
+- `Field` for a label, control, hint, and inline error.
+- `Panel` for focused public forms.
+- `Card` for campaign and supporting content.
+- `Alert` for page and form status.
+- `Badge` for membership roles.
+- `CopyField` for an invite URL with copy feedback.
+- `PageShell` for signed-in navigation, breadcrumbs, and page content.
+
+Do not add a component for a one-off layout. Add a shared component when another page needs the same behavior and structure.
+
+## Navigation and layout
+
+Signed-in account pages use a slim top bar with the dnd-os home link and a native details menu for the account actions. Show breadcrumbs below the bar. Keep `/login`, `/invite/*`, and `/campaigns/*/table` outside this shell.
+
+Use one main heading per page. Group related content with clear section headings. On phone screens, stack columns and controls. Keep tap targets at least 44px high.
+
+## Forms and accessibility
+
+- Keep server validation so forms work without JavaScript.
+- Keep each input's label and autocomplete value.
+- Show errors beside fields when the field is known. Also show a summary alert.
+- Focus the first invalid input after an enhanced form response.
+- Disable submit controls during a request and show a working label.
+- Use native links, buttons, forms, details, and select controls.
+- Preserve visible keyboard focus. Do not rely on color alone to communicate status.
+- Check pages with axe-core and review desktop and phone screenshots.
+
+## Review
+
+Check at 1280px desktop width and 390px phone width. Confirm clear navigation, readable contrast, useful empty and error states, no horizontal overflow, and correct focus order.

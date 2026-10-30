@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
 	plugins: [
 			sveltekit({
-			csrf: { trustedOrigins: ['http://localhost:3110', 'http://127.0.0.1:3110', 'http://home-server.tail7ea870.ts.net:3110', 'http://100.112.103.70:3110'] },
+			csrf: { trustedOrigins: ['http://localhost:3110', 'http://127.0.0.1:3110', 'http://127.0.0.1:3112', 'http://home-server.tail7ea870.ts.net:3110', 'http://100.112.103.70:3110'] },
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 				runes: ({ filename }) =>

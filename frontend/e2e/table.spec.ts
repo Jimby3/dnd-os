@@ -3,12 +3,20 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 
 const email = `task302-${randomUUID()}@example.invalid`;
+const playerEmail = `player-${randomUUID()}@example.invalid`;
 const password = `Task302-${randomUUID()}!`;
 let campaignId = '';
+
+test.afterAll(() => {
+	if (!campaignId) return;
+	execFileSync('docker', ['compose', '-p', 'dnd-os', 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], {
+		input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n`
+	});
+});
 async function login(page: Page, address: string) {
 	await page.goto('/login');
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Password').fill(password);
+	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByLabel('Email').fill(address);
 	await expect(page.getByLabel('Email')).toHaveValue(address);
 	await page.getByRole('button', { name: 'Log in' }).click();
@@ -25,12 +33,15 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
-	const invite = await dm.getByRole('link', { name: /invite\// }).getAttribute('href');
+	const inviteField = dm.getByLabel('Invite link');
+	const invite = await inviteField.count()
+		? await inviteField.inputValue()
+		: await dm.getByRole('link', { name: /invite\// }).getAttribute('href');
 	expect(invite).toBeTruthy();
 	const playerContext: BrowserContext = await browser.newContext();
 	const player = await playerContext.newPage();
 	await player.goto(invite!);
-	await player.getByLabel('Email', { exact: true }).first().fill(`player-${randomUUID()}@example.invalid`);
+	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);
 	await player.getByLabel('Display name').fill('Task 302 Player');
 	await player.getByLabel('Password', { exact: true }).first().fill(password);
 	await player.getByRole('button', { name: 'Create account and join' }).click();

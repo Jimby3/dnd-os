@@ -25,6 +25,12 @@ The Cloudflare tunnel routes the public host to the frontend and backend. Postgr
 
 Issues are in `Jimby3/backlog` with label `project/dnd-os`. Parent issue is 297.
 
+## Frontend design
+
+Read `frontend/docs/DESIGN.md` before changing account, campaign, or table UI.
+Global tokens live in `frontend/src/app.css`, and shared components live in
+`frontend/src/lib/ui/`.
+
 ## Home index
 
 See `/home/jimby/CLAUDE.md`.
