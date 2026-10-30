@@ -18,12 +18,17 @@ Copy `.env.example` to `.env`, then run:
 docker compose up -d --build
 ```
 
-Frontend: `127.0.0.1:3110`. Backend health check: `127.0.0.1:3111/healthz`.
-Postgres has no host port. Data is in the named volume `dnd-os-pgdata`.
+Frontend: `http://home-server.tail7ea870.ts.net:3110`. Backend health check:
+`http://100.112.103.70:3111/healthz`. Both ports bind to the home-server
+Tailscale IP. Connect the browser device to the same tailnet first. Postgres
+has no host port. Data is in the named volume `dnd-os-pgdata`.
 
 The WebSocket room endpoint is `ws://127.0.0.1:3111/ws?campaign=<id>`.
 It uses the login `session` cookie. Set `WS_ORIGINS` to the allowed frontend
 origins. See [backend/PROTOCOL.md](backend/PROTOCOL.md) for message types.
+The table route is `/campaigns/<id>/table`. Set `PUBLIC_WS_URL` when the
+browser must connect to a different WebSocket URL. The DM can use either
+bundled sample map or enter a map URL, add preset tokens, and draw fog.
 
 ## Apply database migrations
 
@@ -143,3 +148,7 @@ Run the Go command in the integration checks section against its disposable data
 ```sh
 cd frontend && npm run check && npm run build
 ```
+
+Run client state tests with `cd frontend && npm test`. Run the browser test
+against the running Compose stack with `cd frontend && npm run test:e2e`.
+The browser test creates throwaway DM and player accounts and a campaign.

@@ -2,6 +2,7 @@
 <svelte:head><title>{data.campaign?.name ?? 'Campaign'} · dnd-os</title></svelte:head>
 {#if data.error}<p role="alert">{data.error}</p>{:else}
 <h1>{data.campaign.name}</h1>
+<p><a href={`/campaigns/${data.campaign.id}/table`}>Open table</a></p>
 <h2>Members</h2><ul>{#each data.members as member}<li>{member.display_name} ({member.email}) · {member.role}</li>{/each}</ul>
 {#if form?.error}<p role="alert">{form.error}</p>{/if}
 {#if data.isOwner}

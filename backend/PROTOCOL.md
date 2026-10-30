@@ -2,7 +2,7 @@
 
 Connect to `GET /ws?campaign=<campaign UUID>` with the `session` cookie from login. The browser origin must appear in `WS_ORIGINS` when that setting is non-empty.
 
-The server sends a `snapshot` after connection and after each `sync` request. A snapshot contains `rev`, `map`, `tokens`, and `fog`. Players do not receive tokens with `hidden: true`.
+The server sends `{type:"snapshot",state:{rev,map,tokens,fog}}` after connection and after each `sync` request. Players do not receive tokens with `hidden: true`.
 
 Clients send JSON objects with `type` and `payload` fields:
 
@@ -17,4 +17,4 @@ Clients send JSON objects with `type` and `payload` fields:
 | `map.set` | `{url,width,height,grid}` | DM |
 | `sync` | `{}` | DM or player |
 
-Accepted changes are broadcast as `{type:"event",rev,change:{type,payload}}`. Invalid or forbidden changes return `error` with a message. A token hidden by the DM produces `token.remove` for players; unhidden tokens produce `token.add`. Coordinates and shapes are stored as supplied. The server does not calculate vision or fog geometry.
+Accepted changes are broadcast as `{type:"event",rev,change:{type,payload}}`. Invalid or forbidden changes return `{type:"error",error}`. A token hidden by the DM produces `token.remove` for players; unhidden tokens produce `token.add`. Coordinates and shapes are stored as supplied. The server does not calculate vision or fog geometry.

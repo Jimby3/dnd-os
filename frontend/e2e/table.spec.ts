@@ -1,0 +1,66 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+
+const email = `task302-${randomUUID()}@example.invalid`;
+const password = `Task302-${randomUUID()}!`;
+let campaignId = '';
+async function login(page: Page, address: string) {
+	await page.goto('/login');
+	await page.getByLabel('Email').fill(address);
+	await page.getByLabel('Password').fill(password);
+	await page.getByRole('button', { name: 'Log in' }).click();
+	await page.waitForURL('**/');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+}
+
+test('DM and player share map and token changes, including hidden tokens', async ({ browser }) => {
+	const output = execFileSync('docker', ['compose', 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', email, '--name', 'Task 302 DM', '--campaign', 'Task 302 test'], { input: `${password}\n`, encoding: 'utf8' });
+	campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
+	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
+	const dm = await browser.newPage();
+	await dm.context().setExtraHTTPHeaders({ 'cf-connecting-ip': randomUUID() });
+	await login(dm, email);
+	await dm.goto(`/campaigns/${campaignId}`);
+	await dm.getByLabel('Invite role').selectOption('player');
+	await dm.getByRole('button', { name: 'Create invite' }).click();
+	const invite = await dm.getByRole('link', { name: /invite\// }).getAttribute('href');
+	expect(invite).toBeTruthy();
+	const playerContext: BrowserContext = await browser.newContext();
+	const player = await playerContext.newPage();
+	await player.goto(invite!);
+	await player.getByLabel('Email', { exact: true }).first().fill(`player-${randomUUID()}@example.invalid`);
+	await player.getByLabel('Display name').fill('Task 302 Player');
+	await player.getByLabel('Password', { exact: true }).first().fill(password);
+	await player.getByRole('button', { name: 'Create account and join' }).click();
+	await expect(player).toHaveURL(/\/$/);
+	await player.goto(`/campaigns/${campaignId}/table`);
+	await expect(player.getByLabel('Visible tokens')).toBeVisible();
+	await dm.goto(`/campaigns/${campaignId}/table`);
+	await expect(dm.getByText('Connected')).toBeVisible();
+	await dm.getByRole('button', { name: 'Set map' }).click();
+	await expect(dm.getByText('Map set')).toBeVisible();
+	await expect(dm.getByText('Map rendered')).toBeAttached();
+	await dm.getByLabel('Token name').fill('Hero');
+	await dm.getByRole('button', { name: 'Add token' }).click();
+	await dm.getByRole('button', { name: 'Draw reveal rectangle' }).click();
+	const dmCanvas = dm.locator('canvas'); const dmBox = await dmCanvas.boundingBox(); expect(dmBox).toBeTruthy();
+	const scale = Math.min(dmBox!.width / 1400, dmBox!.height / 900) * 0.96;
+	const mapOriginX = dmBox!.x + (dmBox!.width - 1400 * scale) / 2, mapOriginY = dmBox!.y + (dmBox!.height - 900 * scale) / 2;
+	await dm.mouse.move(mapOriginX + 500 * scale, mapOriginY + 250 * scale);
+	await dm.mouse.down(); await dm.mouse.move(mapOriginX + 900 * scale, mapOriginY + 650 * scale); await dm.mouse.up();
+	await expect(player.getByText(/Hero at/)).toBeVisible();
+	const canvas = player.locator('canvas');
+	const box = await canvas.boundingBox(); expect(box).toBeTruthy();
+	await expect(player.getByText('Map rendered')).toBeAttached();
+	const startX = box!.x + (box!.width - 1400 * scale) / 2 + 735 * scale;
+	const startY = box!.y + (box!.height - 900 * scale) / 2 + 455 * scale;
+	const endX = startX + 80, endY = startY + 40;
+	await player.mouse.move(startX, startY);
+	await player.mouse.down(); await player.mouse.move(endX, endY); await player.mouse.up();
+	await expect(dm.getByText(/Hero at (?!735, 455)/)).toBeVisible();
+	await dm.getByRole('button', { name: 'Manage Hero' }).click();
+	await dm.getByRole('button', { name: 'Hide token' }).click();
+	await expect(player.getByText(/Hero at/)).toHaveCount(0);
+	await playerContext.close(); await dm.context().close();
+});
