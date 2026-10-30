@@ -11,7 +11,14 @@ Self-hosted D&D virtual tabletop.
 
 ## Status
 
-Scaffold only. No code yet.
+Compose skeleton, stubs only. Run:
+
+```
+cp .env.example .env
+docker compose up -d --build
+```
+
+Frontend: `127.0.0.1:3110`. Backend (`/healthz`): `127.0.0.1:3111`. Postgres has no host port. Data is in volume `dnd-os-pgdata`.
 
 ## Tracking
 
