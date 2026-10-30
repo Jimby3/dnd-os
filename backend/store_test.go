@@ -7,6 +7,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"dnd-os/backend/room"
 )
 
 func TestStoreOperationsAndConstraints(t *testing.T) {
@@ -70,6 +72,46 @@ func TestStoreOperationsAndConstraints(t *testing.T) {
 	}
 	if err := store.AddMembership(ctx, campaign.ID, owner.ID, "owner"); err == nil {
 		t.Fatal("AddMembership accepted an invalid role")
+	}
+}
+
+func TestDiceRollsPersistAndStayScopedToCampaign(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	owner, campaign, err := store.CreateOwner(ctx, "dice-"+suffix+"@example.invalid", "Dice Roller", "dice-password", "Dice campaign")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.CreateCampaign(ctx, "Other campaign", owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := room.DiceRoll{RollerAccountID: owner.ID, RollerName: "Dice Roller", Expression: "2d6+3", Dice: []int{2, 5}, Modifier: 3, Total: 10}
+	saved, err := store.SaveDiceRoll(ctx, campaign.ID, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.ID == "" || saved.CreatedAt.IsZero() {
+		t.Fatalf("database did not return roll identity: %+v", saved)
+	}
+	loaded, err := store.LoadRecentDiceRolls(ctx, campaign.ID)
+	if err != nil || len(loaded) != 1 {
+		t.Fatalf("loaded=%+v err=%v", loaded, err)
+	}
+	if loaded[0].ID != saved.ID || loaded[0].RollerName != want.RollerName || loaded[0].Expression != want.Expression || loaded[0].Total != want.Total || len(loaded[0].Dice) != 2 || loaded[0].Dice[0] != 2 || loaded[0].Dice[1] != 5 {
+		t.Fatalf("reloaded roll differs: %+v", loaded[0])
+	}
+	separate, err := store.LoadRecentDiceRolls(ctx, other.ID)
+	if err != nil || len(separate) != 0 {
+		t.Fatalf("other campaign rolls=%+v err=%v", separate, err)
 	}
 }
 

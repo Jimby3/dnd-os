@@ -5,3 +5,5 @@ databaseChangeLog:
       file: 002_auth_invites.sql
   - include:
       file: 003_room_state.sql
+  - include:
+      file: 004_dice_rolls.sql

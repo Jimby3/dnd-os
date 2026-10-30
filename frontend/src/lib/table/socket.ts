@@ -1,4 +1,4 @@
-import { applyEvent, applySnapshot, emptyState, rejectPending, type State } from './state';
+import { applyEvent, applySnapshot, emptyState, receiveRoll, rejectPending, type State } from './state';
 
 export function connectTable(campaign: string, onChange: (state: State) => void, base = 'ws://127.0.0.1:3111/ws') {
 	const state = emptyState();
@@ -14,10 +14,12 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 		socket.onopen = () => { delay = 1000; while (outgoing.length) socket?.send(outgoing.shift()!); };
 		socket.onmessage = (message) => {
 			const data = JSON.parse(message.data);
-			if (data.type === 'snapshot') applySnapshot(state, data.state ?? data);
+			if (data.type === 'snapshot') applySnapshot(state, { ...(data.state ?? data), rolls: data.rolls ?? [] });
+			else if (data.type === 'dice.roll') receiveRoll(state, data.roll);
 			else if (data.type === 'event') {
 				if (!applyEvent(state, { ...data.change, rev: data.rev })) send('sync', {});
-			} else if (data.type === 'error') rejectPending(state);
+			} else if (data.type === 'error') { rejectPending(state); state.rollError = data.error ?? 'The roll failed.'; }
+			if (data.type === 'snapshot') state.lastRoll = null;
 			onChange(state);
 		};
 		socket.onclose = () => {
@@ -25,6 +27,7 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 		};
 	};
 	const send = (type: string, payload: unknown) => {
+		if (type === 'dice.roll') state.rollError = '';
 		const data = JSON.stringify({ type, payload });
 		if (socket?.readyState === WebSocket.OPEN) socket.send(data);
 		else outgoing.push(data);

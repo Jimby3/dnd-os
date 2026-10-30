@@ -52,6 +52,6 @@ func wsHandler(session func(context.Context, string) (Account, error), campaignR
 			conn.Close(websocket.StatusInternalError, "room load failed")
 			return
 		}
-		room.ServeClient(r.Context(), conn, live, wsRole)
+		room.ServeClient(r.Context(), conn, live, wsRole, account.ID, account.DisplayName)
 	}
 }

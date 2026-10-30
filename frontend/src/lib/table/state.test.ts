@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, applySnapshot, emptyState, moveToken, newId, rejectPending } from './state';
+import { applyEvent, applySnapshot, emptyState, moveToken, newId, receiveRoll, rejectPending } from './state';
 
 describe('table state', () => {
 	it('creates unique UUIDs without secure-context-only browser APIs', () => {
@@ -33,5 +33,16 @@ describe('table state', () => {
 		const s = emptyState(); applySnapshot(s, { rev: 2, tokens: { t: { id: 't', name: 'A', x: 1, y: 2, hidden: false } } });
 		expect(applyEvent(s, { type: 'map.set', payload: {}, rev: 4 })).toBe(false); expect(s.needsSync).toBe(true);
 		moveToken(s, 't', 20, 30); rejectPending(s); expect(s.tokens.t).toMatchObject({ x: 1, y: 2 });
+	});
+	it('restores saved rolls without animation and caps live history at 50', () => {
+		const s = emptyState();
+		const saved = { id: 'saved', roller_account_id: 'a', roller_name: 'Aria', expression: '1d20', dice: [12], modifier: 0, total: 12, created_at: '2026-10-30T10:00:00Z' };
+		applySnapshot(s, { rolls: [saved] });
+		expect(s.rolls).toEqual([saved]);
+		expect(s.lastRoll).toBeNull();
+		for (let i = 0; i < 55; i++) receiveRoll(s, { ...saved, id: `live-${i}` });
+		expect(s.rolls).toHaveLength(50);
+		expect(s.rolls[0].id).toBe('live-5');
+		expect(s.lastRoll?.id).toBe('live-54');
 	});
 });

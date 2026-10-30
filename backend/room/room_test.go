@@ -14,6 +14,25 @@ type memoryStore struct {
 	state State
 }
 
+type diceMemoryStore struct {
+	mu    sync.Mutex
+	rolls []DiceRoll
+	fail  bool
+}
+
+func (m *diceMemoryStore) SaveRoom(context.Context, string, State) error { return nil }
+func (m *diceMemoryStore) SaveDiceRoll(_ context.Context, _ string, roll DiceRoll) (DiceRoll, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.fail {
+		return DiceRoll{}, fmt.Errorf("database unavailable")
+	}
+	roll.ID = fmt.Sprintf("roll-%d", len(m.rolls)+1)
+	roll.CreatedAt = time.Now().UTC()
+	m.rolls = append(m.rolls, roll)
+	return roll, nil
+}
+
 func (m *memoryStore) SaveRoom(_ context.Context, _ string, s State) error {
 	m.mu.Lock()
 	m.state = s
@@ -120,4 +139,104 @@ func TestPlayerDoesNotReceiveHiddenToken(t *testing.T) {
 	for _, c := range clients {
 		r.Leave(c)
 	}
+}
+
+func TestDiceRollBroadcastsAfterSaveAndLoadsIntoSnapshot(t *testing.T) {
+	store := &diceMemoryStore{}
+	r := New("campaign-a", Empty(), store)
+	go r.Run(context.Background())
+	roller := &Client{Role: Player, Account: "account-a", DisplayName: "Aria", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	other := &Client{Role: DM, Account: "account-b", DisplayName: "Bram", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	for _, c := range []*Client{roller, other} {
+		if !r.Join(c) {
+			t.Fatal("join failed")
+		}
+		<-c.Send
+	}
+	separate := New("campaign-b", Empty(), store)
+	go separate.Run(context.Background())
+	separateClient := &Client{Role: Player, Account: "account-c", DisplayName: "Cora", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	if !separate.Join(separateClient) {
+		t.Fatal("separate campaign join failed")
+	}
+	<-separateClient.Send
+	if !r.Submit(roller, Message{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"2d6+3"}`)}) {
+		t.Fatal("submit failed")
+	}
+	for _, c := range []*Client{roller, other} {
+		select {
+		case data := <-c.Send:
+			var message struct {
+				Type string   `json:"type"`
+				Roll DiceRoll `json:"roll"`
+			}
+			if err := json.Unmarshal(data, &message); err != nil {
+				t.Fatal(err)
+			}
+			if message.Type != "dice.roll" || message.Roll.RollerName != "Aria" || len(message.Roll.Dice) != 2 || message.Roll.Total != message.Roll.Dice[0]+message.Roll.Dice[1]+3 {
+				t.Fatalf("unexpected roll: %s", data)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("roll was not broadcast")
+		}
+	}
+	if len(store.rolls) != 1 || store.rolls[0].RollerAccountID != "account-a" {
+		t.Fatalf("saved rolls: %+v", store.rolls)
+	}
+	select {
+	case data := <-separateClient.Send:
+		t.Fatalf("roll crossed campaign boundary: %s", data)
+	case <-time.After(40 * time.Millisecond):
+	}
+
+	loaded := NewWithRolls("campaign-a", Empty(), store.rolls, store)
+	go loaded.Run(context.Background())
+	reloaded := &Client{Role: Player, Send: make(chan []byte, 4), Done: make(chan struct{})}
+	if !loaded.Join(reloaded) {
+		t.Fatal("reload join failed")
+	}
+	var snapshot struct {
+		Rolls []DiceRoll `json:"rolls"`
+	}
+	if err := json.Unmarshal(<-reloaded.Send, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Rolls) != 1 || snapshot.Rolls[0].ID != store.rolls[0].ID {
+		t.Fatalf("history not reloaded: %+v", snapshot.Rolls)
+	}
+	separate.Leave(separateClient)
+	r.Leave(roller)
+	r.Leave(other)
+	loaded.Leave(reloaded)
+}
+
+func TestDiceRollRejectsInvalidInputAndDoesNotBroadcastFailedSave(t *testing.T) {
+	store := &diceMemoryStore{fail: true}
+	r := New("campaign-a", Empty(), store)
+	go r.Run(context.Background())
+	roller := &Client{Role: Player, Account: "account-a", DisplayName: "Aria", Send: make(chan []byte, 4), Done: make(chan struct{})}
+	listener := &Client{Role: Player, Account: "account-b", DisplayName: "Bram", Send: make(chan []byte, 4), Done: make(chan struct{})}
+	r.Join(roller)
+	r.Join(listener)
+	<-roller.Send
+	<-listener.Send
+	r.Submit(roller, Message{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"101d100"}`)})
+	var response map[string]any
+	if err := json.Unmarshal(<-roller.Send, &response); err != nil || response["type"] != "error" {
+		t.Fatalf("invalid input response: %v %v", response, err)
+	}
+	if len(store.rolls) != 0 {
+		t.Fatal("invalid input reached storage")
+	}
+	r.Submit(roller, Message{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"d20"}`)})
+	if err := json.Unmarshal(<-roller.Send, &response); err != nil || response["type"] != "error" {
+		t.Fatalf("save failure response: %v %v", response, err)
+	}
+	select {
+	case b := <-listener.Send:
+		t.Fatalf("unsaved roll was broadcast: %s", b)
+	case <-time.After(40 * time.Millisecond):
+	}
+	r.Leave(roller)
+	r.Leave(listener)
 }

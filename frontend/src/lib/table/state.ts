@@ -1,9 +1,10 @@
 export type MapData = { url: string; width: number; height: number; grid: number };
 export type Token = { id: string; name: string; x: number; y: number; hidden: boolean; image?: string };
 export type Fog = { id: string; mode: 'reveal' | 'hide'; shape: 'rect' | 'poly'; points: number[][] };
-export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; fog: Fog[]; needsSync: boolean; pending: Record<string, Token> };
+export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; created_at: string };
+export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; fog: Fog[]; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; needsSync: boolean; pending: Record<string, Token> };
 export type Event = { type: string; rev: number; payload: any };
-export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, fog: [], needsSync: false, pending: {} });
+export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, fog: [], rolls: [], lastRoll: null, rollError: '', needsSync: false, pending: {} });
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
 	bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -16,8 +17,16 @@ export function applySnapshot(state: State, snapshot: Partial<State>) {
 	state.map = snapshot.map ?? null;
 	state.tokens = snapshot.tokens ?? {};
 	state.fog = snapshot.fog ?? [];
+	state.rolls = snapshot.rolls ?? [];
+	state.lastRoll = null;
+	state.rollError = '';
 	state.pending = {};
 	state.needsSync = false;
+}
+export function receiveRoll(state: State, roll: DiceRoll) {
+	state.rolls = [...state.rolls, roll].slice(-50);
+	state.lastRoll = roll;
+	state.rollError = '';
 }
 export function applyEvent(state: State, event: Event): boolean {
 	if (event.rev !== state.rev + 1) { state.needsSync = true; return false; }

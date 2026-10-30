@@ -95,6 +95,49 @@ func (s *Store) SaveRoom(ctx context.Context, campaignID string, state room.Stat
 	return err
 }
 
+func (s *Store) SaveDiceRoll(ctx context.Context, campaignID string, roll room.DiceRoll) (room.DiceRoll, error) {
+	faces := make([]int32, len(roll.Dice))
+	for i, face := range roll.Dice {
+		faces[i] = int32(face)
+	}
+	err := s.pool.QueryRow(ctx, `INSERT INTO dice_rolls
+		(campaign_id, roller_account_id, roller_name, expression, die_faces, modifier, total)
+		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text, created_at`,
+		campaignID, roll.RollerAccountID, roll.RollerName, roll.Expression, faces, roll.Modifier, roll.Total,
+	).Scan(&roll.ID, &roll.CreatedAt)
+	return roll, err
+}
+
+func (s *Store) LoadRecentDiceRolls(ctx context.Context, campaignID string) ([]room.DiceRoll, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id::text, COALESCE(roller_account_id::text,''), roller_name,
+		expression, die_faces, modifier, total, created_at FROM dice_rolls
+		WHERE campaign_id=$1 ORDER BY created_at DESC, id DESC LIMIT 50`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	rolls := make([]room.DiceRoll, 0, 50)
+	for rows.Next() {
+		var roll room.DiceRoll
+		var faces []int32
+		if err := rows.Scan(&roll.ID, &roll.RollerAccountID, &roll.RollerName, &roll.Expression, &faces, &roll.Modifier, &roll.Total, &roll.CreatedAt); err != nil {
+			return nil, err
+		}
+		roll.Dice = make([]int, len(faces))
+		for i, face := range faces {
+			roll.Dice[i] = int(face)
+		}
+		rolls = append(rolls, roll)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, j := 0, len(rolls)-1; i < j; i, j = i+1, j-1 {
+		rolls[i], rolls[j] = rolls[j], rolls[i]
+	}
+	return rolls, nil
+}
+
 func (s *Store) CreateAccount(ctx context.Context, email, displayName string) (Account, error) {
 	var account Account
 	err := s.pool.QueryRow(ctx,

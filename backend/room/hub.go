@@ -9,6 +9,9 @@ type Loader interface {
 	LoadRoom(context.Context, string) (State, error)
 	SaveRoom(context.Context, string, State) error
 }
+type DiceLoader interface {
+	LoadRecentDiceRolls(context.Context, string) ([]DiceRoll, error)
+}
 type Hub struct {
 	mu    sync.Mutex
 	rooms map[string]*Room
@@ -26,7 +29,14 @@ func (h *Hub) Get(ctx context.Context, id string) (*Room, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := New(id, state, h.store)
+	var rolls []DiceRoll
+	if loader, ok := h.store.(DiceLoader); ok {
+		rolls, err = loader.LoadRecentDiceRolls(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+	}
+	r := NewWithRolls(id, state, rolls, h.store)
 	h.rooms[id] = r
 	go func() {
 		r.Run(context.Background())

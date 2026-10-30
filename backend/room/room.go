@@ -3,15 +3,18 @@ package room
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 )
 
 type Client struct {
-	Role Role
-	Send chan []byte
-	Done chan struct{}
-	once sync.Once
+	Role        Role
+	Account     string
+	DisplayName string
+	Send        chan []byte
+	Done        chan struct{}
+	once        sync.Once
 }
 type request struct {
 	client *Client
@@ -21,6 +24,7 @@ type request struct {
 type Room struct {
 	id       string
 	state    State
+	rolls    []DiceRoll
 	store    Store
 	requests chan request
 	done     chan struct{}
@@ -28,9 +32,17 @@ type Room struct {
 type Store interface {
 	SaveRoom(context.Context, string, State) error
 }
+type DiceStore interface {
+	SaveDiceRoll(context.Context, string, DiceRoll) (DiceRoll, error)
+}
 
 func New(id string, state State, store Store) *Room {
 	return &Room{id: id, state: state, store: store, requests: make(chan request, 128), done: make(chan struct{})}
+}
+func NewWithRolls(id string, state State, rolls []DiceRoll, store Store) *Room {
+	r := New(id, state, store)
+	r.rolls = append([]DiceRoll{}, rolls...)
+	return r
 }
 func (r *Room) Run(ctx context.Context) {
 	defer close(r.done)
@@ -65,6 +77,10 @@ func (r *Room) Run(ctx context.Context) {
 			if req.msg == nil {
 				clients[req.client] = true
 				r.snapshot(req.client)
+				continue
+			}
+			if req.msg.Type == "dice.roll" {
+				r.roll(req.client, *req.msg, clients)
 				continue
 			}
 			if req.msg.Type == "sync" {
@@ -138,9 +154,48 @@ func filterEvent(e Event, before, after State) Event {
 	return e
 }
 func stringsHas(s, p string) bool { return len(s) >= len(p) && s[:len(p)] == p }
+func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
+	var payload struct {
+		Expression string `json:"expression"`
+	}
+	if json.Unmarshal(msg.Payload, &payload) != nil || strings.TrimSpace(payload.Expression) == "" {
+		r.send(client, map[string]any{"type": "error", "error": "invalid dice expression"})
+		return
+	}
+	roll, err := RollDice(payload.Expression)
+	if err != nil {
+		r.send(client, map[string]any{"type": "error", "error": err.Error()})
+		return
+	}
+	if client.Account == "" || strings.TrimSpace(client.DisplayName) == "" {
+		r.send(client, map[string]any{"type": "error", "error": "roller identity is unavailable"})
+		return
+	}
+	store, ok := r.store.(DiceStore)
+	if !ok {
+		r.send(client, map[string]any{"type": "error", "error": "dice storage is unavailable"})
+		return
+	}
+	roll.RollerAccountID = client.Account
+	roll.RollerName = client.DisplayName
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	saved, err := store.SaveDiceRoll(ctx, r.id, roll)
+	cancel()
+	if err != nil {
+		r.send(client, map[string]any{"type": "error", "error": "could not save dice roll"})
+		return
+	}
+	r.rolls = append(r.rolls, saved)
+	if len(r.rolls) > 50 {
+		r.rolls = append([]DiceRoll{}, r.rolls[len(r.rolls)-50:]...)
+	}
+	for c := range clients {
+		r.send(c, map[string]any{"type": "dice.roll", "roll": saved})
+	}
+}
 func (r *Room) snapshot(c *Client) {
 	state := r.state.For(c.Role)
-	b, _ := json.Marshal(map[string]any{"type": "snapshot", "state": state})
+	b, _ := json.Marshal(map[string]any{"type": "snapshot", "state": state, "rolls": r.rolls})
 	r.sendBytes(c, b)
 }
 func (r *Room) send(c *Client, v any) { b, _ := json.Marshal(v); r.sendBytes(c, b) }
