@@ -2,7 +2,7 @@
 
 Connect to `GET /ws?campaign=<campaign UUID>` with the `session` cookie from login. The browser origin must appear in `WS_ORIGINS` when that setting is non-empty.
 
-The server sends `{type:"snapshot",state:{rev,map,tokens,fog}}` after connection and after each `sync` request. Players do not receive tokens with `hidden: true`.
+The server sends `{type:"snapshot",state:{rev,map,tokens,fog},rolls:[...]}` after connection and after each `sync` request. `rolls` contains the latest 50 campaign rolls, oldest first. Players do not receive tokens with `hidden: true`.
 
 Clients send JSON objects with `type` and `payload` fields:
 
@@ -15,6 +15,9 @@ Clients send JSON objects with `type` and `payload` fields:
 | `fog.add` | `{id,mode,shape,points}` | DM |
 | `fog.clear` | `{}` | DM |
 | `map.set` | `{url,width,height,grid}` | DM |
+| `dice.roll` | `{expression}` | DM or player |
 | `sync` | `{}` | DM or player |
 
 Accepted changes are broadcast as `{type:"event",rev,change:{type,payload}}`. Invalid or forbidden changes return `{type:"error",error}`. A token hidden by the DM produces `token.remove` for players; unhidden tokens produce `token.add`. Coordinates and shapes are stored as supplied. The server does not calculate vision or fog geometry.
+
+Dice notation accepts `dS` or `NdS` with one optional signed modifier. It allows 1 to 20 dice, 2 to 100 sides, and modifiers from -100 to 100. The server normalizes omitted counts to `1dS`, rolls with `crypto/rand`, saves the result, then broadcasts `{type:"dice.roll",roll:{id,roller_account_id,roller_name,expression,dice,modifier,total,created_at}}`. Dice broadcasts do not include or change a map revision. A failed save sends an error to the roller and sends no roll to the room.

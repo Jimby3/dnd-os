@@ -8,10 +8,10 @@ import (
 	"github.com/coder/websocket"
 )
 
-func ServeClient(ctx context.Context, conn *websocket.Conn, r *Room, role Role) {
+func ServeClient(ctx context.Context, conn *websocket.Conn, r *Room, role Role, account, displayName string) {
 	clientCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	c := &Client{Role: role, Send: make(chan []byte, 32), Done: make(chan struct{})}
+	c := &Client{Role: role, Account: account, DisplayName: displayName, Send: make(chan []byte, 32), Done: make(chan struct{})}
 	if !r.Join(c) {
 		conn.Close(websocket.StatusInternalError, "room closed")
 		return
