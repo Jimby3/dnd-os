@@ -12,9 +12,10 @@ const thirdEmail = `task369-third-${id}@example.invalid`;
 const emptyEmail = `task369-empty-${id}@example.invalid`;
 const campaignName = `Task 369 Campaign ${id.slice(0, 8)}`;
 const thirdCampaignName = `Third Campaign ${id.slice(0, 8)}`;
+const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
 
 function createOwner(email: string, name: string, campaign: string) {
-	const output = execFileSync('docker', ['compose', '-p', 'dnd-os', 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', email, '--name', name, '--campaign', campaign], { input: `${password}\n`, encoding: 'utf8' });
+	const output = execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', email, '--name', name, '--campaign', campaign], { input: `${password}\n`, encoding: 'utf8' });
 	const campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1];
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	return campaignId!;
@@ -22,7 +23,7 @@ function createOwner(email: string, name: string, campaign: string) {
 
 function cleanupAccounts(emails: string[]) {
 	const addresses = emails.map((email) => `'${email}'`).join(',');
-	execFileSync('docker', ['compose', '-p', 'dnd-os', 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], {
+	execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], {
 		input: `DELETE FROM campaigns WHERE owner_account_id IN (SELECT id FROM accounts WHERE email IN (${addresses}));\nDELETE FROM accounts WHERE email IN (${addresses});\n`
 	});
 }
@@ -164,7 +165,7 @@ test('account and campaign flows remain accessible at desktop and phone sizes', 
 	const emptyContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 	const emptyPage = await emptyContext.newPage();
 	await login(emptyPage, emptyEmail);
-	execFileSync('docker', ['compose', '-p', 'dnd-os', 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], { input: `DELETE FROM campaign_memberships WHERE account_id=(SELECT id FROM accounts WHERE email='${emptyEmail}');\n` });
+	execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], { input: `DELETE FROM campaign_memberships WHERE account_id=(SELECT id FROM accounts WHERE email='${emptyEmail}');\n` });
 	await emptyPage.reload();
 	await expect(emptyPage.getByRole('heading', { name: 'No campaigns yet' })).toBeVisible();
 	await scan(emptyPage);

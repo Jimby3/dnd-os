@@ -16,9 +16,12 @@
 	let isDark = $state(false);
 
 	onMount(() => {
+		const onTableFeedback = () => void openFeedback();
+		window.addEventListener('table-feedback', onTableFeedback);
 		const saved = localStorage.getItem('dnd-os-theme');
 		isDark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
 		document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+		return () => window.removeEventListener('table-feedback', onTableFeedback);
 	});
 
 	function toggleTheme() {
@@ -79,7 +82,7 @@
 	</button>
 {/if}
 
-<button class="feedback-button" type="button" onclick={openFeedback}>Feedback</button>
+{#if !path.endsWith('/table')}<button class="feedback-button" type="button" onclick={openFeedback}>Feedback</button>{/if}
 <dialog class="feedback-dialog" bind:this={dialog} aria-labelledby="feedback-title" onclose={restoreFocus}>
 	<form onsubmit={submitFeedback}>
 		<div class="dialog-heading">
