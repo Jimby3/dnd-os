@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { Map, MousePointer2, Move, Eye, Users, Plus, Trash2, Undo2 } from '@lucide/svelte';
 	import { newId, fogLabel, type Fog, type MapData, type Token } from './state';
-	import type { FogMode, FogShape, Tool } from './tools';
+	type Tool = 'select' | 'pan' | 'fog' | 'tokens' | 'map';
+	type FogMode = 'reveal' | 'hide';
+	type FogShape = 'rect' | 'poly';
 	let { send, setTool, map, tokens, fog, centerToken, lastFogId, selectedFogId, selectFogMode, setSelectFogMode }: { send:(type:string,payload:unknown)=>void; setTool:(mode:'move'|'reveal'|'hide',shape:'rect'|'poly')=>void; map:MapData|null; tokens:Token[]; fog:Fog[]; centerToken:(id:string)=>void; lastFogId:string|null; selectedFogId:string|null; selectFogMode:boolean; setSelectFogMode:(active:boolean)=>void } = $props();
 	let active= $state<Tool>('select'), mode=$state<FogMode>('reveal'), shape=$state<FogShape>('rect');
 	let mapURL=$state('/maps/ashen-keep.svg'), grid=$state(70), tokenName=$state(''), image=$state('/tokens/knight.svg'), notice=$state(''), preview=$state(false);
