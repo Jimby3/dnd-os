@@ -34,9 +34,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
 	const inviteField = dm.getByLabel('Invite link');
-	const invite = await inviteField.count()
-		? await inviteField.inputValue()
-		: await dm.getByRole('link', { name: /invite\// }).getAttribute('href');
+	await expect(inviteField).toBeVisible();
+	const invite = await inviteField.inputValue();
 	expect(invite).toBeTruthy();
 	const playerContext: BrowserContext = await browser.newContext();
 	const player = await playerContext.newPage();
