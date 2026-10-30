@@ -34,6 +34,15 @@ describe('table state', () => {
 		expect(applyEvent(s, { type: 'map.set', payload: {}, rev: 4 })).toBe(false); expect(s.needsSync).toBe(true);
 		moveToken(s, 't', 20, 30); rejectPending(s); expect(s.tokens.t).toMatchObject({ x: 1, y: 2 });
 	});
+	it('applies combat views and requests a snapshot on a combat revision gap', () => {
+		const s = emptyState();
+		applySnapshot(s, { rev: 1 });
+		const combat = { round: 1, active: 'hero', entries: [{ id: 'hero', name: 'Hero', init: 12, hidden: false, owner: 'p', conditions: [] }] };
+		expect(applyEvent(s, { type: 'combat.set', payload: combat, rev: 2 })).toBe(true);
+		expect(s.combat.active).toBe('hero');
+		expect(applyEvent(s, { type: 'combat.set', payload: combat, rev: 4 })).toBe(false);
+		expect(s.needsSync).toBe(true);
+	});
 	it('restores saved rolls without animation and caps live history at 50', () => {
 		const s = emptyState();
 		const saved = { id: 'saved', roller_account_id: 'a', roller_name: 'Aria', expression: '1d20', dice: [12], modifier: 0, total: 12, created_at: '2026-10-30T10:00:00Z' };

@@ -21,8 +21,8 @@ func TestLiveWebSocketSmoke(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	u := "ws://127.0.0.1:3111/ws?campaign=" + campaign
-	header := http.Header{"Cookie": []string{"session=" + session}, "Origin": []string{"http://127.0.0.1:3110"}}
+	u := "wss://dnd.jimmyohara.com/ws?campaign=" + campaign
+	header := http.Header{"Cookie": []string{"session=" + session}, "Origin": []string{"https://dnd.jimmyohara.com"}}
 	conn, _, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: header})
 	if err != nil {
 		t.Fatal(err)
@@ -34,8 +34,8 @@ func TestLiveWebSocketSmoke(t *testing.T) {
 	}
 	mode := os.Getenv("DNDOS_SMOKE_MODE")
 	if mode == "verify" {
-		if !strings.Contains(string(b), `"persisted-smoke-token"`) {
-			t.Fatalf("reloaded snapshot lacks smoke token: %s", b)
+		if !strings.Contains(string(b), `"persisted-smoke-token"`) || !strings.Contains(string(b), `"active":"persisted-smoke-combat"`) {
+			t.Fatalf("reloaded snapshot lacks token or active combat: %s", b)
 		}
 		return
 	}
@@ -59,5 +59,20 @@ func TestLiveWebSocketSmoke(t *testing.T) {
 	}
 	if event.Type != "event" || event.Change.Type != "token.add" {
 		t.Fatalf("unexpected update: %s", b)
+	}
+	for _, message := range []struct{ body, typ string }{
+		{`{"type":"combat.add","payload":{"id":"persisted-smoke-combat","name":"Smoke","init":10}}`, "combat.set"},
+		{`{"type":"combat.turn","payload":{"action":"start"}}`, "combat.set"},
+	} {
+		if err := conn.Write(ctx, websocket.MessageText, []byte(message.body)); err != nil {
+			t.Fatal(err)
+		}
+		_, b, err = conn.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if json.Unmarshal(b, &event) != nil || event.Change.Type != message.typ {
+			t.Fatalf("unexpected combat update: %s", b)
+		}
 	}
 }
