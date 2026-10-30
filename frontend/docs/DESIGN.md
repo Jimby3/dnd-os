@@ -52,6 +52,14 @@ Use one main heading per page. Group related content with clear section headings
 - Preserve visible keyboard focus. Do not rely on color alone to communicate status.
 - Check pages with axe-core and review desktop and phone screenshots.
 
+## Table
+
+The table uses the dark ink surface. DM tools sit in a left rail. The rail
+opens map, token, and fog controls beside it on desktop and below it on phones.
+Players do not see the DM rail. Everyone gets zoom and fit controls at the
+lower right. Keep the canvas interactive area full-screen and preserve its
+screen-reader token list and map-rendered status.
+
 ## Review
 
 Check at 1280px desktop width and 390px phone width. Confirm clear navigation, readable contrast, useful empty and error states, no horizontal overflow, and correct focus order.

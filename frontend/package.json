@@ -33,6 +33,7 @@
 	"dependencies": {
 		"@fontsource/cormorant-garamond": "^5.3.0",
 		"@fontsource/source-serif-4": "^5.3.1",
+		"@lucide/svelte": "^1.65.0",
 		"pixi.js": "^8.22.0"
 	}
 }

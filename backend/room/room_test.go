@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -191,6 +192,23 @@ func TestPlayerDoesNotReceiveHiddenToken(t *testing.T) {
 	for _, c := range clients {
 		r.Leave(c)
 	}
+}
+
+func TestFogRemoveBroadcastsToPlayers(t *testing.T) {
+	r, clients := startTestRoom(t, 2)
+	dm, player := clients[0], clients[1]
+	for _, msg := range []Message{
+		{Type:"fog.add",Payload:json.RawMessage(`{"id":"f","mode":"hide","shape":"rect","points":[[0,0],[10,10]]}`)},
+		{Type:"fog.remove",Payload:json.RawMessage(`{"id":"f"}`)},
+	} {
+		if !r.Submit(dm,msg) { t.Fatal("submit failed") }
+		for _, c := range clients { <-c.Send }
+	}
+	_ = r.Submit(dm,Message{Type:"fog.add",Payload:json.RawMessage(`{"id":"g","mode":"hide","shape":"rect","points":[[0,0],[10,10]]}`)})
+	for _,c := range clients { <-c.Send }
+	_ = r.Submit(dm,Message{Type:"fog.remove",Payload:json.RawMessage(`{"id":"g"}`)})
+	select { case b:=<-player.Send: if !strings.Contains(string(b),`"fog.remove"`) { t.Fatalf("unexpected event: %s",b) }; case <-time.After(time.Second): t.Fatal("player did not receive fog.remove") }
+	for _, c := range clients { r.Leave(c) }
 }
 
 func TestDiceRollBroadcastsAfterSaveAndLoadsIntoSnapshot(t *testing.T) {

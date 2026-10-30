@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, applySnapshot, emptyState, moveToken, newId, receiveRoll, rejectPending } from './state';
+import { applyEvent, applySnapshot, clampZoom, emptyState, fitView, fogLabel, moveToken, newId, receiveRoll, rejectPending, topFogAt } from './state';
 
 describe('table state', () => {
 	it('creates unique UUIDs without secure-context-only browser APIs', () => {
@@ -22,12 +22,19 @@ describe('table state', () => {
 		] as const;
 		for (const [i, [type, payload]] of changes.entries()) expect(applyEvent(s, { type, payload, rev: i + 1 })).toBe(true);
 		expect(s.map?.url).toBe('/map.svg'); expect(s.tokens.t.hidden).toBe(false); expect(s.fog.map((f) => f.id)).toEqual(['f', 'g']);
-		expect(applyEvent(s, { type: 'token.remove', payload: { id: 't' }, rev: 7 })).toBe(true);
-		expect(applyEvent(s, { type: 'fog.clear', payload: {}, rev: 8 })).toBe(true);
+		expect(applyEvent(s, { type: 'fog.remove', payload: { id: 'f' }, rev: 7 })).toBe(true);
+		expect(s.fog.map((f) => f.id)).toEqual(['g']);
+		expect(applyEvent(s, { type: 'token.remove', payload: { id: 't' }, rev: 8 })).toBe(true);
+		expect(applyEvent(s, { type: 'fog.clear', payload: {}, rev: 9 })).toBe(true);
 		expect(s.tokens.t).toBeUndefined(); expect(s.fog).toEqual([]);
-		expect(applyEvent(s, { type: 'token.add', payload: { id: 'secret', name: 'Hidden', x: 2, y: 2, hidden: true }, rev: 9 })).toBe(true);
-		expect(applyEvent(s, { type: 'token.remove', payload: { id: 'secret' }, rev: 10 })).toBe(true);
+		expect(applyEvent(s, { type: 'token.add', payload: { id: 'secret', name: 'Hidden', x: 2, y: 2, hidden: true }, rev: 10 })).toBe(true);
+		expect(applyEvent(s, { type: 'token.remove', payload: { id: 'secret' }, rev: 11 })).toBe(true);
 		expect(s.tokens.secret).toBeUndefined();
+	});
+	it('labels, hit-tests, and clamps table view values', () => {
+		const shapes = [{ id:'a',mode:'reveal' as const,shape:'rect' as const,points:[[0,0],[20,20]] }, { id:'b',mode:'hide' as const,shape:'poly' as const,points:[[0,0],[20,0],[20,20],[0,20]] }];
+		expect(fogLabel(shapes[0], 2)).toBe('Reveal rect 3'); expect(topFogAt(shapes, 10, 10)).toBe('b'); expect(topFogAt(shapes, 30, 30)).toBeNull();
+		expect(clampZoom(10)).toBe(4); expect(clampZoom(.1)).toBe(.25); expect(fitView(1000, 500, {url:'',width:100,height:100,grid:10})).toEqual({scale:4.8,x:260,y:10});
 	});
 	it('flags revision gaps and restores rejected local moves', () => {
 		const s = emptyState(); applySnapshot(s, { rev: 2, tokens: { t: { id: 't', name: 'A', x: 1, y: 2, hidden: false } } });

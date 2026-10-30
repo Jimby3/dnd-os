@@ -31,6 +31,9 @@ Read `frontend/docs/DESIGN.md` before changing account, campaign, or table UI.
 Global tokens live in `frontend/src/app.css`, and shared components live in
 `frontend/src/lib/ui/`.
 
+The table uses an ink surface, a DM tool rail, and local zoom controls. Fog
+changes sync through `fog.add`, `fog.remove`, and `fog.clear` messages.
+
 ## Home index
 
 See `/home/jimby/CLAUDE.md`.

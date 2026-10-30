@@ -14,6 +14,7 @@ Clients send JSON objects with `type` and `payload` fields:
 | `token.remove` | `{id}` | DM |
 | `fog.add` | `{id,mode,shape,points}` | DM |
 | `fog.clear` | `{}` | DM |
+| `fog.remove` | `{id}` | DM |
 | `map.set` | `{url,width,height,grid}` | DM |
 | `dice.roll` | `{expression}` | DM or player |
 | `combat.add` | `{id,name,init,tokenId?,hidden?}` | DM or player for own entry |

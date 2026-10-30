@@ -7,6 +7,17 @@ export type Combat = { round: number; active: string; masked?: boolean; entries:
 export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; created_at: string };
 export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; fog: Fog[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; needsSync: boolean; pending: Record<string, Token> };
 export type Event = { type: string; rev: number; payload: any };
+export function fogLabel(fog: Fog, index: number) { return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`; }
+export function topFogAt(shapes: Fog[], x: number, y: number) {
+	for (let i = shapes.length - 1; i >= 0; i--) {
+		const shape = shapes[i];
+		if (shape.shape === 'rect' && shape.points.length > 1) { const [[x1,y1],[x2,y2]] = shape.points; if (x >= Math.min(x1,x2) && x <= Math.max(x1,x2) && y >= Math.min(y1,y2) && y <= Math.max(y1,y2)) return shape.id; }
+		else { let inside = false; for (let a=0,b=shape.points.length-1;a<shape.points.length;b=a++) { const [ax,ay]=shape.points[a], [bx,by]=shape.points[b]; if ((ay>y)!==(by>y) && x < (bx-ax)*(y-ay)/(by-ay)+ax) inside=!inside; } if (inside) return shape.id; }
+	}
+	return null;
+}
+export const clampZoom = (zoom: number) => Math.max(.25, Math.min(4, zoom));
+export function fitView(screenWidth: number, screenHeight: number, map: MapData) { const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * .96; return { scale, x:(screenWidth-map.width*scale)/2, y:(screenHeight-map.height*scale)/2 }; }
 export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, fog: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', needsSync: false, pending: {} });
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -41,6 +52,7 @@ export function applyEvent(state: State, event: Event): boolean {
 		case 'token.update': if (state.tokens[p.id]) Object.assign(state.tokens[p.id], p); break;
 		case 'token.remove': delete state.tokens[p.id]; delete state.pending[p.id]; break;
 		case 'fog.add': state.fog.push(p); break;
+		case 'fog.remove': state.fog = state.fog.filter((shape) => shape.id !== p.id); break;
 		case 'fog.clear': state.fog = []; break;
 		case 'map.set': state.map = p; break;
 		case 'combat.set': state.combat = p; break;

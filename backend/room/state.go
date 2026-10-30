@@ -183,6 +183,13 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 		s.Fog = []Fog{}
 		payload = struct{}{}
+	case "fog.remove":
+		var p struct { ID string `json:"id"` }
+		if decode(&p) != nil || p.ID == "" { return Event{}, errors.New("invalid fog remove") }
+		found := false
+		for i := range s.Fog { if s.Fog[i].ID == p.ID { s.Fog = append(s.Fog[:i], s.Fog[i+1:]...); found = true; break } }
+		if !found { return Event{}, errors.New("fog shape not found") }
+		payload = p
 	case "map.set":
 		var m Map
 		if decode(&m) != nil || m.URL == "" || m.Width <= 0 || m.Height <= 0 || m.Grid < 0 {
