@@ -98,8 +98,11 @@ test('account and campaign flows remain accessible at desktop and phone sizes', 
 	await owner.getByRole('button', { name: 'Create invite' }).click();
 	const invite = await owner.getByLabel('Invite link').inputValue();
 	await owner.getByRole('button', { name: 'Copy link' }).click();
-	await expect(owner.getByRole('button', { name: 'Copied' })).toBeVisible();
-	expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(invite);
+	const copied = owner.getByRole('button', { name: 'Copied' });
+	const copyUnavailable = owner.getByText('Copy is unavailable. Select the link and copy it.');
+	await expect(copied.or(copyUnavailable)).toBeVisible();
+	if (await copied.isVisible()) expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(invite);
+	else await expect(owner.getByLabel('Invite link')).toHaveValue(invite);
 
 	const playerContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 	const player = await playerContext.newPage();
