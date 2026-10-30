@@ -1,5 +1,9 @@
 <script lang="ts">
+
+	import '../app.css';
 	import { tick } from 'svelte';
+	import { page } from '$app/state';
+	import PageShell from '#lib/ui/PageShell.svelte';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
 
@@ -26,11 +30,7 @@
 		pending = true;
 		status = '';
 		try {
-			const response = await fetch('/api/feedback', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ feedback, pagePath: window.location.pathname })
-			});
+			const response = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feedback, pagePath: window.location.pathname }) });
 			const result = await response.json();
 			if (!response.ok) throw new Error(result.error ?? 'Feedback could not be sent.');
 			feedback = '';
@@ -41,13 +41,24 @@
 			pending = false;
 		}
 	}
+	let user = $derived(page.data.user);
+	let campaign = $derived(page.data.campaign);
+	let path = $derived(page.url.pathname);
+	let plain = $derived(path === '/login' || path.startsWith('/invite/') || path.endsWith('/table'));
+
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-{@render children()}
+{#if user && !plain}
+	<PageShell {user} breadcrumb={campaign?.name}>
+		{@render children()}
+	</PageShell>
+{:else}
+	{@render children()}
+{/if}
 
 <button class="feedback-button" type="button" onclick={openFeedback}>Feedback</button>
 <dialog class="feedback-dialog" bind:this={dialog} aria-labelledby="feedback-title" onclose={restoreFocus}>

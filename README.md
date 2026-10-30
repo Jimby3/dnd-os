@@ -139,6 +139,10 @@ curl -f http://127.0.0.1:3110/
 
 ## Account setup
 
+Account and campaign pages use the shared styles and components in
+[frontend/docs/DESIGN.md](frontend/docs/DESIGN.md). Keep later UI work aligned
+with that guide.
+
 Apply migrations before the first login:
 
 ```sh
