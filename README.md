@@ -18,12 +18,22 @@ Copy `.env.example` to `.env`, then run:
 docker compose up -d --build
 ```
 
-Frontend: `http://home-server.tail7ea870.ts.net:3110`. Backend health check:
-`http://100.112.103.70:3111/healthz`. Both ports bind to the home-server
-Tailscale IP. Connect the browser device to the same tailnet first. Postgres
-has no host port. Data is in the named volume `dnd-os-pgdata`.
+Open `https://dnd.jimmyohara.com`. The tunnel routes to the internal frontend
+and backend ports. Postgres has no host port. Data is in `dnd-os-pgdata`.
 
-The WebSocket room endpoint is `ws://127.0.0.1:3111/ws?campaign=<id>`.
+The public app is at `https://dnd.jimmyohara.com`. The tunnel sends all paths
+except `/ws` to the frontend. It sends `/ws` to the backend. Set
+`PUBLIC_WS_URL=wss://dnd.jimmyohara.com/ws` and include the public HTTPS origin
+in `WS_ORIGINS`. The login page is public. Login and campaign membership
+control access to the table.
+
+To check the public route, open the app from outside the LAN and tailnet. Log
+in, open a campaign table, and confirm it shows “Connected”. Check that the
+browser connects to `wss://dnd.jimmyohara.com/ws` and receives table updates.
+An unauthenticated WebSocket request must return 401. An authenticated account
+outside the campaign must receive 403.
+
+The WebSocket room endpoint is `wss://dnd.jimmyohara.com/ws?campaign=<id>`.
 It uses the login `session` cookie. Set `WS_ORIGINS` to the allowed frontend
 origins. See [backend/PROTOCOL.md](backend/PROTOCOL.md) for message types.
 The table route is `/campaigns/<id>/table`. Set `PUBLIC_WS_URL` when the
