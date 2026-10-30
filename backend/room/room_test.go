@@ -52,13 +52,65 @@ func startTestRoom(t *testing.T, clients int) (*Room, []*Client) {
 		if i == 0 {
 			role = DM
 		}
-		list[i] = &Client{Role: role, Send: make(chan []byte, 128), Done: make(chan struct{})}
+		account := fmt.Sprintf("player-%d", i)
+		if role == DM {
+			account = "dm"
+		}
+		list[i] = &Client{Role: role, Account: account, Send: make(chan []byte, 128), Done: make(chan struct{})}
 		if !r.Join(list[i]) {
 			t.Fatal("join failed")
 		}
 		<-list[i].Send
 	}
 	return r, list
+}
+
+func TestCombatBroadcastUsesSameRevisionAndFilteredView(t *testing.T) {
+	r, clients := startTestRoom(t, 2)
+	dm, player := clients[0], clients[1]
+	for _, msg := range []Message{
+		{Type: "combat.add", Payload: json.RawMessage(`{"id":"hidden","name":"Secret","init":20,"hidden":true}`)},
+		{Type: "combat.add", Payload: json.RawMessage(`{"id":"hero","name":"Hero","init":10}`)},
+		{Type: "combat.turn", Payload: json.RawMessage(`{"action":"start"}`)},
+	} {
+		if !r.Submit(dm, msg) {
+			t.Fatal("submit failed")
+		}
+		var dmEvent, playerEvent struct {
+			Type   string `json:"type"`
+			Rev    int64  `json:"rev"`
+			Change struct {
+				Type    string `json:"type"`
+				Payload Combat `json:"payload"`
+			} `json:"change"`
+		}
+		for i, client := range []*Client{dm, player} {
+			select {
+			case b := <-client.Send:
+				if i == 0 {
+					_ = json.Unmarshal(b, &dmEvent)
+				} else {
+					_ = json.Unmarshal(b, &playerEvent)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("combat event timeout")
+			}
+		}
+		if dmEvent.Change.Type != "combat.set" || playerEvent.Change.Type != "combat.set" || dmEvent.Rev != playerEvent.Rev {
+			t.Fatalf("events differ: %+v %+v", dmEvent, playerEvent)
+		}
+		for _, entry := range playerEvent.Change.Payload.Entries {
+			if entry.ID == "hidden" {
+				t.Fatalf("hidden entry leaked: %+v", playerEvent.Change.Payload)
+			}
+		}
+		if msg.Type == "combat.turn" && (!playerEvent.Change.Payload.Masked || playerEvent.Change.Payload.Active != "") {
+			t.Fatalf("hidden turn not masked: %+v", playerEvent.Change.Payload)
+		}
+	}
+	for _, c := range clients {
+		r.Leave(c)
+	}
 }
 func TestConcurrentClientsReceiveConsistentRevisions(t *testing.T) {
 	for _, count := range []int{2, 10} {

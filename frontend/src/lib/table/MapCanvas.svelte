@@ -43,9 +43,11 @@
 			let view = views.get(token.id);
 			if (!view) {
 				view = new PIXI.Container();
+				const activeRing = new PIXI.Graphics().circle(0, 0, (room.map?.grid ?? 70) * 0.49).stroke({ color: 0xfacc15, width: 5 });
+				activeRing.label = 'active-ring'; activeRing.visible = false;
 				const disk = new PIXI.Graphics().circle(0, 0, (room.map?.grid ?? 70) * 0.43).fill({ color: 0x334155, alpha: 1 }).stroke({ color: 0xe2e8f0, width: 3 });
 				const label = new PIXI.Text({ text: token.name.slice(0, 2).toUpperCase(), style: { fill: 0xffffff, fontSize: (room.map?.grid ?? 70) * 0.25, fontWeight: 'bold' } }); label.anchor.set(0.5);
-				view.addChild(disk, label);
+				view.addChild(activeRing, disk, label);
 				if (token.image) void PIXI.Assets.load(token.image).then((texture: Pixi.Texture) => {
 					if (!view || view.destroyed) return;
 					const sprite = new PIXI.Sprite(texture); sprite.anchor.set(0.5); sprite.width = sprite.height = (room.map?.grid ?? 70) * 0.82; view.addChild(sprite); disk.visible = false; label.visible = false;
@@ -58,6 +60,8 @@
 			view.visible = role === 'dm' || !token.hidden;
 			const label = view.children.find((child) => child instanceof PIXI.Text) as Pixi.Text | undefined;
 			if (label) label.text = token.name.slice(0, 2).toUpperCase();
+			const activeRing = view.children.find((child) => child.label === 'active-ring');
+			if (activeRing) activeRing.visible = !room.combat.masked && room.combat.entries.find((entry) => entry.id === room.combat.active)?.tokenId === token.id;
 		}
 	}
 	function revealed(x: number, y: number) {

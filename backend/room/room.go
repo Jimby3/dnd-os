@@ -84,7 +84,7 @@ func (r *Room) Run(ctx context.Context) {
 				continue
 			}
 			if req.msg.Type == "sync" {
-				if _, err := Apply(&r.state, req.client.Role, *req.msg); err != nil {
+				if _, err := Apply(&r.state, req.client.Role, req.client.Account, *req.msg); err != nil {
 					r.send(req.client, map[string]any{"type": "error", "error": err.Error()})
 					continue
 				}
@@ -96,7 +96,7 @@ func (r *Room) Run(ctx context.Context) {
 			for id, token := range r.state.Tokens {
 				before.Tokens[id] = token
 			}
-			event, err := Apply(&r.state, req.client.Role, *req.msg)
+			event, err := Apply(&r.state, req.client.Role, req.client.Account, *req.msg)
 			if err != nil {
 				r.send(req.client, map[string]any{"type": "error", "error": err.Error()})
 				continue
@@ -111,7 +111,10 @@ func (r *Room) Run(ctx context.Context) {
 			timer.Reset(time.Second)
 			for c := range clients {
 				out := event
-				if c.Role == Player {
+				if stringsHas(event.Type, "combat.") {
+					b, _ := json.Marshal(r.state.Combat.For(c.Role))
+					out = Event{Rev: event.Rev, Type: "combat.set", Payload: b}
+				} else if c.Role == Player {
 					out = filterEvent(event, before, r.state)
 				}
 				if out.Type != "" {

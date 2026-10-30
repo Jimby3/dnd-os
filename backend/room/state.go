@@ -38,6 +38,7 @@ type State struct {
 	Map    *Map             `json:"map"`
 	Tokens map[string]Token `json:"tokens"`
 	Fog    []Fog            `json:"fog"`
+	Combat Combat           `json:"combat"`
 }
 type Message struct {
 	Type    string          `json:"type"`
@@ -49,12 +50,15 @@ type Event struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
-func Empty() State { return State{Tokens: map[string]Token{}, Fog: []Fog{}} }
+func Empty() State {
+	return State{Tokens: map[string]Token{}, Fog: []Fog{}, Combat: Combat{Entries: []Entry{}}}
+}
 func (s State) For(role Role) State {
 	if role == DM {
 		return s
 	}
 	out := s
+	out.Combat = s.Combat.For(role)
 	out.Tokens = make(map[string]Token, len(s.Tokens))
 	for id, token := range s.Tokens {
 		if !token.Hidden {
@@ -64,7 +68,7 @@ func (s State) For(role Role) State {
 	return out
 }
 
-func Apply(s *State, role Role, msg Message) (Event, error) {
+func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 	if s.Tokens == nil {
 		s.Tokens = map[string]Token{}
 	}
@@ -82,11 +86,17 @@ func Apply(s *State, role Role, msg Message) (Event, error) {
 		}
 		return Event{Type: "snapshot"}, nil
 	}
-	if role == Player && msg.Type != "token.move" {
+	if role == Player && msg.Type != "token.move" && !stringsHas(msg.Type, "combat.") {
 		return Event{}, errors.New("players may only move visible tokens")
 	}
 	var payload any
+	var err error
 	switch msg.Type {
+	case "combat.add", "combat.update", "combat.remove", "combat.move", "combat.conditions", "combat.turn", "combat.clear":
+		payload, err = applyCombat(s, role, account, msg)
+		if err != nil {
+			return Event{}, err
+		}
 	case "token.add":
 		var t Token
 		if decode(&t) != nil || t.ID == "" || t.Name == "" {
@@ -149,6 +159,11 @@ func Apply(s *State, role Role, msg Message) (Event, error) {
 			return Event{}, errors.New("token not found")
 		}
 		delete(s.Tokens, p.ID)
+		for i := range s.Combat.Entries {
+			if s.Combat.Entries[i].TokenID == p.ID {
+				s.Combat.Entries[i].TokenID = ""
+			}
+		}
 		payload = p
 	case "fog.add":
 		var f Fog

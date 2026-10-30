@@ -39,6 +39,7 @@ origins. See [backend/PROTOCOL.md](backend/PROTOCOL.md) for message types.
 The table route is `/campaigns/<id>/table`. Set `PUBLIC_WS_URL` when the
 browser must connect to a different WebSocket URL. The DM can use either
 bundled sample map or enter a map URL, add preset tokens, and draw fog.
+The initiative tracker syncs turns and conditions with players in real time.
 
 ## Apply database migrations
 
