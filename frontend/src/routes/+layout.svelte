@@ -1,5 +1,5 @@
 <script lang="ts">
-
+	import { onMount } from 'svelte';
 	import '../app.css';
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
@@ -13,6 +13,19 @@
 	let feedback = $state('');
 	let status = $state('');
 	let pending = $state(false);
+	let isDark = $state(false);
+
+	onMount(() => {
+		const saved = localStorage.getItem('dnd-os-theme');
+		isDark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+		document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+	});
+
+	function toggleTheme() {
+		isDark = !isDark;
+		document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+		localStorage.setItem('dnd-os-theme', isDark ? 'dark' : 'light');
+	}
 
 	async function openFeedback() {
 		status = '';
@@ -60,6 +73,12 @@
 	{@render children()}
 {/if}
 
+{#if !path.endsWith('/table')}
+	<button class="theme-toggle" type="button" onclick={toggleTheme} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+		{isDark ? 'Light mode' : 'Dark mode'}
+	</button>
+{/if}
+
 <button class="feedback-button" type="button" onclick={openFeedback}>Feedback</button>
 <dialog class="feedback-dialog" bind:this={dialog} aria-labelledby="feedback-title" onclose={restoreFocus}>
 	<form onsubmit={submitFeedback}>
@@ -75,6 +94,19 @@
 </dialog>
 
 <style>
+	.theme-toggle {
+		position: fixed;
+		z-index: 2000;
+		left: calc(1rem + env(safe-area-inset-left));
+		bottom: calc(1rem + env(safe-area-inset-bottom));
+		border-color: var(--line-strong);
+		border-radius: 999px;
+		padding: 0.55rem 0.9rem;
+		background: var(--paper-raised);
+		color: var(--ink);
+		box-shadow: var(--shadow);
+	}
+	.theme-toggle:hover { background: var(--paper-deep); color: var(--ink); }
 	.feedback-button {
 		position: fixed;
 		z-index: 2000;

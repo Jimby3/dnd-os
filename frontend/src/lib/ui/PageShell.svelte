@@ -16,7 +16,7 @@
 <main class="page-content">{@render children()}</main>
 
 <style>
-	.topbar { display: flex; align-items: center; justify-content: space-between; min-height: 4rem; border-bottom: 1px solid var(--line); padding: 0.55rem max(1rem, calc((100vw - 68rem) / 2)); background: rgb(251 248 241 / 88%); }
+	.topbar { display: flex; align-items: center; justify-content: space-between; min-height: 4rem; border-bottom: 1px solid var(--line); padding: 0.55rem max(1rem, calc((100vw - 68rem) / 2)); background: color-mix(in srgb, var(--paper-raised) 88%, transparent); }
 	.brand { color: var(--ink); font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.55rem; font-weight: 600; text-decoration: none; }
 	details { position: relative; }
 	summary { max-width: 12rem; cursor: pointer; }
