@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
+	"dnd-os/backend/room"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -47,6 +51,48 @@ func NewStore(ctx context.Context) (*Store, error) {
 
 func (s *Store) Close() {
 	s.pool.Close()
+}
+
+func (s *Store) CampaignRole(ctx context.Context, campaignID, accountID string) (string, error) {
+	var role string
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(m.role, CASE WHEN c.owner_account_id=$2 THEN 'player' END)
+		FROM campaigns c LEFT JOIN campaign_memberships m ON m.campaign_id=c.id AND m.account_id=$2
+		WHERE c.id=$1 AND (m.account_id IS NOT NULL OR c.owner_account_id=$2)`, campaignID, accountID).Scan(&role)
+	if err != nil {
+		return "", ErrForbidden
+	}
+	return role, nil
+}
+
+func (s *Store) LoadRoom(ctx context.Context, campaignID string) (room.State, error) {
+	state := room.Empty()
+	var data []byte
+	err := s.pool.QueryRow(ctx, `SELECT state FROM room_state WHERE campaign_id=$1`, campaignID).Scan(&data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return state, nil
+	}
+	if err != nil {
+		return room.State{}, err
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		return room.State{}, err
+	}
+	if state.Tokens == nil {
+		state.Tokens = map[string]room.Token{}
+	}
+	if state.Fog == nil {
+		state.Fog = []room.Fog{}
+	}
+	return state, nil
+}
+
+func (s *Store) SaveRoom(ctx context.Context, campaignID string, state room.State) error {
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `INSERT INTO room_state(campaign_id,rev,state,updated_at) VALUES($1,$2,$3,now()) ON CONFLICT(campaign_id) DO UPDATE SET rev=EXCLUDED.rev,state=EXCLUDED.state,updated_at=now()`, campaignID, state.Rev, data)
+	return err
 }
 
 func (s *Store) CreateAccount(ctx context.Context, email, displayName string) (Account, error) {

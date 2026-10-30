@@ -21,6 +21,10 @@ docker compose up -d --build
 Frontend: `127.0.0.1:3110`. Backend health check: `127.0.0.1:3111/healthz`.
 Postgres has no host port. Data is in the named volume `dnd-os-pgdata`.
 
+The WebSocket room endpoint is `ws://127.0.0.1:3111/ws?campaign=<id>`.
+It uses the login `session` cookie. Set `WS_ORIGINS` to the allowed frontend
+origins. See [backend/PROTOCOL.md](backend/PROTOCOL.md) for message types.
+
 ## Apply database migrations
 
 Back up the database before the first migration. The migration command keeps
@@ -87,6 +91,19 @@ the login rate limit. Remove the disposable database after the checks:
 ```sh
 docker rm -f dnd-os-task300-test
 ```
+
+Run backend unit and WebSocket integration tests with the race detector:
+
+```sh
+docker run --rm -v "$PWD/backend:/src" -w /src golang:1.27 \
+  go test -race ./...
+```
+
+The live WebSocket smoke test needs a campaign and login session. Set
+`DNDOS_SMOKE_CAMPAIGN` and `DNDOS_SMOKE_SESSION`, then run
+`go test -tags smoke -run '^TestLiveWebSocketSmoke$' .` from `backend/`.
+Run it once, restart the backend, then set `DNDOS_SMOKE_MODE=verify` and
+run it again to check snapshot recovery.
 
 Check both service endpoints:
 

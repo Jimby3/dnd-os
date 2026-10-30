@@ -2,13 +2,16 @@
 
 dnd-os is a self-hosted D&D virtual tabletop.
 
-## Stack (planned)
+## Stack
 
 Go WebSocket server, SvelteKit and PixiJS frontend, Postgres, Docker Compose.
 
 ## Status
 
-Compose skeleton, stubs only. Run:
+Compose runs the SvelteKit frontend, Go backend, and Postgres. The backend has
+login, campaign membership, and authoritative WebSocket rooms. Room snapshots
+use the `room_state` table. Apply schema changes with Liquibase before use.
+The frontend canvas and public host remain planned. Run:
 
 ```
 cp .env.example .env

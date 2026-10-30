@@ -3,3 +3,5 @@ databaseChangeLog:
       file: 001_accounts_campaigns.sql
   - include:
       file: 002_auth_invites.sql
+  - include:
+      file: 003_room_state.sql

@@ -23,6 +23,7 @@ services:
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
+      WS_ORIGINS: ${WS_ORIGINS:-http://127.0.0.1:3110,http://localhost:3110}
     ports:
       - "127.0.0.1:3111:8080"
     depends_on:

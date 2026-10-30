@@ -1,6 +1,7 @@
 FROM golang:1.27-alpine AS build
 WORKDIR /src
-COPY go.mod go.sum *.go ./
+COPY go.mod go.sum ./
+COPY . .
 RUN CGO_ENABLED=0 go build -o /backend .
 
 FROM alpine:3

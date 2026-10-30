@@ -3,6 +3,7 @@ module dnd-os/backend
 go 1.27
 
 require (
+	github.com/coder/websocket v1.8.14
 	github.com/jackc/pgx/v5 v5.11.0
 	golang.org/x/crypto v0.58.0
 	golang.org/x/term v0.47.0

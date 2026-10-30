@@ -1,0 +1,59 @@
+package room
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+func ServeClient(ctx context.Context, conn *websocket.Conn, r *Room, role Role) {
+	clientCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c := &Client{Role: role, Send: make(chan []byte, 32), Done: make(chan struct{})}
+	if !r.Join(c) {
+		conn.Close(websocket.StatusInternalError, "room closed")
+		return
+	}
+	defer func() { r.Leave(c); conn.Close(websocket.StatusNormalClosure, "") }()
+	go func() {
+		select {
+		case <-c.Done:
+			cancel()
+		case <-clientCtx.Done():
+		}
+	}()
+	go func() {
+		for {
+			select {
+			case b, ok := <-c.Send:
+				if !ok {
+					return
+				}
+				writeCtx, writeCancel := context.WithTimeout(clientCtx, 10*time.Second)
+				err := conn.Write(writeCtx, websocket.MessageText, b)
+				writeCancel()
+				if err != nil {
+					return
+				}
+			case <-clientCtx.Done():
+				return
+			}
+		}
+	}()
+	for {
+		_, b, err := conn.Read(clientCtx)
+		if err != nil {
+			return
+		}
+		var m Message
+		if json.Unmarshal(b, &m) != nil || m.Type == "" {
+			_ = conn.Write(ctx, websocket.MessageText, []byte(`{"type":"error","error":"invalid message"}`))
+			continue
+		}
+		if !r.Submit(c, m) {
+			return
+		}
+	}
+}

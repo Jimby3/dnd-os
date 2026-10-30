@@ -14,11 +14,13 @@ import (
 	"sync"
 	"time"
 
+	"dnd-os/backend/room"
 	"golang.org/x/term"
 )
 
 type app struct {
 	store    *Store
+	hub      *room.Hub
 	failures *failureLimiter
 }
 type failureLimiter struct {
@@ -55,9 +57,10 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.Close()
-	a := &app{store: store, failures: newFailureLimiter()}
+	a := &app{store: store, hub: room.NewHub(store), failures: newFailureLimiter()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	mux.HandleFunc("GET /ws", a.ws)
 	mux.HandleFunc("POST /api/login", a.login)
 	mux.HandleFunc("POST /api/logout", a.logout)
 	mux.HandleFunc("GET /api/me", a.me)
