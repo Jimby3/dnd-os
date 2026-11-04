@@ -1,8 +1,21 @@
 # WebSocket room protocol
 
+## Asset API
+
+All asset endpoints require a session bearer token. Campaign asset search requires campaign membership.
+
+`GET /api/campaigns/{id}/assets?name=<text>&kind=<kind>` searches shared and built-in assets. It also returns the current user's private uploads. Kinds are `map`, `token`, `effect`, and `prop`.
+
+`POST /api/campaigns/{id}/assets` accepts multipart fields `file`, `name`, `kind`, and optional `visibility`. Uploads accept PNG, JPEG, and WebP files up to 10 MiB. Visibility is `shared` by default or `private` for an owner-only upload.
+
+`GET /api/assets/{asset}/image?campaign={id}` returns an image to a campaign member. The owner can fetch a private image. Campaign members can fetch a private image after its owner places it in the room.
+
+`PUT` and `DELETE /api/assets/{asset}/favorite` add or remove a shared asset favorite. `DELETE /api/assets/{asset}?campaign={id}` removes an asset from search. The uploader or a campaign DM can remove a shared asset. The owner can remove a private asset. Existing room placements keep access to removed images.
+
 Connect to `GET /ws?campaign=<campaign UUID>` with the `session` cookie from login. The browser origin must appear in `WS_ORIGINS` when that setting is non-empty.
 
 The server sends a snapshot after connection and after each `sync` request. Each snapshot contains `state`, `rolls`, and, for players, `perms`.
+Room state also contains placed library assets in `assets`, keyed by placement ID.
 The `rolls` field contains the latest 50 campaign rolls, oldest first. Players receive only their own effective `perms` map.
 DM snapshots omit `perms`. Player snapshots omit hidden tokens and combat entries.
 A hidden active turn uses `active:"",masked:true`.
@@ -19,6 +32,9 @@ Clients send JSON objects with `type` and `payload` fields:
 | `fog.clear` | `{}` | DM |
 | `fog.remove` | `{id}` | DM |
 | `map.set` | `{url,width,height,grid}` | DM |
+| `asset.add` | `{id,asset_id,kind,image,x,y,width,height}` | DM; the server checks campaign access and resolves the image URL |
+| `asset.update` | `{id,x?,y?,width?,height?}` | DM |
+| `asset.remove` | `{id}` | DM |
 | `dice.roll` | `{expression}` | DM or player with `dice.roll` |
 | `combat.add` | `{id,name,init,tokenId?,hidden?}` | DM or player with `combat` for own entry |
 | `combat.update` | `{id,name?,init?,tokenId?,hidden?}` | DM any; player with `combat` on own entry |

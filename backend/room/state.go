@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 )
 
 type Role string
@@ -14,10 +15,11 @@ const (
 )
 
 type Map struct {
-	URL    string  `json:"url"`
-	Width  float64 `json:"width"`
-	Height float64 `json:"height"`
-	Grid   float64 `json:"grid"`
+	URL     string  `json:"url"`
+	AssetID string  `json:"asset_id,omitempty"`
+	Width   float64 `json:"width"`
+	Height  float64 `json:"height"`
+	Grid    float64 `json:"grid"`
 }
 type Token struct {
 	ID     string  `json:"id"`
@@ -33,12 +35,23 @@ type Fog struct {
 	Shape  string      `json:"shape"`
 	Points [][]float64 `json:"points"`
 }
+type AssetPlacement struct {
+	ID      string  `json:"id"`
+	AssetID string  `json:"asset_id"`
+	Kind    string  `json:"kind"`
+	Image   string  `json:"image"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	Width   float64 `json:"width"`
+	Height  float64 `json:"height"`
+}
 type State struct {
-	Rev    int64            `json:"rev"`
-	Map    *Map             `json:"map"`
-	Tokens map[string]Token `json:"tokens"`
-	Fog    []Fog            `json:"fog"`
-	Combat Combat           `json:"combat"`
+	Rev    int64                     `json:"rev"`
+	Map    *Map                      `json:"map"`
+	Tokens map[string]Token          `json:"tokens"`
+	Fog    []Fog                     `json:"fog"`
+	Combat Combat                    `json:"combat"`
+	Assets map[string]AssetPlacement `json:"assets"`
 }
 type Message struct {
 	Type    string          `json:"type"`
@@ -51,7 +64,7 @@ type Event struct {
 }
 
 func Empty() State {
-	return State{Tokens: map[string]Token{}, Fog: []Fog{}, Combat: Combat{Entries: []Entry{}}}
+	return State{Tokens: map[string]Token{}, Fog: []Fog{}, Assets: map[string]AssetPlacement{}, Combat: Combat{Entries: []Entry{}}}
 }
 func (s State) For(role Role) State {
 	if role == DM {
@@ -71,6 +84,9 @@ func (s State) For(role Role) State {
 func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 	if s.Tokens == nil {
 		s.Tokens = map[string]Token{}
+	}
+	if s.Assets == nil {
+		s.Assets = map[string]AssetPlacement{}
 	}
 	if role != DM && role != Player {
 		return Event{}, errors.New("invalid role")
@@ -92,6 +108,66 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 	var payload any
 	var err error
 	switch msg.Type {
+	case "asset.add":
+		var p AssetPlacement
+		if decode(&p) != nil || p.ID == "" || p.AssetID == "" || p.Image == "" || (p.Kind != "token" && p.Kind != "effect" && p.Kind != "prop") || p.Width < 1 || p.Height < 1 || p.Width > 20 || p.Height > 20 {
+			return Event{}, errors.New("invalid asset placement")
+		}
+		if _, ok := s.Assets[p.ID]; ok {
+			return Event{}, errors.New("asset placement already exists")
+		}
+		p.X, p.Y = snapAssetPosition(s, p.X, p.Y)
+		s.Assets[p.ID] = p
+		payload = p
+	case "asset.update":
+		var p struct {
+			ID     string   `json:"id"`
+			X      *float64 `json:"x"`
+			Y      *float64 `json:"y"`
+			Width  *float64 `json:"width"`
+			Height *float64 `json:"height"`
+		}
+		if decode(&p) != nil || p.ID == "" {
+			return Event{}, errors.New("invalid asset update")
+		}
+		item, ok := s.Assets[p.ID]
+		if !ok {
+			return Event{}, errors.New("asset placement not found")
+		}
+		if p.Width != nil {
+			if *p.Width < 1 || *p.Width > 20 {
+				return Event{}, errors.New("invalid asset size")
+			}
+			item.Width = *p.Width
+		}
+		if p.Height != nil {
+			if *p.Height < 1 || *p.Height > 20 {
+				return Event{}, errors.New("invalid asset size")
+			}
+			item.Height = *p.Height
+		}
+		if p.X != nil {
+			item.X, _ = snapAssetPosition(s, *p.X, item.Y)
+			p.X = &item.X
+		}
+		if p.Y != nil {
+			_, item.Y = snapAssetPosition(s, item.X, *p.Y)
+			p.Y = &item.Y
+		}
+		s.Assets[p.ID] = item
+		payload = p
+	case "asset.remove":
+		var p struct {
+			ID string `json:"id"`
+		}
+		if decode(&p) != nil || p.ID == "" {
+			return Event{}, errors.New("invalid asset removal")
+		}
+		if _, ok := s.Assets[p.ID]; !ok {
+			return Event{}, errors.New("asset placement not found")
+		}
+		delete(s.Assets, p.ID)
+		payload = p
 	case "combat.add", "combat.update", "combat.remove", "combat.move", "combat.conditions", "combat.turn", "combat.clear":
 		payload, err = applyCombat(s, role, account, msg)
 		if err != nil {
@@ -184,11 +260,23 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		s.Fog = []Fog{}
 		payload = struct{}{}
 	case "fog.remove":
-		var p struct { ID string `json:"id"` }
-		if decode(&p) != nil || p.ID == "" { return Event{}, errors.New("invalid fog remove") }
+		var p struct {
+			ID string `json:"id"`
+		}
+		if decode(&p) != nil || p.ID == "" {
+			return Event{}, errors.New("invalid fog remove")
+		}
 		found := false
-		for i := range s.Fog { if s.Fog[i].ID == p.ID { s.Fog = append(s.Fog[:i], s.Fog[i+1:]...); found = true; break } }
-		if !found { return Event{}, errors.New("fog shape not found") }
+		for i := range s.Fog {
+			if s.Fog[i].ID == p.ID {
+				s.Fog = append(s.Fog[:i], s.Fog[i+1:]...)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return Event{}, errors.New("fog shape not found")
+		}
 		payload = p
 	case "map.set":
 		var m Map
@@ -203,4 +291,12 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 	s.Rev++
 	b, _ := json.Marshal(payload)
 	return Event{Rev: s.Rev, Type: msg.Type, Payload: b}, nil
+}
+
+func snapAssetPosition(s *State, x, y float64) (float64, float64) {
+	grid := 70.0
+	if s.Map != nil && s.Map.Grid > 0 {
+		grid = s.Map.Grid
+	}
+	return (math.Floor(x/grid) + .5) * grid, (math.Floor(y/grid) + .5) * grid
 }

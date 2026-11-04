@@ -85,7 +85,35 @@ func (s *Store) LoadRoom(ctx context.Context, campaignID string) (room.State, er
 	if state.Fog == nil {
 		state.Fog = []room.Fog{}
 	}
+	if state.Assets == nil {
+		state.Assets = map[string]room.AssetPlacement{}
+	}
 	return state, nil
+}
+
+func (s *Store) ResolveAsset(ctx context.Context, campaignID, accountID, assetID string) (string, string, error) {
+	role, err := s.CampaignRole(ctx, campaignID, accountID)
+	if err != nil || role != string(RoleDM) {
+		return "", "", ErrForbidden
+	}
+	var visibility, owner, kind string
+	if err = s.pool.QueryRow(ctx, `SELECT visibility,COALESCE(owner_account_id::text,''),kind FROM assets WHERE id=$1 AND deleted_at IS NULL`, assetID).Scan(&visibility, &owner, &kind); err != nil {
+		return "", "", err
+	}
+	if kind == "map" {
+		return "", "", ErrForbidden
+	}
+	if visibility == "private" && owner != accountID {
+		return "", "", ErrForbidden
+	}
+	var path string
+	if err = s.pool.QueryRow(ctx, `SELECT image_path FROM assets WHERE id=$1`, assetID).Scan(&path); err != nil {
+		return "", "", err
+	}
+	if visibility == "builtin" && strings.HasPrefix(path, "/") {
+		return path + "?campaign=" + campaignID, kind, nil
+	}
+	return "/api/assets/" + assetID + "/image?campaign=" + campaignID, kind, nil
 }
 
 func (s *Store) SaveRoom(ctx context.Context, campaignID string, state room.State) error {

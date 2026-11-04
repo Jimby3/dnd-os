@@ -1,11 +1,12 @@
 export type MapData = { url: string; width: number; height: number; grid: number };
 export type Token = { id: string; name: string; x: number; y: number; hidden: boolean; image?: string };
+export type AssetPlacement = { id:string; asset_id:string; kind:'token'|'effect'|'prop'; image:string; x:number; y:number; width:number; height:number };
 export type Fog = { id: string; mode: 'reveal' | 'hide'; shape: 'rect' | 'poly'; points: number[][] };
 export type Condition = { label: string; rounds: number };
 export type CombatEntry = { id: string; name: string; init: number; tokenId?: string; hidden: boolean; owner: string; conditions: Condition[] };
 export type Combat = { round: number; active: string; masked?: boolean; entries: CombatEntry[] };
 export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; created_at: string };
-export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; fog: Fog[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean> };
+export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; assets:Record<string,AssetPlacement>; fog: Fog[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean> };
 export type Event = { type: string; rev: number; payload: any };
 export function fogLabel(fog: Fog, index: number) { return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`; }
 export function topFogAt(shapes: Fog[], x: number, y: number) {
@@ -18,7 +19,7 @@ export function topFogAt(shapes: Fog[], x: number, y: number) {
 }
 export const clampZoom = (zoom: number) => Math.max(.25, Math.min(4, zoom));
 export function fitView(screenWidth: number, screenHeight: number, map: MapData) { const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * .96; return { scale, x:(screenWidth-map.width*scale)/2, y:(screenHeight-map.height*scale)/2 }; }
-export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, fog: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', needsSync: false, pending: {}, perms: {} });
+export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, assets:{}, fog: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', needsSync: false, pending: {}, perms: {} });
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
 	bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -30,6 +31,7 @@ export function applySnapshot(state: State, snapshot: Partial<State>) {
 	state.rev = snapshot.rev ?? 0;
 	state.map = snapshot.map ?? null;
 	state.tokens = snapshot.tokens ?? {};
+	state.assets = snapshot.assets ?? {};
 	state.fog = snapshot.fog ?? [];
 	state.combat = snapshot.combat ?? { round: 0, active: '', entries: [] };
 	state.rolls = snapshot.rolls ?? [];
@@ -52,6 +54,9 @@ export function applyEvent(state: State, event: Event): boolean {
 		case 'token.move': if (state.tokens[p.id]) Object.assign(state.tokens[p.id], { x: p.x, y: p.y }); delete state.pending[p.id]; break;
 		case 'token.update': if (state.tokens[p.id]) Object.assign(state.tokens[p.id], p); break;
 		case 'token.remove': delete state.tokens[p.id]; delete state.pending[p.id]; break;
+		case 'asset.add': state.assets[p.id]=p; break;
+		case 'asset.update': if(state.assets[p.id])Object.assign(state.assets[p.id],p); break;
+		case 'asset.remove': delete state.assets[p.id]; break;
 		case 'fog.add': state.fog.push(p); break;
 		case 'fog.remove': state.fog = state.fog.filter((shape) => shape.id !== p.id); break;
 		case 'fog.clear': state.fog = []; break;

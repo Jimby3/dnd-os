@@ -37,6 +37,9 @@ type Store interface {
 type DiceStore interface {
 	SaveDiceRoll(context.Context, string, DiceRoll) (DiceRoll, error)
 }
+type AssetStore interface {
+	ResolveAsset(context.Context, string, string, string) (string, string, error)
+}
 
 func New(id string, state State, store Store) *Room {
 	return &Room{id: id, state: state, store: store, requests: make(chan request, 128), done: make(chan struct{})}
@@ -110,15 +113,48 @@ func (r *Room) Run(ctx context.Context) {
 				r.snapshot(req.client)
 				continue
 			}
+			if req.msg.Type == "asset.add" {
+				var p AssetPlacement
+				if json.Unmarshal(req.msg.Payload, &p) != nil {
+					r.send(req.client, map[string]any{"type": "error", "error": "invalid asset placement"})
+					continue
+				}
+				assets, ok := r.store.(AssetStore)
+				if !ok {
+					r.send(req.client, map[string]any{"type": "error", "error": "asset storage unavailable"})
+					continue
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				image, kind, err := assets.ResolveAsset(ctx, r.id, req.client.Account, p.AssetID)
+				cancel()
+				if err != nil {
+					r.send(req.client, map[string]any{"type": "error", "error": "asset placement forbidden"})
+					continue
+				}
+				p.Image = image
+				p.Kind = kind
+				req.msg.Payload, _ = json.Marshal(p)
+			}
 			before := r.state
 			before.Tokens = make(map[string]Token, len(r.state.Tokens))
 			for id, token := range r.state.Tokens {
 				before.Tokens[id] = token
 			}
+			before.Assets = make(map[string]AssetPlacement, len(r.state.Assets))
+			for id, asset := range r.state.Assets {
+				before.Assets[id] = asset
+			}
 			event, err := Apply(&r.state, req.client.Role, req.client.Account, *req.msg)
 			if err != nil {
 				r.send(req.client, map[string]any{"type": "error", "error": err.Error()})
 				continue
+			}
+			if req.msg.Type == "asset.add" {
+				if err := r.save(); err != nil {
+					r.state = before
+					r.send(req.client, map[string]any{"type": "error", "error": "could not save asset placement"})
+					continue
+				}
 			}
 			dirty = true
 			if !timer.Stop() {
@@ -280,10 +316,11 @@ func (r *Room) Submit(c *Client, m Message) bool {
 		return false
 	}
 }
-func (r *Room) save() {
-	if r.store != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = r.store.SaveRoom(ctx, r.id, r.state)
+func (r *Room) save() error {
+	if r.store == nil {
+		return nil
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return r.store.SaveRoom(ctx, r.id, r.state)
 }
