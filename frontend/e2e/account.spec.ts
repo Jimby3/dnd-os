@@ -14,6 +14,13 @@ const campaignName = `Task 369 Campaign ${id.slice(0, 8)}`;
 const thirdCampaignName = `Third Campaign ${id.slice(0, 8)}`;
 const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
 
+async function navigate(page: Page, url: string) {
+	for (let attempt = 0; attempt < 3; attempt++) {
+		try { await page.goto(url, { waitUntil: 'domcontentloaded' }); return; }
+		catch (error) { if (!String(error).includes('ERR_NETWORK_CHANGED') || attempt === 2) throw error; await page.waitForTimeout(250); }
+	}
+}
+
 function createOwner(email: string, name: string, campaign: string) {
 	const output = execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', email, '--name', name, '--campaign', campaign], { input: `${password}\n`, encoding: 'utf8' });
 	const campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1];
@@ -32,7 +39,7 @@ test.afterAll(() => cleanupAccounts([ownerEmail, playerEmail, otherEmail, thirdE
 
 test('dark theme toggle persists the selected theme', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'light' });
-	await page.goto('/login');
+	await navigate(page, '/login');
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 	await page.getByRole('button', { name: 'Switch to dark mode' }).click();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -51,7 +58,7 @@ test('dark theme toggle persists the selected theme', async ({ page }) => {
 });
 
 async function login(page: Page, email: string) {
-	await page.goto('/login');
+	await navigate(page, '/login');
 	await page.waitForLoadState('networkidle');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password', { exact: true }).fill(password);
@@ -60,7 +67,7 @@ async function login(page: Page, email: string) {
 }
 
 async function visit(page: Page, url: string) {
-	await page.goto(url);
+	await navigate(page, url);
 	await page.waitForLoadState('networkidle');
 }
 
@@ -82,14 +89,14 @@ test('account and campaign flows remain accessible at desktop and phone sizes', 
 	const ownerContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 	await ownerContext.grantPermissions(['clipboard-read', 'clipboard-write']);
 	const owner = await ownerContext.newPage();
-	await owner.goto('/login');
+	await navigate(owner, '/login');
 	await scan(owner);
 	await capture(owner, 'login');
 	await login(owner, ownerEmail);
 	await expect(owner.getByRole('heading', { name: 'My campaigns' })).toBeVisible();
 	await scan(owner);
 	await capture(owner, 'home');
-	await owner.goto(`/campaigns/${campaignId}`);
+	await navigate(owner, `/campaigns/${campaignId}`);
 	await expect(owner.getByRole('heading', { name: campaignName })).toBeVisible();
 	await scan(owner);
 	await capture(owner, 'campaign');
@@ -128,7 +135,7 @@ test('account and campaign flows remain accessible at desktop and phone sizes', 
 	const otherContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 	const otherOwner = await otherContext.newPage();
 	await login(otherOwner, otherEmail);
-	await otherOwner.goto(`/campaigns/${otherCampaign}`);
+	await navigate(otherOwner, `/campaigns/${otherCampaign}`);
 	await otherOwner.getByRole('button', { name: 'Create invite' }).click();
 	const loginInvite = await otherOwner.getByLabel('Invite link').inputValue();
 	await player.locator('summary').click();
@@ -147,7 +154,7 @@ test('account and campaign flows remain accessible at desktop and phone sizes', 
 	const thirdContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 	const thirdOwner = await thirdContext.newPage();
 	await login(thirdOwner, thirdEmail);
-	await thirdOwner.goto(`/campaigns/${thirdCampaign}`);
+	await navigate(thirdOwner, `/campaigns/${thirdCampaign}`);
 	await thirdOwner.getByRole('button', { name: 'Create invite' }).click();
 	const loggedInInvite = await thirdOwner.getByLabel('Invite link').inputValue();
 	await visit(player, `/campaigns/${thirdCampaign}`);

@@ -8,6 +8,13 @@ const playerEmail = `player-${randomUUID()}@example.invalid`;
 const password = `Task302-${randomUUID()}!`;
 let campaignId = '';
 
+async function navigate(page: Page, url: string) {
+	for (let attempt = 0; attempt < 3; attempt++) {
+		try { await page.goto(url, { waitUntil: 'domcontentloaded' }); return; }
+		catch (error) { if (!String(error).includes('ERR_NETWORK_CHANGED') || attempt === 2) throw error; await page.waitForTimeout(250); }
+	}
+}
+
 test.afterAll(() => {
 	if (!campaignId) return;
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
@@ -16,7 +23,7 @@ test.afterAll(() => {
 	});
 });
 async function login(page: Page, address: string) {
-	await page.goto('/login');
+	await navigate(page, '/login');
 	await page.waitForLoadState('networkidle');
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByLabel('Email').fill(address);
@@ -35,7 +42,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	const dmContext = await browser.newContext();
 	const dm = await dmContext.newPage();
 	await login(dm, email);
-	await dm.goto(`/campaigns/${campaignId}`);
+	await navigate(dm, `/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
 	const inviteField = dm.getByLabel('Invite link');
@@ -44,16 +51,16 @@ test('DM and player share map and token changes, including hidden tokens', async
 	expect(invite).toBeTruthy();
 	const playerContext: BrowserContext = await browser.newContext();
 	const player = await playerContext.newPage();
-	await player.goto(invite!);
+	await navigate(player, invite!);
 	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);
 	await player.getByLabel('Display name').fill('Task 302 Player');
 	await player.getByLabel('Password', { exact: true }).first().fill(password);
 	await player.getByRole('button', { name: 'Create account and join' }).click();
 	await expect(player).toHaveURL(/\/$/);
-	await player.goto(`/campaigns/${campaignId}/table`);
+	await navigate(player, `/campaigns/${campaignId}/table`);
 	await expect(player.getByLabel('Visible tokens')).toBeVisible();
 	await expect(player.getByLabel('Dungeon master tools')).toHaveCount(0);
-	await dm.goto(`/campaigns/${campaignId}/table`);
+	await navigate(dm, `/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible({ timeout: 15000 });
 	await dm.getByRole('main').getByRole('button', { name: 'Feedback' }).click();
 	await expect(dm.getByRole('dialog', { name: 'Send feedback' })).toBeVisible();
