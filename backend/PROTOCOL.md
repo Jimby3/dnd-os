@@ -29,7 +29,7 @@ Clients send JSON objects with `type` and `payload` fields:
 | `combat.clear` | `{}` | DM |
 | `sync` | `{}` | DM or player |
 
-Accepted changes are broadcast as `{type:"event",rev,change:{type,payload}}`. Combat changes use `combat.set` with a complete role-specific view. `next` ticks counted conditions on the ending entry; `prev` does not restore them. Invalid or forbidden changes return `{type:"error",error}`. A denied capability returns `{type:"error",error:"permission denied: <capability>"}`. A token hidden by the DM produces `token.remove` for players; unhidden tokens produce `token.add`. Coordinates and shapes are stored as supplied. The server does not calculate vision or fog geometry.
+Accepted changes are broadcast as `{type:"event",rev,change:{type,payload}}`. Combat changes use `combat.set` with a complete role-specific view. `next` ticks counted conditions on the ending entry; `prev` does not restore them. Invalid or forbidden client messages return `{type:"error",for:<message type>,error}`. A denied capability returns `{type:"error",for:<message type>,error:"permission denied: <capability>"}`. A token hidden by the DM produces `token.remove` for players; unhidden tokens produce `token.add`. Coordinates and shapes are stored as supplied. The server does not calculate vision or fog geometry.
 
 ## Player permissions
 

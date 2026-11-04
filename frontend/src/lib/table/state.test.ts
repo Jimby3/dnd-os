@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, applySnapshot, clampZoom, emptyState, fitView, fogLabel, moveToken, newId, receiveRoll, rejectPending, topFogAt } from './state';
+import { applyEvent, applySnapshot, clampZoom, emptyState, fitView, fogLabel, moveToken, newId, receiveError, receiveRoll, rejectPending, topFogAt } from './state';
 
 describe('table state', () => {
 	it('creates unique UUIDs without secure-context-only browser APIs', () => {
@@ -51,9 +51,15 @@ describe('table state', () => {
 	it('applies combat views and requests a snapshot on a combat revision gap', () => {
 		const s = emptyState();
 		applySnapshot(s, { rev: 1 });
+		receiveError(s, { for: 'combat.add', error: 'permission denied' });
+		expect(s.combatError).toBe('permission denied');
+		expect(s.rollError).toBe('');
 		const combat = { round: 1, active: 'hero', entries: [{ id: 'hero', name: 'Hero', init: 12, hidden: false, owner: 'p', conditions: [] }] };
 		expect(applyEvent(s, { type: 'combat.set', payload: combat, rev: 2 })).toBe(true);
 		expect(s.combat.active).toBe('hero');
+		expect(s.combatError).toBe('');
+		receiveError(s, { for: 'dice.roll', error: 'bad roll' });
+		expect(s.rollError).toBe('bad roll');
 		expect(applyEvent(s, { type: 'combat.set', payload: combat, rev: 4 })).toBe(false);
 		expect(s.needsSync).toBe(true);
 	});

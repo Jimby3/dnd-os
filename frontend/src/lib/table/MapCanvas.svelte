@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
 	import { newId, topFogAt, type State } from './state';
-	let { room, role, send, tool, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, selectFog }: { room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide'; shape: 'rect' | 'poly' }; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; selectFog:(id:string|null)=>void } = $props();
+	let { room, role, send, tool, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, hoveredCombatTokenId, selectFog }: { room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide'; shape: 'rect' | 'poly' }; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; hoveredCombatTokenId:string|null; selectFog:(id:string|null)=>void } = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
 	let app: Pixi.Application;
@@ -71,9 +71,11 @@
 				view = new PIXI.Container();
 				const activeRing = new PIXI.Graphics().circle(0, 0, (room.map?.grid ?? 70) * 0.49).stroke({ color: 0xfacc15, width: 5 });
 				activeRing.label = 'active-ring'; activeRing.visible = false;
+				const hoverRing = new PIXI.Graphics().circle(0, 0, (room.map?.grid ?? 70) * 0.54).stroke({ color: 0x7bdcb5, width: 4 });
+				hoverRing.label = 'combat-hover-ring'; hoverRing.visible = false;
 				const disk = new PIXI.Graphics().circle(0, 0, (room.map?.grid ?? 70) * 0.43).fill({ color: 0x334155, alpha: 1 }).stroke({ color: 0xe2e8f0, width: 3 });
 				const label = new PIXI.Text({ text: token.name.slice(0, 2).toUpperCase(), style: { fill: 0xffffff, fontSize: (room.map?.grid ?? 70) * 0.25, fontWeight: 'bold' } }); label.anchor.set(0.5);
-				view.addChild(activeRing, disk, label);
+				view.addChild(activeRing, hoverRing, disk, label);
 				if (token.image) void PIXI.Assets.load(token.image).then((texture: Pixi.Texture) => {
 					if (!view || view.destroyed) return;
 					const sprite = new PIXI.Sprite(texture); sprite.anchor.set(0.5); sprite.width = sprite.height = (room.map?.grid ?? 70) * 0.82; view.addChild(sprite); disk.visible = false; label.visible = false;
@@ -88,6 +90,8 @@
 			if (label) label.text = token.name.slice(0, 2).toUpperCase();
 			const activeRing = view.children.find((child) => child.label === 'active-ring');
 			if (activeRing) activeRing.visible = !room.combat.masked && room.combat.entries.find((entry) => entry.id === room.combat.active)?.tokenId === token.id;
+			const hoverRing = view.children.find((child) => child.label === 'combat-hover-ring');
+			if (hoverRing) hoverRing.visible = hoveredCombatTokenId === token.id;
 		}
 	}
 	function revealed(x: number, y: number) {
@@ -161,7 +165,7 @@
 		})();
 		return () => { dead = true; window.removeEventListener('table-zoom',zoomEvent);window.removeEventListener('table-fit',fitEvent);window.removeEventListener('table-map-preview',previewEvent);window.removeEventListener('table-map-preview-clear',clearPreviewEvent);window.removeEventListener('table-center',centerEvent);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);if(app){app.canvas.removeEventListener('touchmove',touchMove);app.canvas.removeEventListener('touchend',touchEnd);app.canvas.removeEventListener('touchcancel',touchEnd);app.destroy(true, { children: true });} };
 	});
-	$effect(() => { const hover=hoveredFogId,selected=selectedFogId;if (ready) { const map = room.map; if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}`) void loadMap(map); drawFog(); redrawTokens();void hover;void selected; } });
+	$effect(() => { const hover=hoveredFogId,selected=selectedFogId,combatHover=hoveredCombatTokenId;if (ready) { const map = room.map; if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}`) void loadMap(map); drawFog(); redrawTokens();void hover;void selected;void combatHover; } });
 	let selectedToken = $derived(selectedId ? room.tokens[selectedId] : undefined);
 </script>
 <div bind:this={host} class="canvas" role="application" aria-label="Campaign map"></div>

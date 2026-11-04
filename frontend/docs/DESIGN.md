@@ -61,6 +61,12 @@ Players do not see the DM rail. Everyone gets zoom and fit controls at the
 lower right. Keep the canvas interactive area full-screen and preserve its
 screen-reader token list and map-rendered status.
 
+The initiative tracker sits on the right in a parchment panel. Its native
+details summary shows the round and active combatant. Rows expand for combat
+controls, conditions, and token links. Players see their own editable entries
+when the campaign grants the `combat` permission. The active token has a gold
+ring, and a hovered tracker row highlights its linked token in green.
+
 ## Review
 
 Check at 1280px desktop width and 390px phone width. Confirm clear navigation, readable contrast, useful empty and error states, no horizontal overflow, and correct focus order.

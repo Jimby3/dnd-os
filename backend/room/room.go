@@ -94,7 +94,7 @@ func (r *Room) Run(ctx context.Context) {
 			if req.client.Role == Player {
 				capability := capabilityFor(req.msg.Type)
 				if capability != "" && !r.perms.Allowed(req.client.Account, capability) {
-					r.send(req.client, map[string]any{"type": "error", "error": "permission denied: " + capability})
+					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": "permission denied: " + capability})
 					continue
 				}
 			}
@@ -104,7 +104,7 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			if req.msg.Type == "sync" {
 				if _, err := Apply(&r.state, req.client.Role, req.client.Account, *req.msg); err != nil {
-					r.send(req.client, map[string]any{"type": "error", "error": err.Error()})
+					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
 					continue
 				}
 				r.snapshot(req.client)
@@ -117,7 +117,7 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			event, err := Apply(&r.state, req.client.Role, req.client.Account, *req.msg)
 			if err != nil {
-				r.send(req.client, map[string]any{"type": "error", "error": err.Error()})
+				r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
 				continue
 			}
 			dirty = true
@@ -177,25 +177,28 @@ func filterEvent(e Event, before, after State) Event {
 }
 func stringsHas(s, p string) bool { return len(s) >= len(p) && s[:len(p)] == p }
 func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
+	errorReply := func(message string) {
+		r.send(client, map[string]any{"type": "error", "for": msg.Type, "error": message})
+	}
 	var payload struct {
 		Expression string `json:"expression"`
 	}
 	if json.Unmarshal(msg.Payload, &payload) != nil || strings.TrimSpace(payload.Expression) == "" {
-		r.send(client, map[string]any{"type": "error", "error": "invalid dice expression"})
+		errorReply("invalid dice expression")
 		return
 	}
 	roll, err := RollDice(payload.Expression)
 	if err != nil {
-		r.send(client, map[string]any{"type": "error", "error": err.Error()})
+		errorReply(err.Error())
 		return
 	}
 	if client.Account == "" || strings.TrimSpace(client.DisplayName) == "" {
-		r.send(client, map[string]any{"type": "error", "error": "roller identity is unavailable"})
+		errorReply("roller identity is unavailable")
 		return
 	}
 	store, ok := r.store.(DiceStore)
 	if !ok {
-		r.send(client, map[string]any{"type": "error", "error": "dice storage is unavailable"})
+		errorReply("dice storage is unavailable")
 		return
 	}
 	roll.RollerAccountID = client.Account
@@ -204,7 +207,7 @@ func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
 	saved, err := store.SaveDiceRoll(ctx, r.id, roll)
 	cancel()
 	if err != nil {
-		r.send(client, map[string]any{"type": "error", "error": "could not save dice roll"})
+		errorReply("could not save dice roll")
 		return
 	}
 	r.rolls = append(r.rolls, saved)

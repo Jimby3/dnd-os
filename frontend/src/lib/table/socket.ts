@@ -1,4 +1,4 @@
-import { applyEvent, applySnapshot, emptyState, receiveRoll, rejectPending, type State } from './state';
+import { applyEvent, applySnapshot, emptyState, receiveError, receiveRoll, rejectPending, type State } from './state';
 
 export function connectTable(campaign: string, onChange: (state: State) => void, base = 'ws://127.0.0.1:3111/ws') {
 	const state = emptyState();
@@ -19,7 +19,7 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 			else if (data.type === 'perms') state.perms = data.perms ?? {};
 			else if (data.type === 'event') {
 				if (!applyEvent(state, { ...data.change, rev: data.rev })) send('sync', {});
-			} else if (data.type === 'error') { rejectPending(state); state.rollError = data.error ?? 'The roll failed.'; }
+			} else if (data.type === 'error') { rejectPending(state); receiveError(state, data); }
 			if (data.type === 'snapshot') state.lastRoll = null;
 			onChange(state);
 		};

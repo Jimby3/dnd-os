@@ -375,7 +375,7 @@ func TestPlayerCapabilityDenialsAndLivePermissionPush(t *testing.T) {
 		t.Fatal("submit failed")
 	}
 	var denied map[string]string
-	if err := json.Unmarshal(<-player.Send, &denied); err != nil || denied["error"] != "permission denied: combat" {
+	if err := json.Unmarshal(<-player.Send, &denied); err != nil || denied["error"] != "permission denied: combat" || denied["for"] != "combat.add" {
 		t.Fatalf("updated permission was not enforced: %v %v", denied, err)
 	}
 	r.Leave(player)
@@ -398,7 +398,7 @@ func TestPlayersCannotUseDMOnlyCombatActions(t *testing.T) {
 	} {
 		r.Submit(player, msg)
 		var response map[string]string
-		if err := json.Unmarshal(<-player.Send, &response); err != nil || response["type"] != "error" {
+		if err := json.Unmarshal(<-player.Send, &response); err != nil || response["type"] != "error" || response["for"] != msg.Type {
 			t.Fatalf("%s was not rejected: %v %v", msg.Type, response, err)
 		}
 	}
