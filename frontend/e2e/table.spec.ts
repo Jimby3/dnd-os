@@ -226,7 +226,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Add', exact: true }).click();
 	await dm.getByRole('button', { name: 'Add all tokens' }).click();
 	await expect(dm.getByRole('button', { name: 'Rogue' })).toBeVisible();
-	await dm.getByLabel('Initiative for Rogue').fill('20');
+	await dm.getByLabel('Initiative for Rogue').fill('5');
 	await dm.getByLabel('Initiative for Rogue').press('Enter');
 	await player.getByLabel('Combatant name').fill('Player');
 	await player.getByLabel('Add initiative').fill('10');
@@ -242,11 +242,13 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(player.getByText('Your turn')).toBeVisible();
 	await player.getByRole('button', { name: 'End turn' }).click();
 	await expect(goblinRow.getByText('Poisoned · 1')).toBeVisible();
-	const rogueRow = dm.locator('li').filter({ has: dm.getByRole('button', { name: 'Rogue' }) });
-	await rogueRow.getByRole('button', { name: 'Rogue' }).click();
-	await rogueRow.getByRole('button', { name: 'Move Rogue up' }).click();
-	await rogueRow.getByLabel('Name for Rogue').fill('Scout');
-	await rogueRow.getByLabel('Name for Rogue').press('Enter');
+	await dm.getByLabel('Initiative for Hero').fill('5');
+	await dm.getByLabel('Initiative for Hero').press('Enter');
+	const heroRow = dm.locator('li').filter({ has: dm.getByRole('button', { name: 'Hero' }) });
+	await heroRow.getByRole('button', { name: 'Hero' }).click();
+	await heroRow.getByRole('button', { name: 'Move Hero up' }).click();
+	await heroRow.getByLabel('Name for Hero').fill('Scout');
+	await heroRow.getByLabel('Name for Hero').press('Enter');
 	await expect(dm.getByRole('button', { name: 'Scout' })).toBeVisible();
 	const canvasBeforeLocate = await dm.locator('canvas').screenshot();
 	await dm.getByRole('button', { name: 'Locate Scout' }).click();
