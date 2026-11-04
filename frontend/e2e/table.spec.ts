@@ -105,8 +105,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByRole('button', { name: 'Reveal rect 1', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Hide', exact: true }).click();
 	await expect(dm.getByRole('button', { name: 'Hide', exact: true })).toHaveAttribute('aria-pressed', 'true');
-	await dm.mouse.move(mapOriginX + 1050 * scale, mapOriginY + 100 * scale);
-	await dm.mouse.down(); await dm.mouse.move(mapOriginX + 1200 * scale, mapOriginY + 220 * scale); await dm.mouse.up();
+	await dm.mouse.move(mapOriginX + 650 * scale, mapOriginY + 100 * scale);
+	await dm.mouse.down(); await dm.mouse.move(mapOriginX + 820 * scale, mapOriginY + 220 * scale); await dm.mouse.up();
 	await expect(dm.getByRole('button', { name: 'Hide rect 3', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(dm.getByRole('button', { name: 'Hide rect 3', exact: true })).toHaveCount(0);
