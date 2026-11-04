@@ -32,7 +32,7 @@ test('asset upload, search, favorite, placement, sync, and retained image',async
 	await dm.getByRole('button',{name:'Asset library'}).click();
 	await dm.getByLabel('Name',{exact:true}).fill(assetName);
 	await dm.locator('input[type=file]').setInputFiles({name:'bad.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')});
-	await dm.getByRole('button',{name:'Upload'}).click();await expect(dm.getByRole('status')).toContainText('only PNG, JPEG, and WebP');
+	await dm.getByRole('button',{name:'Upload'}).click();await expect(dm.locator('.rail').getByRole('status')).toContainText('only PNG, JPEG, and WebP');
 	const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=','base64');
 	await dm.locator('input[type=file]').setInputFiles({name:'token.png',mimeType:'image/png',buffer:png});
 	await dm.getByRole('button',{name:'Upload'}).click();await expect(dm.getByText(assetName)).toHaveCount(1);
@@ -48,7 +48,7 @@ test('asset upload, search, favorite, placement, sync, and retained image',async
 	const privateURL=await privateItem.locator('img').getAttribute('src');const privateID=privateURL!.match(/assets\/([^/]+)\/image/)?.[1]??'';
 	const privateImageStatus=await player.evaluate(async(path)=>{const response=await fetch(path);return response.status;},`/api/assets/${privateID}/image?campaign=${campaignId}`);expect(privateImageStatus).toBe(200);
 	await dm.reload();await expect(dm.getByLabel('Visible tokens').getByText(assetName)).toHaveCount(1);await expect(dm.getByLabel('Placed assets').getByText(/prop asset at/)).toBeVisible();await dm.waitForTimeout(1200);
-	await dm.getByRole('button',{name:'Asset library'}).click();await dm.locator('.asset').filter({hasText:assetName}).getByRole('button',{name:'Remove'}).click();await expect(dm.getByRole('status')).toHaveText('Asset removed from search');
+	await dm.getByRole('button',{name:'Asset library'}).click();await dm.locator('.asset').filter({hasText:assetName}).getByRole('button',{name:'Remove'}).click();await expect(dm.locator('.rail').getByRole('status')).toHaveText('Asset removed from search');
 	const imageCheck=await player.evaluate(async(path)=>{const response=await fetch(path);return {status:response.status,body:await response.text()};},`/api/assets/${assetId}/image?campaign=${campaignId}`);expect(imageCheck.status,imageCheck.body).toBe(200);
 	await context.close();await playerContext.close();
 });

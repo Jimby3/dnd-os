@@ -71,7 +71,7 @@ test('DM assigns token vision to one player and server filters the other player'
 	await dm.getByLabel('Name', { exact: true }).fill('Warden');
 	await dm.getByRole('button', { name: 'Add token' }).click();
 	await dm.getByRole('button', { name: 'Fit map' }).click();
-	const box = await dm.locator('canvas').boundingBox();
+	const box = await dm.locator('canvas:not(.dice-canvas)').boundingBox();
 	expect(box).toBeTruthy();
 	const scale = Math.min(box!.width / 1400, box!.height / 900) * 0.96;
 	const originX = box!.x + (box!.width - 1400 * scale) / 2;

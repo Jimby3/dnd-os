@@ -12,7 +12,7 @@
 	let { data }: PageProps = $props();
 	let room: State = $state(emptyState()); let connected = $state(false); let api: ReturnType<typeof connectTable>;
 	let tool = $state<{ mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }>({ mode: 'move', shape: 'rect' });
-	let activeTool = $state<'select'|'pan'|'fog'|'tokens'|'walls'|'assets'|'map'>('select');
+	let activeTool = $state<'select'|'pan'|'fog'|'tokens'|'walls'|'assets'|'map'|'measure'>('select');
 	let measureMode = $state<'none'|'line'|'range'>('none');
 	let pen = $state<Pen>({ tool: 'off', color: '#e5484d', width: 4, text: '' });
 	let shownRoll = $state('');

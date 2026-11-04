@@ -140,6 +140,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	// Dice: the roller's physics decides, every client replays and sees the same result.
 	const shots = process.env.DICE_SHOTS;
 	const latest = (page: Page) => page.getByLabel('Latest roll').locator('p');
+	for (const page of [dm, player]) await page.getByRole('button', { name: 'Dice', exact: true }).click();
 	await player.getByRole('button', { name: 'Roll 1d20' }).click();
 	await expect(dm.locator('.dice-canvas')).toHaveCSS('opacity', '1', { timeout: 20000 });
 	await expect(player.getByText(/Task 302 Player rolled 1d20:/)).toBeVisible({ timeout: 20000 });
@@ -157,6 +158,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await player.getByLabel('Dice notation').fill('d8-1');
 	await player.getByRole('button', { name: 'Roll d8-1' }).click();
 	await expect(dm.getByText(/Task 302 Player rolled 1d8-1:/)).toBeVisible({ timeout: 20000 });
+	await expect(latest(player)).toContainText('1d8-1', { timeout: 20000 });
 	await expect(latest(dm)).toHaveText(await latest(player).innerText());
 	// Advantage keeps the higher die on both clients.
 	await player.getByLabel('Dice notation').fill('');
@@ -194,6 +196,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	});
 	await player.goto(playerUrl);
 	await expect(player.getByText('Connected')).toBeVisible({ timeout: 15000 });
+	await player.getByRole('button', { name: 'Dice', exact: true }).click();
 	await expect(player.getByText(/Task 302 Player rolled 2d20kh1:/)).toBeVisible();
 	await player.getByRole('button', { name: /Recent rolls/ }).click();
 	const history = player.getByLabel('Recent campaign rolls');
@@ -205,6 +208,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(history.getByText('(private)')).toHaveCount(0);
 	await dm.goto(dmUrl);
 	await expect(dm.getByText('Connected')).toBeVisible({ timeout: 15000 });
+	await dm.getByRole('button', { name: 'Dice', exact: true }).click();
 	await dm.getByRole('button', { name: /Recent rolls/ }).click();
 	await expect(dm.getByLabel('Recent campaign rolls').getByText('(private)').first()).toBeVisible();
 	await expect(dm.locator('.dice-canvas')).toHaveCSS('opacity', '0');
@@ -267,7 +271,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	expect(axeOpen.violations).toEqual([]);
 	await dm.getByLabel('Combatant name').fill('Goblin');
 	await dm.getByLabel('Add initiative').fill('20');
-	await dm.getByRole('checkbox').check();
+	await dm.getByRole('checkbox', { name: 'Hidden' }).check();
 	await dm.getByRole('button', { name: 'Add', exact: true }).click();
 	await dm.getByRole('button', { name: 'Add all tokens' }).click();
 	await expect(dm.getByRole('button', { name: 'Rogue', exact: true })).toBeVisible();
@@ -276,9 +280,9 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByLabel('Combatant name').fill('Bandit');
 	await dm.getByLabel('Add initiative').fill('0');
 	await dm.getByRole('button', { name: 'Add', exact: true }).click();
-	const canvasBeforeLocate = await dm.locator('canvas').screenshot();
+	const canvasBeforeLocate = await dm.locator('canvas:not(.dice-canvas)').screenshot();
 	await dm.getByRole('button', { name: 'Locate Rogue' }).click();
-	await expect.poll(async () => Buffer.compare(canvasBeforeLocate, await dm.locator('canvas').screenshot())).not.toBe(0);
+	await expect.poll(async () => Buffer.compare(canvasBeforeLocate, await dm.locator('canvas:not(.dice-canvas)').screenshot())).not.toBe(0);
 	await player.getByLabel('Combatant name').fill('Player');
 	await player.getByLabel('Add initiative').fill('10');
 	await player.getByRole('button', { name: 'Add', exact: true }).click();
@@ -308,8 +312,12 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Confirm' }).first().click();
 	await dm.getByRole('button', { name: 'Clear list' }).click();
 	await dm.getByRole('button', { name: 'Confirm' }).last().click();
-	const permissionResponse = await dm.evaluate(async (id) => fetch(`/api/campaigns/${id}/permissions`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ defaults: { combat: false }, overrides: {} }) }).then((response) => response.status), campaignId);
-	expect(permissionResponse).toBe(200);
+	const settings = await dmContext.newPage();
+	await settings.goto(`/campaigns/${campaignId}`);
+	await settings.getByRole('group', { name: 'Campaign defaults' }).getByLabel('combat', { exact: true }).uncheck();
+	await settings.getByRole('button', { name: 'Save permissions' }).click();
+	await expect(settings.getByText('Permissions saved.')).toBeVisible();
+	await settings.close();
 	await expect(player.getByText('Combat actions are off.')).toBeVisible();
 	await expect(player.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
 	await expect(player.getByRole('button', { name: 'End turn' })).toHaveCount(0);

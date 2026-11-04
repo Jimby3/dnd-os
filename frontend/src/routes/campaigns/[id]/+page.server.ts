@@ -15,7 +15,7 @@ export const actions: Actions = { invite: async ({ request, params, cookies, url
 	return { inviteURL: new URL(`/invite/${data.token}`, requestOrigin(request, url)).toString() };
 }, permissions: async ({ request, params, cookies }) => {
 	const form = await request.formData();
-	const capabilities = ['token.move', 'dice.roll', 'combat'];
+	const capabilities = ['token.move', 'dice.roll', 'combat', 'map.measure'];
 	const defaults = Object.fromEntries(capabilities.map((capability) => [capability, form.get(`default:${capability}`) === 'on']));
 	const overrides: Record<string, Record<string, boolean>> = {};
 	for (const [name, value] of form.entries()) {

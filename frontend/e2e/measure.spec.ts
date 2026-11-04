@@ -24,10 +24,11 @@ async function login(page: Page, email: string) {
 }
 
 async function measure(page: Page, mode: 'Line' | 'Range', owner: Page, kind: 'line' | 'range') {
+	if (await page.getByRole('button', { name: 'Measure', exact: true }).count()) await page.getByRole('button', { name: 'Measure', exact: true }).click();
 	const dmControls = page.getByLabel('Measure tools');
 	const controls = await dmControls.count() ? dmControls : page.getByLabel('Measure map');
 	await controls.getByRole('button', { name: mode, exact: true }).click();
-	const canvas = page.locator('canvas');
+	const canvas = page.locator('canvas:not(.dice-canvas)');
 	const box = await canvas.boundingBox();
 	expect(box).toBeTruthy();
 	const scale = Math.min(box!.width / 1400, box!.height / 900) * 0.96;

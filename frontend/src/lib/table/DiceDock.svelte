@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import Button from '../ui/Button.svelte';
 	import { buildExpression, parseExpression, RULE, type Mode } from '../dice/parse';
 	import { rollPayload } from '../dice/roller';
@@ -11,7 +10,7 @@
 	} = $props();
 
 	const dice = [4, 6, 8, 10, 12, 20, 100];
-	let open = $state(true);
+	let open = $state(false);
 	let sides = $state(20);
 	let count = $state(1);
 	let modifier = $state(0);
@@ -23,7 +22,6 @@
 	let historyOpen = $state(false);
 	let loadingOlder = $state(false);
 
-	onMount(() => { open = !window.matchMedia('(max-width: 600px)').matches; });
 
 	let expression = $derived(notation.trim() || buildExpression(count, sides, modifier));
 	let parsed = $derived(parseExpression(expression));
@@ -110,7 +108,7 @@
 </aside>
 
 <style>
-	.dock { position: absolute; z-index: 4; left: 18px; bottom: 18px; width: min(430px, calc(100vw - 36px)); display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface-table-raised); color: var(--paper); box-shadow: var(--shadow); font-size: var(--text-sm); }
+	.dock { position: absolute; z-index: 4; left: 100px; bottom: 18px; width: min(400px, calc(100vw - 118px)); display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface-table-raised); color: var(--paper); box-shadow: var(--shadow); font-size: var(--text-sm); }
 	.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 	.quick { display: flex; flex-wrap: wrap; gap: 4px; }
 	button { min-height: 44px; }
