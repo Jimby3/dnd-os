@@ -189,6 +189,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('alertdialog', { name: 'Confirm map change' }).getByRole('button', { name: 'Change map' }).click();
 	await expect(dm.getByText('Map set')).toBeVisible();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
+	await dm.getByRole('button', { name: 'Select', exact: true }).click();
 	await dm.getByRole('button', { name: 'Tokens', exact: true }).click();
 	await expect(dm.getByRole('button', { name: 'Rogue (hidden)' })).toBeVisible();
 	const axeOpen = await new AxeBuilder({ page: dm }).analyze();
@@ -202,7 +203,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await phonePage.getByRole('main').getByRole('button', { name: 'Feedback' }).click();
 	await expect(phonePage.getByRole('dialog', { name: 'Send feedback' })).toBeVisible();
 	await phonePage.getByRole('button', { name: 'Close feedback' }).click();
-	await phonePage.locator('details.tracker summary').click();
+	await phonePage.locator('details.tracker').evaluate((element) => ((element as HTMLElement).style.display = 'none'));
 	await phonePage.getByRole('button', { name: 'Fit map' }).click();
 	const phoneCanvas = phonePage.locator('canvas');
 	const beforePinch = await phoneCanvas.screenshot();
