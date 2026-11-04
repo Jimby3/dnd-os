@@ -420,3 +420,103 @@ func TestDMIsNotRestrictedByPlayerPermissions(t *testing.T) {
 	}
 	r.Leave(dm)
 }
+
+func TestMeasurementsBroadcastJoinClearAndDisconnect(t *testing.T) {
+	state := Empty()
+	state.Map = &Map{URL: "map", Width: 100, Height: 100, Grid: 10, FeetPerGrid: 5}
+	r := New("campaign", state, &memoryStore{})
+	go r.Run(context.Background())
+	dm := &Client{Role: DM, Account: "dm", DisplayName: "DM", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	player := &Client{Role: Player, Account: "player", DisplayName: "Aria", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	r.Join(dm)
+	r.Join(player)
+	<-dm.Send
+	<-player.Send
+	set := Message{Type: "measure.set", Payload: json.RawMessage(`{"kind":"line","points":[[5,5],[25,25]]}`)}
+	r.Submit(dm, set)
+	dmMeasurement := expectMessage(t, dm, "measure.set")["measurement"].(map[string]any)
+	expectMessage(t, player, "measure.set")
+	r.Submit(dm, set)
+	updatedDM := expectMessage(t, dm, "measure.set")["measurement"].(map[string]any)
+	expectMessage(t, player, "measure.set")
+	if updatedDM["id"] != dmMeasurement["id"] {
+		t.Fatal("server changed a connection's measurement ID during an update")
+	}
+	r.Submit(player, set)
+	playerMeasurement := expectMessage(t, dm, "measure.set")["measurement"].(map[string]any)
+	expectMessage(t, player, "measure.set")
+	if playerMeasurement["id"] == dmMeasurement["id"] {
+		t.Fatal("server reused a measurement ID across connections")
+	}
+	r.Submit(player, Message{Type: "measure.clear", Payload: json.RawMessage(`{}`)})
+	if got := expectMessage(t, dm, "measure.clear"); got["id"] != playerMeasurement["id"] {
+		t.Fatalf("player clear removed the wrong measurement: %v", got)
+	}
+	expectMessage(t, player, "measure.clear")
+	late := &Client{Role: Player, Account: "late", DisplayName: "Bram", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	r.Join(late)
+	<-late.Send
+	expectMessage(t, late, "measure.set")
+	r.Submit(dm, Message{Type: "measure.set", Payload: json.RawMessage(`{"kind":"line","points":[[5,5],[101,5]]}`)})
+	expectMessage(t, dm, "error")
+	select {
+	case b := <-player.Send:
+		t.Fatalf("invalid measurement broadcast: %s", b)
+	case <-time.After(20 * time.Millisecond):
+	}
+	r.Submit(dm, Message{Type: "measure.clear", Payload: json.RawMessage(`{}`)})
+	expectMessage(t, dm, "measure.clear")
+	expectMessage(t, player, "measure.clear")
+	expectMessage(t, late, "measure.clear")
+	r.Submit(dm, set)
+	expectMessage(t, dm, "measure.set")
+	expectMessage(t, player, "measure.set")
+	expectMessage(t, late, "measure.set")
+	r.Submit(dm, Message{Type: "map.set", Payload: json.RawMessage(`{"url":"new","width":100,"height":100,"grid":10,"feetPerGrid":5}`)})
+	expectMessage(t, dm, "measure.clear")
+	expectMessage(t, player, "measure.clear")
+	expectMessage(t, late, "measure.clear")
+	expectMessage(t, dm, "event")
+	expectMessage(t, player, "event")
+	expectMessage(t, late, "event")
+	r.Submit(dm, set)
+	expectMessage(t, dm, "measure.set")
+	expectMessage(t, player, "measure.set")
+	expectMessage(t, late, "measure.set")
+	r.Leave(dm)
+	expectMessage(t, player, "measure.clear")
+	expectMessage(t, late, "measure.clear")
+	r.Leave(player)
+	r.Leave(late)
+}
+
+func expectMessage(t *testing.T, c *Client, kind string) map[string]any {
+	t.Helper()
+	select {
+	case b := <-c.Send:
+		var got map[string]any
+		if err := json.Unmarshal(b, &got); err != nil || got["type"] != kind {
+			t.Fatalf("want %s, got %s (%v)", kind, b, err)
+		}
+		return got
+	case <-time.After(time.Second):
+		t.Fatalf("timeout waiting for %s", kind)
+		return nil
+	}
+}
+
+func TestPlayerMapMeasurePermission(t *testing.T) {
+	state := Empty()
+	state.Map = &Map{URL: "map", Width: 100, Height: 100, Grid: 10, FeetPerGrid: 5}
+	r := NewWithRolls("campaign", state, nil, Perms{Defaults: map[string]bool{CapMapMeasure: false}}, &memoryStore{})
+	go r.Run(context.Background())
+	p := &Client{Role: Player, Account: "p", DisplayName: "Player", Send: make(chan []byte, 4), Done: make(chan struct{})}
+	r.Join(p)
+	<-p.Send
+	r.Submit(p, Message{Type: "measure.set", Payload: json.RawMessage(`{"kind":"line","points":[[5,5],[15,5]]}`)})
+	got := expectMessage(t, p, "error")
+	if got["error"] != "permission denied: map.measure" {
+		t.Fatalf("wrong denial: %v", got)
+	}
+	r.Leave(p)
+}

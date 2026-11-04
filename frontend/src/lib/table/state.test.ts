@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, applySnapshot, clampZoom, emptyState, fitView, fogLabel, moveToken, newId, receiveError, receiveRoll, rejectPending, topFogAt } from './state';
+import { applyEvent, applySnapshot, clampZoom, clearMeasurement, emptyState, fitView, fogLabel, moveToken, newId, receiveError, receiveMeasurement, receiveRoll, rejectPending, topFogAt } from './state';
 
 describe('table state', () => {
 	it('creates unique UUIDs without secure-context-only browser APIs', () => {
@@ -38,10 +38,19 @@ describe('table state', () => {
 		s.perms = { combat: false };
 		expect(s.perms.combat).toBe(false);
 	});
+	it('defaults old map scale and applies transient measurement messages', () => {
+		const s = emptyState();
+		applySnapshot(s, { map: { url:'/map',width:100,height:100,grid:10 } as any });
+		expect(s.map?.feetPerGrid).toBe(5);
+		receiveMeasurement(s, {id:'m',owner:'Aria',kind:'range',points:[[10,10],[10,20]],feet:5,radius:10});
+		expect(s.measurements).toHaveLength(1);
+		clearMeasurement(s,'m');
+		expect(s.measurements).toEqual([]);
+	});
 	it('labels, hit-tests, and clamps table view values', () => {
 		const shapes = [{ id:'a',mode:'reveal' as const,shape:'rect' as const,points:[[0,0],[20,20]] }, { id:'b',mode:'hide' as const,shape:'poly' as const,points:[[0,0],[20,0],[20,20],[0,20]] }];
 		expect(fogLabel(shapes[0], 2)).toBe('Reveal rect 3'); expect(topFogAt(shapes, 10, 10)).toBe('b'); expect(topFogAt(shapes, 30, 30)).toBeNull();
-		expect(clampZoom(10)).toBe(4); expect(clampZoom(.1)).toBe(.25); expect(fitView(1000, 500, {url:'',width:100,height:100,grid:10})).toEqual({scale:4.8,x:260,y:10});
+		expect(clampZoom(10)).toBe(4); expect(clampZoom(.1)).toBe(.25); expect(fitView(1000, 500, {url:'',width:100,height:100,grid:10,feetPerGrid:5})).toEqual({scale:4.8,x:260,y:10});
 	});
 	it('flags revision gaps and restores rejected local moves', () => {
 		const s = emptyState(); applySnapshot(s, { rev: 2, tokens: { t: { id: 't', name: 'A', x: 1, y: 2, hidden: false } } });

@@ -121,4 +121,10 @@ func TestPermissionRESTRejectsPlayerAndUnknownCapability(t *testing.T) {
 	if got := request("/api/campaigns/"+campaign.ID+"/permissions", http.MethodPut, dmSession, `{"defaults":{"unknown":false}}`, a.putPermissions); got.Code != http.StatusBadRequest {
 		t.Fatalf("unknown capability status=%d body=%s", got.Code, got.Body.String())
 	}
+	if got := request("/api/campaigns/"+campaign.ID+"/permissions", http.MethodGet, dmSession, "", a.getPermissions); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), room.CapMapMeasure) {
+		t.Fatalf("measure capability missing from GET: status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request("/api/campaigns/"+campaign.ID+"/permissions", http.MethodPut, dmSession, `{"defaults":{"map.measure":false}}`, a.putPermissions); got.Code != http.StatusOK {
+		t.Fatalf("measure capability rejected by PUT: status=%d body=%s", got.Code, got.Body.String())
+	}
 }

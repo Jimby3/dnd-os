@@ -3,12 +3,13 @@ package room
 import "fmt"
 
 const (
-	CapTokenMove = "token.move"
-	CapDiceRoll  = "dice.roll"
-	CapCombat    = "combat"
+	CapTokenMove  = "token.move"
+	CapDiceRoll   = "dice.roll"
+	CapCombat     = "combat"
+	CapMapMeasure = "map.measure"
 )
 
-var Known = map[string]bool{CapTokenMove: true, CapDiceRoll: true, CapCombat: true}
+var Known = map[string]bool{CapTokenMove: true, CapDiceRoll: true, CapCombat: true, CapMapMeasure: true}
 
 type Perms struct {
 	Defaults  map[string]bool            `json:"defaults"`

@@ -14,11 +14,32 @@ const (
 )
 
 type Map struct {
-	URL    string  `json:"url"`
-	Width  float64 `json:"width"`
-	Height float64 `json:"height"`
-	Grid   float64 `json:"grid"`
+	URL         string  `json:"url"`
+	Width       float64 `json:"width"`
+	Height      float64 `json:"height"`
+	Grid        float64 `json:"grid"`
+	FeetPerGrid float64 `json:"feetPerGrid"`
 }
+
+func (m *Map) UnmarshalJSON(data []byte) error {
+	var value struct {
+		URL         string   `json:"url"`
+		Width       float64  `json:"width"`
+		Height      float64  `json:"height"`
+		Grid        float64  `json:"grid"`
+		FeetPerGrid *float64 `json:"feetPerGrid"`
+	}
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	m.URL, m.Width, m.Height, m.Grid = value.URL, value.Width, value.Height, value.Grid
+	m.FeetPerGrid = 5
+	if value.FeetPerGrid != nil {
+		m.FeetPerGrid = *value.FeetPerGrid
+	}
+	return nil
+}
+
 type Token struct {
 	ID     string  `json:"id"`
 	Name   string  `json:"name"`
@@ -184,15 +205,27 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		s.Fog = []Fog{}
 		payload = struct{}{}
 	case "fog.remove":
-		var p struct { ID string `json:"id"` }
-		if decode(&p) != nil || p.ID == "" { return Event{}, errors.New("invalid fog remove") }
+		var p struct {
+			ID string `json:"id"`
+		}
+		if decode(&p) != nil || p.ID == "" {
+			return Event{}, errors.New("invalid fog remove")
+		}
 		found := false
-		for i := range s.Fog { if s.Fog[i].ID == p.ID { s.Fog = append(s.Fog[:i], s.Fog[i+1:]...); found = true; break } }
-		if !found { return Event{}, errors.New("fog shape not found") }
+		for i := range s.Fog {
+			if s.Fog[i].ID == p.ID {
+				s.Fog = append(s.Fog[:i], s.Fog[i+1:]...)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return Event{}, errors.New("fog shape not found")
+		}
 		payload = p
 	case "map.set":
 		var m Map
-		if decode(&m) != nil || m.URL == "" || m.Width <= 0 || m.Height <= 0 || m.Grid < 0 {
+		if decode(&m) != nil || m.URL == "" || m.Width <= 0 || m.Height <= 0 || m.Grid <= 0 || m.FeetPerGrid <= 0 {
 			return Event{}, errors.New("invalid map")
 		}
 		s.Map = &m

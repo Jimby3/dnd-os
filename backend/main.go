@@ -89,7 +89,7 @@ func (a *app) getPermissions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "could not load permissions"})
 		return
 	}
-	capabilities := []string{room.CapTokenMove, room.CapDiceRoll, room.CapCombat}
+	capabilities := []string{room.CapTokenMove, room.CapDiceRoll, room.CapCombat, room.CapMapMeasure}
 	writeJSON(w, 200, map[string]any{"defaults": perms.Defaults, "overrides": perms.Overrides, "capabilities": capabilities})
 }
 func (a *app) putPermissions(w http.ResponseWriter, r *http.Request) {

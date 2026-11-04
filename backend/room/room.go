@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,13 +24,15 @@ type request struct {
 	remove bool
 }
 type Room struct {
-	id       string
-	state    State
-	rolls    []DiceRoll
-	perms    Perms
-	store    Store
-	requests chan request
-	done     chan struct{}
+	id             string
+	state          State
+	rolls          []DiceRoll
+	perms          Perms
+	measurements   map[*Client]Measurement
+	measurementSeq uint64
+	store          Store
+	requests       chan request
+	done           chan struct{}
 }
 type Store interface {
 	SaveRoom(context.Context, string, State) error
@@ -39,7 +42,7 @@ type DiceStore interface {
 }
 
 func New(id string, state State, store Store) *Room {
-	return &Room{id: id, state: state, store: store, requests: make(chan request, 128), done: make(chan struct{})}
+	return &Room{id: id, state: state, store: store, requests: make(chan request, 128), done: make(chan struct{}), measurements: map[*Client]Measurement{}}
 }
 func NewWithRolls(id string, state State, rolls []DiceRoll, perms Perms, store Store) *Room {
 	r := New(id, state, store)
@@ -76,6 +79,7 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			if req.remove {
 				if clients[req.client] {
+					r.clearMeasurement(req.client, clients)
 					delete(clients, req.client)
 					close(req.client.Send)
 					req.client.once.Do(func() { close(req.client.Done) })
@@ -89,6 +93,9 @@ func (r *Room) Run(ctx context.Context) {
 			if req.msg == nil {
 				clients[req.client] = true
 				r.snapshot(req.client)
+				for _, measurement := range r.measurements {
+					r.send(req.client, map[string]any{"type": "measure.set", "measurement": measurement})
+				}
 				continue
 			}
 			if req.client.Role == Player {
@@ -97,6 +104,34 @@ func (r *Room) Run(ctx context.Context) {
 					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": "permission denied: " + capability})
 					continue
 				}
+			}
+			if req.msg.Type == "measure.set" {
+				id := strconv.FormatUint(r.measurementSeq+1, 10)
+				if active, ok := r.measurements[req.client]; ok {
+					id = active.ID
+				}
+				measurement, err := decodeMeasurement(*req.msg, req.client.DisplayName, r.state.Map, id)
+				if err != nil {
+					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
+					continue
+				}
+				if _, active := r.measurements[req.client]; !active {
+					r.measurementSeq++
+				}
+				r.measurements[req.client] = measurement
+				for c := range clients {
+					r.send(c, map[string]any{"type": "measure.set", "measurement": measurement})
+				}
+				continue
+			}
+			if req.msg.Type == "measure.clear" {
+				var payload map[string]json.RawMessage
+				if json.Unmarshal(req.msg.Payload, &payload) != nil || len(payload) != 0 {
+					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": "measure.clear takes no payload"})
+					continue
+				}
+				r.clearMeasurement(req.client, clients)
+				continue
 			}
 			if req.msg.Type == "dice.roll" {
 				r.roll(req.client, *req.msg, clients)
@@ -119,6 +154,11 @@ func (r *Room) Run(ctx context.Context) {
 			if err != nil {
 				r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
 				continue
+			}
+			if event.Type == "map.set" {
+				for client := range r.measurements {
+					r.clearMeasurement(client, clients)
+				}
 			}
 			dirty = true
 			if !timer.Stop() {
@@ -227,12 +267,24 @@ func (r *Room) snapshot(c *Client) {
 	b, _ := json.Marshal(snapshot)
 	r.sendBytes(c, b)
 }
+func (r *Room) clearMeasurement(client *Client, clients map[*Client]bool) {
+	measurement, ok := r.measurements[client]
+	if !ok {
+		return
+	}
+	delete(r.measurements, client)
+	for c := range clients {
+		r.send(c, map[string]any{"type": "measure.clear", "id": measurement.ID})
+	}
+}
 func capabilityFor(messageType string) string {
 	switch {
 	case messageType == CapTokenMove:
 		return CapTokenMove
 	case messageType == CapDiceRoll:
 		return CapDiceRoll
+	case messageType == "measure.set":
+		return CapMapMeasure
 	case stringsHas(messageType, "combat."):
 		return CapCombat
 	default:

@@ -1,0 +1,69 @@
+package room
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+)
+
+type Measurement struct {
+	ID     string       `json:"id"`
+	Owner  string       `json:"owner"`
+	Kind   string       `json:"kind"`
+	Points [][2]float64 `json:"points"`
+	Feet   float64      `json:"feet"`
+	Radius float64      `json:"radius,omitempty"`
+}
+
+func CalculateMeasurement(m Map, kind, id, owner string, points [][2]float64) (Measurement, error) {
+	if m.Grid <= 0 || m.FeetPerGrid <= 0 || m.Width <= 0 || m.Height <= 0 {
+		return Measurement{}, errors.New("map scale is invalid")
+	}
+	want := 2
+	if kind == "range" {
+		want = 2
+	} else if kind != "line" {
+		return Measurement{}, errors.New("invalid measurement kind")
+	}
+	if len(points) != want || id == "" || owner == "" {
+		return Measurement{}, errors.New("invalid measurement")
+	}
+	for _, p := range points {
+		if math.IsNaN(p[0]) || math.IsNaN(p[1]) || math.IsInf(p[0], 0) || math.IsInf(p[1], 0) || p[0] < 0 || p[1] < 0 || p[0] > m.Width || p[1] > m.Height {
+			return Measurement{}, errors.New("measurement point is outside map bounds")
+		}
+	}
+	result := Measurement{ID: id, Owner: owner, Kind: kind, Points: points}
+	if kind == "range" {
+		result.Radius = math.Hypot(points[1][0]-points[0][0], points[1][1]-points[0][1])
+		result.Feet = result.Radius / m.Grid * m.FeetPerGrid
+		return result, nil
+	}
+	cell := func(v float64) int { return int(math.Floor(v / m.Grid)) }
+	start, end := [2]int{cell(points[0][0]), cell(points[0][1])}, [2]int{cell(points[1][0]), cell(points[1][1])}
+	result.Points = [][2]float64{{(float64(start[0]) + .5) * m.Grid, (float64(start[1]) + .5) * m.Grid}, {(float64(end[0]) + .5) * m.Grid, (float64(end[1]) + .5) * m.Grid}}
+	for _, p := range result.Points {
+		if p[0] > m.Width || p[1] > m.Height {
+			return Measurement{}, errors.New("snapped measurement point is outside map bounds")
+		}
+	}
+	dx, dy := int(math.Abs(float64(end[0]-start[0]))), int(math.Abs(float64(end[1]-start[1])))
+	diagonal, straight := min(dx, dy), max(dx, dy)-min(dx, dy)
+	squares := straight + diagonal + diagonal/2
+	result.Feet = float64(squares) * m.FeetPerGrid
+	return result, nil
+}
+
+func decodeMeasurement(msg Message, owner string, mapData *Map, id string) (Measurement, error) {
+	if mapData == nil {
+		return Measurement{}, errors.New("map is not set")
+	}
+	var p struct {
+		Kind   string       `json:"kind"`
+		Points [][2]float64 `json:"points"`
+	}
+	if json.Unmarshal(msg.Payload, &p) != nil {
+		return Measurement{}, errors.New("invalid measurement")
+	}
+	return CalculateMeasurement(*mapData, p.Kind, id, owner, p.Points)
+}
