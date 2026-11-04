@@ -16,12 +16,25 @@ const (
 )
 
 type Map struct {
-	URL     string  `json:"url"`
-	AssetID string  `json:"asset_id,omitempty"`
-	Width   float64 `json:"width"`
-	Height  float64 `json:"height"`
-	Grid    float64 `json:"grid"`
+	URL         string  `json:"url"`
+	AssetID     string  `json:"asset_id,omitempty"`
+	Width       float64 `json:"width"`
+	Height      float64 `json:"height"`
+	Grid        float64 `json:"grid"`
+	FeetPerGrid float64 `json:"feetPerGrid"`
 }
+
+// UnmarshalJSON defaults feetPerGrid to 5 for maps saved before the field existed.
+func (m *Map) UnmarshalJSON(data []byte) error {
+	type plain Map
+	v := plain{FeetPerGrid: 5}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*m = Map(v)
+	return nil
+}
+
 type Token struct {
 	ID             string  `json:"id"`
 	Name           string  `json:"name"`
@@ -562,7 +575,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		payload = p
 	case "map.set":
 		var m Map
-		if decode(&m) != nil || m.URL == "" || !finite(m.Width) || !finite(m.Height) || !finite(m.Grid) || m.Width <= 0 || m.Height <= 0 || m.Grid < 0 {
+		if decode(&m) != nil || m.URL == "" || !finite(m.Width) || !finite(m.Height) || !finite(m.Grid) || !finite(m.FeetPerGrid) || m.Width <= 0 || m.Height <= 0 || m.Grid <= 0 || m.FeetPerGrid <= 0 {
 			return Event{}, errors.New("invalid map")
 		}
 		s.Map = &m

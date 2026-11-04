@@ -1,15 +1,16 @@
-export type MapData = { url: string; width: number; height: number; grid: number };
+export type MapData = { url: string; width: number; height: number; grid: number; feetPerGrid: number; asset_id?: string };
 export type Aura = { radius: number; color: string };
 export type Token = { id: string; name: string; x: number; y: number; hidden: boolean; image?: string; ownerAccountId?: string; currentHp?: number; maxHp?: number; lightRadius?: number; visionRadius?: number; auras?: Aura[] };
 export type Wall = { id: string; x1: number; y1: number; x2: number; y2: number };
 export type Cell = { x: number; y: number };
 export type AssetPlacement = { id: string; asset_id: string; kind: 'effect' | 'prop'; image: string; x: number; y: number; width: number; height: number };
+export type Measurement = { id: string; owner: string; kind: 'line' | 'range'; points: [number, number][]; feet: number; radius?: number };
 export type Fog = { id: string; mode: 'reveal' | 'hide'; shape: 'rect' | 'poly'; points: number[][] };
 export type Condition = { label: string; rounds: number };
 export type CombatEntry = { id: string; name: string; init: number; tokenId?: string; hidden: boolean; owner: string; conditions: Condition[] };
 export type Combat = { round: number; active: string; masked?: boolean; entries: CombatEntry[] };
 export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; created_at: string };
-export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; assets: Record<string, AssetPlacement>; fog: Fog[]; walls: Wall[]; visibility: Cell[]; exploration: Cell[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; combatError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean> };
+export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; assets: Record<string, AssetPlacement>; fog: Fog[]; walls: Wall[]; visibility: Cell[]; exploration: Cell[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; combatError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean>; measurements: Measurement[] };
 export type Event = { type: string; rev: number; payload: any };
 export function fogLabel(fog: Fog, index: number) { return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`; }
 export function topFogAt(shapes: Fog[], x: number, y: number) {
@@ -22,7 +23,8 @@ export function topFogAt(shapes: Fog[], x: number, y: number) {
 }
 export const clampZoom = (zoom: number) => Math.max(.25, Math.min(4, zoom));
 export function fitView(screenWidth: number, screenHeight: number, map: MapData) { const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * .96; return { scale, x:(screenWidth-map.width*scale)/2, y:(screenHeight-map.height*scale)/2 }; }
-export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, assets: {}, fog: [], walls: [], visibility: [], exploration: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {} });
+export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, assets: {}, fog: [], walls: [], visibility: [], exploration: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {}, measurements: [] });
+const mapDefaults = (map: MapData | null | undefined): MapData | null => map ? { ...map, feetPerGrid: map.feetPerGrid ?? 5 } : null;
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
 	bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -32,7 +34,7 @@ export function newId() {
 }
 export function applySnapshot(state: State, snapshot: Partial<State>) {
 	state.rev = snapshot.rev ?? 0;
-	state.map = snapshot.map ?? null;
+	state.map = mapDefaults(snapshot.map);
 	state.tokens = snapshot.tokens ?? {};
 	state.assets = snapshot.assets ?? {};
 	state.fog = snapshot.fog ?? [];
@@ -46,6 +48,7 @@ export function applySnapshot(state: State, snapshot: Partial<State>) {
 	state.pending = {};
 	state.needsSync = false;
 	state.perms = snapshot.perms ?? {};
+	state.measurements = [];
 }
 export function receiveRoll(state: State, roll: DiceRoll) {
 	state.rolls = [...state.rolls, roll].slice(-50);
@@ -54,7 +57,7 @@ export function receiveRoll(state: State, roll: DiceRoll) {
 }
 export function receiveError(state: State, error: { for?: string; error?: string }) {
 	if (error.for?.startsWith('combat.')) state.combatError = error.error ?? 'The combat action failed.';
-	else state.rollError = error.error ?? 'The roll failed.';
+	else if (error.for === 'dice.roll') state.rollError = error.error ?? 'The roll failed.';
 }
 export function applyEvent(state: State, event: Event): boolean {
 	if (event.rev !== state.rev + 1) { state.needsSync = true; return false; }
@@ -72,14 +75,16 @@ export function applyEvent(state: State, event: Event): boolean {
 		case 'fog.clear': state.fog = []; break;
 		case 'wall.add': state.walls.push(p); break;
 		case 'wall.remove': state.walls = state.walls.filter((wall) => wall.id !== p.id); break;
-		case 'view.set': if ('map' in p) state.map = p.map; state.tokens = p.tokens ?? {}; state.visibility = p.visibility ?? []; state.exploration = p.exploration ?? []; state.walls = p.walls ?? []; state.fog = p.fog ?? state.fog; state.pending = {}; break;
-		case 'map.set': state.map = p; state.walls = []; state.exploration = []; state.visibility = []; break;
+		case 'view.set': if ('map' in p) state.map = mapDefaults(p.map); state.tokens = p.tokens ?? {}; state.visibility = p.visibility ?? []; state.exploration = p.exploration ?? []; state.walls = p.walls ?? []; state.fog = p.fog ?? state.fog; state.pending = {}; break;
+		case 'map.set': state.map = mapDefaults(p); state.walls = []; state.exploration = []; state.visibility = []; state.measurements = []; break;
 		case 'combat.set': state.combat = p; state.combatError = ''; break;
 		default: state.needsSync = true; return false;
 	}
 	state.rev = event.rev;
 	return true;
 }
+export function receiveMeasurement(state: State, measurement: Measurement) { state.measurements = [...state.measurements.filter((item) => item.id !== measurement.id), measurement]; }
+export function clearMeasurement(state: State, id: string) { state.measurements = state.measurements.filter((item) => item.id !== id); }
 export function moveToken(state: State, id: string, x: number, y: number) {
 	const token = state.tokens[id];
 	if (!token) return;

@@ -3,6 +3,7 @@ package room
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"testing"
 )
 
@@ -219,5 +220,48 @@ func TestAssetPlacementsPersistAndSync(t *testing.T) {
 	}
 	if got := loaded.For(Player).Assets["p1"]; got.AssetID != "a1" || got.Image != "/asset?a=1" {
 		t.Fatalf("player snapshot lost asset: %+v", got)
+	}
+}
+
+func TestMapFeetPerGridDefaultAndValidation(t *testing.T) {
+	var legacy Map
+	if err := json.Unmarshal([]byte(`{"url":"map","width":100,"height":100,"grid":10,"asset_id":"a"}`), &legacy); err != nil || legacy.FeetPerGrid != 5 || legacy.AssetID != "a" {
+		t.Fatalf("legacy map=%+v err=%v", legacy, err)
+	}
+	s := Empty()
+	for _, payload := range []string{`{"url":"map","width":100,"height":100,"grid":10,"feetPerGrid":0}`, `{"url":"map","width":100,"height":100,"grid":0,"feetPerGrid":5}`} {
+		if _, err := Apply(&s, DM, "dm", Message{Type: "map.set", Payload: json.RawMessage(payload)}); err == nil {
+			t.Fatalf("accepted invalid map %s", payload)
+		}
+	}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "map.set", Payload: json.RawMessage(`{"url":"map","width":100,"height":100,"grid":10}`)}); err != nil || s.Map.FeetPerGrid != 5 {
+		t.Fatalf("map.set default map=%+v err=%v", s.Map, err)
+	}
+}
+
+func TestCalculateMeasurement(t *testing.T) {
+	m := Map{Width: 100, Height: 100, Grid: 10, FeetPerGrid: 5}
+	for _, test := range []struct {
+		a, b [2]float64
+		want float64
+	}{
+		{[2]float64{5, 5}, [2]float64{25, 5}, 10},
+		{[2]float64{5, 5}, [2]float64{15, 15}, 5},
+		{[2]float64{5, 5}, [2]float64{25, 25}, 15},
+		{[2]float64{5, 5}, [2]float64{35, 35}, 20},
+	} {
+		got, err := CalculateMeasurement(m, "line", "id", "owner", [][2]float64{test.a, test.b})
+		if err != nil || got.Feet != test.want {
+			t.Fatalf("line %v to %v: %+v %v", test.a, test.b, got, err)
+		}
+	}
+	circle, err := CalculateMeasurement(m, "range", "circle", "owner", [][2]float64{{20, 20}, {20, 40}})
+	if err != nil || circle.Feet != 10 || circle.Radius != 20 {
+		t.Fatalf("range: %+v %v", circle, err)
+	}
+	for _, points := range [][][2]float64{{{0, 0}, {101, 1}}, {{0, 0}, {math.NaN(), 2}}, {{0, 0}, {100, 100}}} {
+		if _, err := CalculateMeasurement(m, "line", "bad", "owner", points); err == nil {
+			t.Fatalf("accepted invalid points %v", points)
+		}
 	}
 }

@@ -36,7 +36,7 @@ Clients send JSON objects with `type` and `payload` fields:
 | `fog.remove` | `{id}` | DM |
 | `wall.add` | `{id,x1,y1,x2,y2}` | DM |
 | `wall.remove` | `{id}` | DM |
-| `map.set` | `{url,width,height,grid}` | DM |
+| `map.set` | `{url,width,height,grid,feetPerGrid,asset_id?}` | DM |
 | `asset.add` | `{id,asset_id,kind,image,x,y,width,height}` | DM; the server checks campaign access and resolves the image URL |
 | `asset.update` | `{id,x?,y?,width?,height?}` | DM |
 | `asset.remove` | `{id}` | DM |
@@ -68,6 +68,16 @@ Visibility and exploration cells each cover 20 map pixels. Room state stores exp
 
 The API requires non-negative radii and max HP. Current HP must be between zero and max HP. Aura radius must be non-negative. Aura color must use `#RRGGBB`. Wall segments require distinct finite endpoints.
 
+## Map measurements
+
+`map.set` requires positive `width`, `height`, `grid`, and `feetPerGrid` values. `feetPerGrid` defaults to 5 when an older saved map omits it.
+
+Clients send `measure.set` with `{kind,points}`. `kind` is `line` or `range`. Each measurement has two map-coordinate points. The server checks map bounds and assigns an ID. It sends `{type:"measure.set",measurement:{id,owner,kind,points,feet,radius?}}` to all room members. This message is temporary and does not change the room revision or saved room state. Errors include `map is not set`, `map scale is invalid`, `invalid measurement`, `invalid measurement kind`, and `measurement point is outside map bounds`.
+
+The server snaps line points to grid-square centers. It counts diagonal steps with alternating costs of one and two squares, then multiplies by `feetPerGrid`. It counts straight steps once. A range uses Euclidean distance from its center to its edge point. Its `radius` is in map coordinates and its `feet` value uses `feetPerGrid`.
+
+Clients send `measure.clear` with `{}` when they finish. The server sends `{type:"measure.clear",id}` to all members. A disconnect or map change also clears that connection's measurement. New members receive active measurements after their snapshot. The server rejects an invalid measurement without changing the active measurement.
+
 ## Player permissions
 
 The capability keys are `token.move`, `dice.roll`, and `combat`. Missing campaign defaults allow a capability.
@@ -75,7 +85,7 @@ Player overrides take precedence over campaign defaults. DMs bypass these checks
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
 Players cannot use `combat.move`, `combat.clear`, or `combat.turn` `start`, `prev`, or `end`.
 
-DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`.
+DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. The `map.measure` capability allows players to use `measure.set` and `measure.clear`. It is allowed by default. DMs bypass player permissions.
 PUT accepts `{defaults:{capability:boolean},overrides:{accountId:{capability:boolean}}}`.
 It returns 400 for unknown capabilities or overrides for non-player accounts. It returns 403 for non-DMs.
 After a change, the server sends each player `{type:"perms",perms:{...}}`.
