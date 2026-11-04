@@ -168,7 +168,7 @@ func TestPlayerDoesNotReceiveHiddenToken(t *testing.T) {
 		if err := json.Unmarshal(b, &e); err != nil {
 			t.Fatal(err)
 		}
-		if e.Change.Type != "token.remove" || e.Change.Payload["id"] != "t" {
+		if e.Change.Type != "view.set" || len(e.Change.Payload["tokens"].(map[string]any)) != 0 {
 			t.Fatalf("unexpected filtered event: %s", b)
 		}
 	case <-time.After(time.Second):
@@ -179,17 +179,83 @@ func TestPlayerDoesNotReceiveHiddenToken(t *testing.T) {
 	case b := <-player.Send:
 		var e struct {
 			Change struct {
-				Type string `json:"type"`
+				Type    string         `json:"type"`
+				Payload map[string]any `json:"payload"`
 			} `json:"change"`
 		}
 		_ = json.Unmarshal(b, &e)
-		if e.Change.Type != "token.add" {
+		if e.Change.Type != "view.set" || e.Change.Payload["tokens"].(map[string]any)["t"] == nil {
 			t.Fatalf("unexpected reveal event: %s", b)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("player got no reveal event")
 	}
 	for _, c := range clients {
+		r.Leave(c)
+	}
+}
+
+func TestPlayerViewSendsTokenEntryExitWithoutLeakingOtherOwners(t *testing.T) {
+	state := Empty()
+	state.Map = &Map{URL: "map", Width: 120, Height: 60, Grid: 10}
+	state.Tokens["scout"] = Token{ID: "scout", Name: "Scout", X: 10, Y: 10, OwnerAccountID: "owner", VisionRadius: 2}
+	r := New("campaign", state, &memoryStore{})
+	go r.Run(context.Background())
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	owner := &Client{Role: Player, Account: "owner", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	other := &Client{Role: Player, Account: "other", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	for _, c := range []*Client{dm, owner, other} {
+		r.Join(c)
+		<-c.Send
+	}
+	if !r.Submit(dm, Message{Type: "token.add", Payload: json.RawMessage(`{"id":"target","name":"Target","x":70,"y":10}`)}) {
+		t.Fatal("submit failed")
+	}
+	for _, c := range []*Client{dm, owner, other} {
+		<-c.Send
+	}
+	if !r.Submit(dm, Message{Type: "token.move", Payload: json.RawMessage(`{"id":"scout","x":60,"y":10}`)}) {
+		t.Fatal("submit failed")
+	}
+	var ownerEvent struct {
+		Rev    int64 `json:"rev"`
+		Change struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Tokens map[string]Token `json:"tokens"`
+			} `json:"payload"`
+		} `json:"change"`
+	}
+	if err := json.Unmarshal(<-owner.Send, &ownerEvent); err != nil {
+		t.Fatal(err)
+	}
+	if ownerEvent.Change.Type != "view.set" || ownerEvent.Change.Payload.Tokens["target"].ID != "target" {
+		t.Fatalf("target did not enter owner view: %+v", ownerEvent)
+	}
+	var otherEvent map[string]any
+	if err := json.Unmarshal(<-other.Send, &otherEvent); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(fmt.Sprint(otherEvent), "target") || strings.Contains(fmt.Sprint(otherEvent), "scout") {
+		t.Fatalf("other account saw private tokens: %v", otherEvent)
+	}
+	if !r.Submit(dm, Message{Type: "token.move", Payload: json.RawMessage(`{"id":"scout","x":10,"y":10}`)}) {
+		t.Fatal("submit failed")
+	}
+	var exit struct {
+		Change struct {
+			Payload struct {
+				Tokens map[string]Token `json:"tokens"`
+			} `json:"payload"`
+		} `json:"change"`
+	}
+	if err := json.Unmarshal(<-owner.Send, &exit); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := exit.Change.Payload.Tokens["target"]; ok {
+		t.Fatal("target stayed visible after leaving vision")
+	}
+	for _, c := range []*Client{dm, owner, other} {
 		r.Leave(c)
 	}
 }
@@ -215,7 +281,7 @@ func TestFogRemoveBroadcastsToPlayers(t *testing.T) {
 	_ = r.Submit(dm, Message{Type: "fog.remove", Payload: json.RawMessage(`{"id":"g"}`)})
 	select {
 	case b := <-player.Send:
-		if !strings.Contains(string(b), `"fog.remove"`) {
+		if !strings.Contains(string(b), `"fog":[]`) || !strings.Contains(string(b), `"view.set"`) {
 			t.Fatalf("unexpected event: %s", b)
 		}
 	case <-time.After(time.Second):

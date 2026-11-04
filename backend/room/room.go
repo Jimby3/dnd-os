@@ -110,15 +110,16 @@ func (r *Room) Run(ctx context.Context) {
 				r.snapshot(req.client)
 				continue
 			}
-			before := r.state
-			before.Tokens = make(map[string]Token, len(r.state.Tokens))
-			for id, token := range r.state.Tokens {
-				before.Tokens[id] = token
-			}
 			event, err := Apply(&r.state, req.client.Role, req.client.Account, *req.msg)
 			if err != nil {
 				r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
 				continue
+			}
+			for c := range clients {
+				if c.Role == Player {
+					_, explored := r.state.visibleCells(c.Account)
+					r.state.Explored[c.Account] = explored
+				}
 			}
 			dirty = true
 			if !timer.Stop() {
@@ -134,7 +135,9 @@ func (r *Room) Run(ctx context.Context) {
 					b, _ := json.Marshal(r.state.Combat.For(c.Role))
 					out = Event{Rev: event.Rev, Type: "combat.set", Payload: b}
 				} else if c.Role == Player {
-					out = filterEvent(event, before, r.state)
+					state := r.state.ForAccount(Player, c.Account)
+					payload, _ := json.Marshal(map[string]any{"tokens": state.Tokens, "visibility": state.Visibility, "exploration": state.Exploration, "walls": state.Walls, "fog": state.Fog})
+					out = Event{Rev: event.Rev, Type: "view.set", Payload: payload}
 				}
 				if out.Type != "" {
 					r.send(c, map[string]any{"type": "event", "rev": out.Rev, "change": map[string]any{"type": out.Type, "payload": out.Payload}})
@@ -147,33 +150,6 @@ func (r *Room) Run(ctx context.Context) {
 			}
 		}
 	}
-}
-func filterEvent(e Event, before, after State) Event {
-	var p map[string]json.RawMessage
-	_ = json.Unmarshal(e.Payload, &p)
-	if stringsHas(e.Type, "token.") {
-		var id string
-		_ = json.Unmarshal(p["id"], &id)
-		var token Token
-		if e.Type == "token.add" {
-			_ = json.Unmarshal(e.Payload, &token)
-			id = token.ID
-		}
-		old, was := before.Tokens[id]
-		now, is := after.Tokens[id]
-		if was && old.Hidden {
-			if is && !now.Hidden {
-				b, _ := json.Marshal(now)
-				return Event{Rev: e.Rev, Type: "token.add", Payload: b}
-			}
-			return Event{}
-		}
-		if is && now.Hidden {
-			b, _ := json.Marshal(map[string]string{"id": id})
-			return Event{Rev: e.Rev, Type: "token.remove", Payload: b}
-		}
-	}
-	return e
 }
 func stringsHas(s, p string) bool { return len(s) >= len(p) && s[:len(p)] == p }
 func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
@@ -219,7 +195,7 @@ func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
 	}
 }
 func (r *Room) snapshot(c *Client) {
-	state := r.state.For(c.Role)
+	state := r.state.ForAccount(c.Role, c.Account)
 	snapshot := map[string]any{"type": "snapshot", "state": state, "rolls": r.rolls}
 	if c.Role == Player {
 		snapshot["perms"] = r.perms.Effective(c.Account)

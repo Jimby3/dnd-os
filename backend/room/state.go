@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
 )
 
 type Role string
@@ -20,12 +22,47 @@ type Map struct {
 	Grid   float64 `json:"grid"`
 }
 type Token struct {
-	ID     string  `json:"id"`
-	Name   string  `json:"name"`
-	X      float64 `json:"x"`
-	Y      float64 `json:"y"`
-	Hidden bool    `json:"hidden"`
-	Image  string  `json:"image,omitempty"`
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	X              float64 `json:"x"`
+	Y              float64 `json:"y"`
+	Hidden         bool    `json:"hidden"`
+	Image          string  `json:"image,omitempty"`
+	OwnerAccountID string  `json:"ownerAccountId,omitempty"`
+	CurrentHP      int     `json:"currentHp"`
+	MaxHP          int     `json:"maxHp"`
+	LightRadius    float64 `json:"lightRadius"`
+	VisionRadius   float64 `json:"visionRadius"`
+	Auras          []Aura  `json:"auras"`
+}
+
+func (t *Token) UnmarshalJSON(data []byte) error {
+	type tokenJSON Token
+	value := tokenJSON{Auras: []Aura{}}
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	if value.Auras == nil {
+		value.Auras = []Aura{}
+	}
+	*t = Token(value)
+	return nil
+}
+
+type Aura struct {
+	Radius float64 `json:"radius"`
+	Color  string  `json:"color"`
+}
+type Wall struct {
+	ID string  `json:"id"`
+	X1 float64 `json:"x1"`
+	Y1 float64 `json:"y1"`
+	X2 float64 `json:"x2"`
+	Y2 float64 `json:"y2"`
+}
+type Cell struct {
+	X int `json:"x"`
+	Y int `json:"y"`
 }
 type Fog struct {
 	ID     string      `json:"id"`
@@ -34,11 +71,15 @@ type Fog struct {
 	Points [][]float64 `json:"points"`
 }
 type State struct {
-	Rev    int64            `json:"rev"`
-	Map    *Map             `json:"map"`
-	Tokens map[string]Token `json:"tokens"`
-	Fog    []Fog            `json:"fog"`
-	Combat Combat           `json:"combat"`
+	Rev         int64                      `json:"rev"`
+	Map         *Map                       `json:"map"`
+	Tokens      map[string]Token           `json:"tokens"`
+	Fog         []Fog                      `json:"fog"`
+	Combat      Combat                     `json:"combat"`
+	Walls       []Wall                     `json:"walls"`
+	Explored    map[string]map[string]bool `json:"explored"`
+	Visibility  []Cell                     `json:"visibility,omitempty"`
+	Exploration []Cell                     `json:"exploration,omitempty"`
 }
 type Message struct {
 	Type    string          `json:"type"`
@@ -51,7 +92,7 @@ type Event struct {
 }
 
 func Empty() State {
-	return State{Tokens: map[string]Token{}, Fog: []Fog{}, Combat: Combat{Entries: []Entry{}}}
+	return State{Tokens: map[string]Token{}, Fog: []Fog{}, Walls: []Wall{}, Explored: map[string]map[string]bool{}, Combat: Combat{Entries: []Entry{}}}
 }
 func (s State) For(role Role) State {
 	if role == DM {
@@ -68,9 +109,186 @@ func (s State) For(role Role) State {
 	return out
 }
 
+func (s State) ForAccount(role Role, account string) State {
+	out := s.For(role)
+	if role != Player {
+		return out
+	}
+	out.Explored = nil
+	visible, explored := s.visibleCells(account)
+	out.Visibility = cells(visible)
+	out.Exploration = cells(s.exploredForView(explored))
+	for id, token := range out.Tokens {
+		if s.Map != nil && !visible[cellKey(int(math.Floor(token.X/visionCell)), int(math.Floor(token.Y/visionCell)))] {
+			delete(out.Tokens, id)
+		}
+	}
+	return out
+}
+
+const visionCell = 20.0
+
+func cellKey(x, y int) string { return fmt.Sprintf("%d:%d", x, y) }
+func cells(set map[string]bool) []Cell {
+	out := make([]Cell, 0, len(set))
+	for key := range set {
+		var x, y int
+		fmt.Sscanf(key, "%d:%d", &x, &y)
+		out = append(out, Cell{X: x, Y: y})
+	}
+	return out
+}
+func (s State) visibleCells(account string) (map[string]bool, map[string]bool) {
+	visible := map[string]bool{}
+	explored := map[string]bool{}
+	if s.Map == nil {
+		return visible, explored
+	}
+	step := visionCell
+	grid := s.Map.Grid
+	if grid <= 0 {
+		grid = 70
+	}
+	for _, t := range s.Tokens {
+		radius := 0.0
+		if t.OwnerAccountID == account {
+			radius = t.VisionRadius * grid
+		}
+		if t.LightRadius*grid > radius {
+			radius = t.LightRadius * grid
+		}
+		if radius <= 0 {
+			continue
+		}
+		walls := s.wallsNear(t.X, t.Y, radius)
+		for y := int(math.Max(0, math.Floor((t.Y-radius)/step))); float64(y)*step < s.Map.Height && float64(y)*step <= t.Y+radius; y++ {
+			for x := int(math.Max(0, math.Floor((t.X-radius)/step))); float64(x)*step < s.Map.Width && float64(x)*step <= t.X+radius; x++ {
+				px, py := (float64(x)+.5)*step, (float64(y)+.5)*step
+				if math.Hypot(px-t.X, py-t.Y) <= radius && !blockedByWalls(t.X, t.Y, px, py, walls) {
+					visible[cellKey(x, y)] = true
+				}
+			}
+		}
+	}
+	for key := range s.Explored[account] {
+		explored[key] = true
+	}
+	for key := range visible {
+		explored[key] = true
+	}
+	if len(s.Fog) > 0 {
+		for y := 0; y < int(math.Ceil(s.Map.Height/step)); y++ {
+			for x := 0; x < int(math.Ceil(s.Map.Width/step)); x++ {
+				px, py := (float64(x)+.5)*step, (float64(y)+.5)*step
+				reveal := false
+				hide := false
+				for _, f := range s.Fog {
+					if insideFog(f, px, py) {
+						if f.Mode == "reveal" {
+							reveal = true
+						}
+						if f.Mode == "hide" {
+							hide = true
+						}
+					}
+				}
+				if reveal && !hide {
+					visible[cellKey(x, y)] = true
+					explored[cellKey(x, y)] = true
+				}
+				if hide {
+					delete(visible, cellKey(x, y))
+				}
+			}
+		}
+	}
+	return visible, explored
+}
+func (s State) exploredForView(explored map[string]bool) map[string]bool {
+	view := make(map[string]bool, len(explored))
+	for key := range explored {
+		view[key] = true
+	}
+	if s.Map == nil {
+		return view
+	}
+	hasHide := false
+	for _, f := range s.Fog {
+		if f.Mode == "hide" {
+			hasHide = true
+			break
+		}
+	}
+	if !hasHide {
+		return view
+	}
+	for y := 0; y < int(math.Ceil(s.Map.Height/visionCell)); y++ {
+		for x := 0; x < int(math.Ceil(s.Map.Width/visionCell)); x++ {
+			px, py := (float64(x)+.5)*visionCell, (float64(y)+.5)*visionCell
+			for _, f := range s.Fog {
+				if f.Mode == "hide" && insideFog(f, px, py) {
+					delete(view, cellKey(x, y))
+					break
+				}
+			}
+		}
+	}
+	return view
+}
+func insideFog(f Fog, x, y float64) bool {
+	if f.Shape == "rect" && len(f.Points) > 1 {
+		a, b := f.Points[0], f.Points[1]
+		return x >= math.Min(a[0], b[0]) && x <= math.Max(a[0], b[0]) && y >= math.Min(a[1], b[1]) && y <= math.Max(a[1], b[1])
+	}
+	inside := false
+	for i, j := 0, len(f.Points)-1; i < len(f.Points); j, i = i, i+1 {
+		a, b := f.Points[i], f.Points[j]
+		if (a[1] > y) != (b[1] > y) && x < (b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0] {
+			inside = !inside
+		}
+	}
+	return inside
+}
+func (s State) wallsNear(x, y, radius float64) []Wall {
+	walls := make([]Wall, 0, len(s.Walls))
+	for _, w := range s.Walls {
+		if x+radius < math.Min(w.X1, w.X2) || x-radius > math.Max(w.X1, w.X2) || y+radius < math.Min(w.Y1, w.Y2) || y-radius > math.Max(w.Y1, w.Y2) {
+			continue
+		}
+		walls = append(walls, w)
+	}
+	return walls
+}
+func blockedByWalls(x1, y1, x2, y2 float64, walls []Wall) bool {
+	for _, w := range walls {
+		if segmentsCross(x1, y1, x2, y2, w.X1, w.Y1, w.X2, w.Y2) {
+			return true
+		}
+	}
+	return false
+}
+func segmentsCross(ax, ay, bx, by, cx, cy, dx, dy float64) bool {
+	orient := func(px, py, qx, qy, rx, ry float64) float64 { return (qx-px)*(ry-py) - (qy-py)*(rx-px) }
+	a, b := orient(ax, ay, bx, by, cx, cy), orient(ax, ay, bx, by, dx, dy)
+	c, d := orient(cx, cy, dx, dy, ax, ay), orient(cx, cy, dx, dy, bx, by)
+	if a*b < 0 && c*d < 0 {
+		return true
+	}
+	onSegment := func(px, py, qx, qy, rx, ry float64) bool {
+		return rx >= math.Min(px, qx)-1e-9 && rx <= math.Max(px, qx)+1e-9 && ry >= math.Min(py, qy)-1e-9 && ry <= math.Max(py, qy)+1e-9
+	}
+	return math.Abs(a) < 1e-9 && onSegment(ax, ay, bx, by, cx, cy) || math.Abs(b) < 1e-9 && onSegment(ax, ay, bx, by, dx, dy) || math.Abs(c) < 1e-9 && onSegment(cx, cy, dx, dy, ax, ay) || math.Abs(d) < 1e-9 && onSegment(cx, cy, dx, dy, bx, by)
+}
+
 func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 	if s.Tokens == nil {
 		s.Tokens = map[string]Token{}
+	}
+	if s.Explored == nil {
+		s.Explored = map[string]map[string]bool{}
+	}
+	if s.Walls == nil {
+		s.Walls = []Wall{}
 	}
 	if role != DM && role != Player {
 		return Event{}, errors.New("invalid role")
@@ -99,8 +317,11 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 	case "token.add":
 		var t Token
-		if decode(&t) != nil || t.ID == "" || t.Name == "" {
+		if decode(&t) != nil || t.ID == "" || t.Name == "" || t.MaxHP < 0 || t.CurrentHP < 0 || t.CurrentHP > t.MaxHP || !validRadius(t.LightRadius) || !validRadius(t.VisionRadius) || !validAuras(t.Auras) {
 			return Event{}, errors.New("invalid token")
+		}
+		if t.Auras == nil {
+			t.Auras = []Aura{}
 		}
 		if _, ok := s.Tokens[t.ID]; ok {
 			return Event{}, errors.New("token already exists")
@@ -113,11 +334,11 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 			X  float64 `json:"x"`
 			Y  float64 `json:"y"`
 		}
-		if decode(&p) != nil || p.ID == "" {
+		if decode(&p) != nil || p.ID == "" || !finite(p.X) || !finite(p.Y) {
 			return Event{}, errors.New("invalid token move")
 		}
 		t, ok := s.Tokens[p.ID]
-		if !ok || (role == Player && t.Hidden) {
+		if !ok || (role == Player && (t.Hidden || !s.visibleToken(account, t))) {
 			return Event{}, errors.New("token not found")
 		}
 		t.X, t.Y = p.X, p.Y
@@ -125,10 +346,16 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		payload = p
 	case "token.update":
 		var p struct {
-			ID     string  `json:"id"`
-			Name   *string `json:"name,omitempty"`
-			Hidden *bool   `json:"hidden,omitempty"`
-			Image  *string `json:"image,omitempty"`
+			ID             string   `json:"id"`
+			Name           *string  `json:"name,omitempty"`
+			Hidden         *bool    `json:"hidden,omitempty"`
+			Image          *string  `json:"image,omitempty"`
+			OwnerAccountID *string  `json:"ownerAccountId,omitempty"`
+			CurrentHP      *int     `json:"currentHp,omitempty"`
+			MaxHP          *int     `json:"maxHp,omitempty"`
+			LightRadius    *float64 `json:"lightRadius,omitempty"`
+			VisionRadius   *float64 `json:"visionRadius,omitempty"`
+			Auras          *[]Aura  `json:"auras,omitempty"`
 		}
 		if decode(&p) != nil || p.ID == "" {
 			return Event{}, errors.New("invalid token update")
@@ -145,6 +372,30 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 		if p.Image != nil {
 			t.Image = *p.Image
+		}
+		if p.OwnerAccountID != nil {
+			t.OwnerAccountID = *p.OwnerAccountID
+		}
+		if p.CurrentHP != nil {
+			t.CurrentHP = *p.CurrentHP
+		}
+		if p.MaxHP != nil {
+			t.MaxHP = *p.MaxHP
+		}
+		if p.LightRadius != nil {
+			t.LightRadius = *p.LightRadius
+		}
+		if p.VisionRadius != nil {
+			t.VisionRadius = *p.VisionRadius
+		}
+		if p.Auras != nil {
+			t.Auras = *p.Auras
+		}
+		if t.Auras == nil {
+			t.Auras = []Aura{}
+		}
+		if t.MaxHP < 0 || t.CurrentHP < 0 || t.CurrentHP > t.MaxHP || !validRadius(t.LightRadius) || !validRadius(t.VisionRadius) || !validAuras(t.Auras) {
+			return Event{}, errors.New("invalid token properties")
 		}
 		s.Tokens[p.ID] = t
 		payload = p
@@ -184,18 +435,63 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		s.Fog = []Fog{}
 		payload = struct{}{}
 	case "fog.remove":
-		var p struct { ID string `json:"id"` }
-		if decode(&p) != nil || p.ID == "" { return Event{}, errors.New("invalid fog remove") }
+		var p struct {
+			ID string `json:"id"`
+		}
+		if decode(&p) != nil || p.ID == "" {
+			return Event{}, errors.New("invalid fog remove")
+		}
 		found := false
-		for i := range s.Fog { if s.Fog[i].ID == p.ID { s.Fog = append(s.Fog[:i], s.Fog[i+1:]...); found = true; break } }
-		if !found { return Event{}, errors.New("fog shape not found") }
+		for i := range s.Fog {
+			if s.Fog[i].ID == p.ID {
+				s.Fog = append(s.Fog[:i], s.Fog[i+1:]...)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return Event{}, errors.New("fog shape not found")
+		}
+		payload = p
+	case "wall.add":
+		var w Wall
+		if decode(&w) != nil || w.ID == "" || !finite(w.X1) || !finite(w.Y1) || !finite(w.X2) || !finite(w.Y2) || w.X1 == w.X2 && w.Y1 == w.Y2 {
+			return Event{}, errors.New("invalid wall")
+		}
+		for _, old := range s.Walls {
+			if old.ID == w.ID {
+				return Event{}, errors.New("wall already exists")
+			}
+		}
+		s.Walls = append(s.Walls, w)
+		payload = w
+	case "wall.remove":
+		var p struct {
+			ID string `json:"id"`
+		}
+		if decode(&p) != nil || p.ID == "" {
+			return Event{}, errors.New("invalid wall remove")
+		}
+		found := false
+		for i, w := range s.Walls {
+			if w.ID == p.ID {
+				s.Walls = append(s.Walls[:i], s.Walls[i+1:]...)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return Event{}, errors.New("wall not found")
+		}
 		payload = p
 	case "map.set":
 		var m Map
-		if decode(&m) != nil || m.URL == "" || m.Width <= 0 || m.Height <= 0 || m.Grid < 0 {
+		if decode(&m) != nil || m.URL == "" || !finite(m.Width) || !finite(m.Height) || !finite(m.Grid) || m.Width <= 0 || m.Height <= 0 || m.Grid < 0 {
 			return Event{}, errors.New("invalid map")
 		}
 		s.Map = &m
+		s.Walls = []Wall{}
+		s.Explored = map[string]map[string]bool{}
 		payload = m
 	default:
 		return Event{}, fmt.Errorf("unknown message type %q", msg.Type)
@@ -203,4 +499,25 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 	s.Rev++
 	b, _ := json.Marshal(payload)
 	return Event{Rev: s.Rev, Type: msg.Type, Payload: b}, nil
+}
+
+func finite(v float64) bool      { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+func validRadius(v float64) bool { return finite(v) && v >= 0 }
+func validAuras(auras []Aura) bool {
+	for _, a := range auras {
+		if !validRadius(a.Radius) || len(a.Color) != 7 || a.Color[0] != '#' {
+			return false
+		}
+		if _, err := strconv.ParseUint(a.Color[1:], 16, 24); err != nil {
+			return false
+		}
+	}
+	return true
+}
+func (s State) visibleToken(account string, t Token) bool {
+	if s.Map == nil {
+		return true
+	}
+	visible, _ := s.visibleCells(account)
+	return visible[cellKey(int(math.Floor(t.X/visionCell)), int(math.Floor(t.Y/visionCell)))]
 }

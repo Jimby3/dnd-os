@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
 	import { newId, topFogAt, type State } from './state';
-	let { room, role, send, tool, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, hoveredCombatTokenId, selectFog }: { room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide'; shape: 'rect' | 'poly' }; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; hoveredCombatTokenId:string|null; selectFog:(id:string|null)=>void } = $props();
+	let { room, role, send, tool, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, hoveredCombatTokenId, selectFog, members = [] }: { room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; hoveredCombatTokenId:string|null; selectFog:(id:string|null)=>void; members?:{account_id:string;display_name:string;role:string}[] } = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
 	let app: Pixi.Application;
@@ -12,6 +12,8 @@
 	let fog: Pixi.Graphics;
 	let fogPreview: Pixi.Graphics;
 	let fogHighlight: Pixi.Graphics;
+	let exploredShade: Pixi.Graphics;
+	let wallGraphics: Pixi.Graphics;
 	let tokens: Pixi.Container;
 	const views = new Map<string, Pixi.Container>();
 	let dragging: { id: string; dx: number; dy: number } | null = null;
@@ -24,6 +26,7 @@
 	let fogStart: number[] | null = null;
 	let polygonPoints: number[][] = [];
 	let rename = $state('');
+	let hp=$state(0),maxHp=$state(0),lightRadius=$state(0),visionRadius=$state(0);
 	let zoomEvent: EventListener;
 	let fitEvent: EventListener;
 	let keydown: EventListener;
@@ -38,12 +41,13 @@
 	let previewView: {x:number;y:number;zoom:number} | null = null;
 	function dashedLine(graphics: Pixi.Graphics, points: number[][], dash=12, gap=8) {
 		for(let i=1;i<points.length;i++){const [x1,y1]=points[i-1],[x2,y2]=points[i],length=Math.hypot(x2-x1,y2-y1);if(!length)continue;for(let d=0;d<length;d+=dash+gap){const end=Math.min(d+dash,length);graphics.moveTo(x1+(x2-x1)*d/length,y1+(y2-y1)*d/length).lineTo(x1+(x2-x1)*end/length,y1+(y2-y1)*end/length);}}
-		graphics.stroke({color:tool.mode==='reveal'?0x7bdcb5:0xff8a8a,width:3,alpha:.95});
+		graphics.stroke({color:tool.mode==='reveal'?0x7bdcb5:tool.mode==='wall'?0xd6c5a0:0xff8a8a,width:3,alpha:.95});
 	}
 	function drawFog() {
 		if (!fog || !room.map) return;
 		fog.clear().rect(0, 0, room.map.width, room.map.height).fill(0x03040a);
-		for (const shape of room.fog) {
+		const fogShapes=role==='player'?[...room.fog.filter((shape)=>shape.mode==='reveal'),...room.fog.filter((shape)=>shape.mode==='hide')]:room.fog;
+		for (const shape of fogShapes) {
 			const [a, b] = shape.points;
 			if (shape.shape === 'rect' && a && b) {
 				const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]);
@@ -54,7 +58,13 @@
 				if (shape.mode === 'reveal') fog.cut(); else fog.fill(0x03040a);
 			}
 		}
+		if(role==='player') for(const cell of room.visibility) fog.rect(cell.x*20,cell.y*20,20,20).cut();
 		fog.alpha = role === 'dm' ? 0.5 : 1;
+		exploredShade.clear();
+		if(role==='player') for(const cell of room.exploration) if(!room.visibility.some((current)=>current.x===cell.x&&current.y===cell.y)) exploredShade.rect(cell.x*20,cell.y*20,20,20).fill({color:0x03040a,alpha:.55});
+		wallGraphics.clear();
+		for(const wall of room.walls) wallGraphics.moveTo(wall.x1,wall.y1).lineTo(wall.x2,wall.y2);
+		wallGraphics.stroke({color:0xd6c5a0,width:5,alpha:.95});
 		fogHighlight.clear();
 		for (const id of [selectedFogId, hoveredFogId]) {
 			const shape=room.fog.find((item)=>item.id===id);if(!shape)continue;
@@ -75,7 +85,8 @@
 				hoverRing.label = 'combat-hover-ring'; hoverRing.visible = false;
 				const disk = new PIXI.Graphics().circle(0, 0, (room.map?.grid ?? 70) * 0.43).fill({ color: 0x334155, alpha: 1 }).stroke({ color: 0xe2e8f0, width: 3 });
 				const label = new PIXI.Text({ text: token.name.slice(0, 2).toUpperCase(), style: { fill: 0xffffff, fontSize: (room.map?.grid ?? 70) * 0.25, fontWeight: 'bold' } }); label.anchor.set(0.5);
-				view.addChild(activeRing, hoverRing, disk, label);
+				const auraRing = new PIXI.Graphics(); auraRing.label='aura-rings';
+				view.addChild(auraRing, activeRing, hoverRing, disk, label);
 				if (token.image) void PIXI.Assets.load(token.image).then((texture: Pixi.Texture) => {
 					if (!view || view.destroyed) return;
 					const sprite = new PIXI.Sprite(texture); sprite.anchor.set(0.5); sprite.width = sprite.height = (room.map?.grid ?? 70) * 0.82; view.addChild(sprite); disk.visible = false; label.visible = false;
@@ -92,25 +103,11 @@
 			if (activeRing) activeRing.visible = !room.combat.masked && room.combat.entries.find((entry) => entry.id === room.combat.active)?.tokenId === token.id;
 			const hoverRing = view.children.find((child) => child.label === 'combat-hover-ring');
 			if (hoverRing) hoverRing.visible = hoveredCombatTokenId === token.id;
+			const rings=view.children.find((child)=>child.label==='aura-rings') as Pixi.Graphics|undefined;
+			if(rings){rings.clear();const grid=room.map?.grid??70;for(const aura of token.auras??[]){const color=Number.parseInt(aura.color.replace('#',''),16);rings.circle(0,0,aura.radius*grid).stroke({color:Number.isNaN(color)?0xffd166:color,width:3,alpha:.8});}const lightRadius=token.lightRadius??0;if(lightRadius>0){rings.circle(0,0,lightRadius*grid).fill({color:0xffec99,alpha:.08});rings.circle(0,0,lightRadius*grid).stroke({color:0xffec99,width:2,alpha:.55});}}
 		}
 	}
-	function revealed(x: number, y: number) {
-		let visible = false;
-		for (const shape of room.fog) {
-			let inside = false;
-			if (shape.shape === 'rect' && shape.points.length > 1) {
-				const [[x1, y1], [x2, y2]] = shape.points;
-				inside = x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && y >= Math.min(y1, y2) && y <= Math.max(y1, y2);
-			} else {
-				for (let i = 0, j = shape.points.length - 1; i < shape.points.length; j = i++) {
-					const [xi, yi] = shape.points[i], [xj, yj] = shape.points[j];
-					if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-				}
-			}
-			if (inside) visible = shape.mode === 'reveal';
-		}
-		return visible;
-	}
+
 	async function loadMap(map: NonNullable<State['map']>) {
 		const key = `${map.url}:${map.width}:${map.height}:${map.grid}`;
 		try {
@@ -137,17 +134,17 @@
 			if (dead) return instance.destroy(true);
 			app = instance; host.appendChild(instance.canvas); world = new PIXI.Container(); instance.stage.addChild(world);
 			mapLayer = new PIXI.Container(); previewLayer=new PIXI.Container(); world.addChild(mapLayer,previewLayer);
-			fog = new PIXI.Graphics(); fogPreview = new PIXI.Graphics(); fogHighlight=new PIXI.Graphics();tokens = new PIXI.Container(); world.addChild(tokens, fog, fogPreview, fogHighlight);
+			fog = new PIXI.Graphics(); fogPreview = new PIXI.Graphics(); fogHighlight=new PIXI.Graphics();exploredShade=new PIXI.Graphics();wallGraphics=new PIXI.Graphics();tokens = new PIXI.Container(); world.addChild(tokens, fog, exploredShade, wallGraphics, fogPreview, fogHighlight);
 			instance.stage.eventMode = 'static'; instance.stage.hitArea = instance.screen;
 			instance.stage.on('pointerdown', (e) => { const p=world.toLocal(e.global);if(selectFogMode){selectFog(topFogAt(room.fog,p.x,p.y));return;}if(tool.mode==='move'&&!panTool&&!spaceDown){const token=Object.values(room.tokens).find((item)=>Math.hypot(item.x-p.x,item.y-p.y)<(room.map?.grid??70)*.45);if(token){selectToken(token.id);return;}}selectToken(null); last = { x: e.global.x, y: e.global.y }; pan = panTool || spaceDown; if (tool.mode !== 'move' && !spaceDown) { fogStart = [p.x,p.y]; last = { x: e.global.x, y: e.global.y }; } });
 			instance.stage.on('globalpointermove', (e) => {
-				if (fogStart) { last = { x: e.global.x, y: e.global.y }; const p=world.toLocal(e.global); fogPreview.clear(); if(tool.shape==='rect') dashedLine(fogPreview,[[fogStart[0],fogStart[1]],[p.x,fogStart[1]],[p.x,p.y],[fogStart[0],p.y],[fogStart[0],fogStart[1]]]); }
+				if (fogStart) { last = { x: e.global.x, y: e.global.y }; const p=world.toLocal(e.global); fogPreview.clear(); if(tool.mode==='wall') dashedLine(fogPreview,[fogStart,[p.x,p.y]]); else if(tool.shape==='rect') dashedLine(fogPreview,[[fogStart[0],fogStart[1]],[p.x,fogStart[1]],[p.x,p.y],[fogStart[0],p.y],[fogStart[0],fogStart[1]]]); }
 				else if(tool.mode!=='move'&&tool.shape==='poly'&&polygonPoints.length){const p=world.toLocal(e.global);fogPreview.clear();dashedLine(fogPreview,[...polygonPoints,[p.x,p.y]]);}
 				if (dragging) { const p = world.toLocal(e.global), token = room.tokens[dragging.id]; if (token) { token.x = p.x - dragging.dx; token.y = p.y - dragging.dy; redrawTokens(); } }
 				else if (pan) { world.x += e.global.x - last.x; world.y += e.global.y - last.y; last = { x: e.global.x, y: e.global.y }; }
 			});
 			instance.stage.on('pointertap', (e) => { if (selectFogMode) return;if (tool.mode !== 'move' && tool.shape === 'poly') { const p = world.toLocal(e.global);const first=polygonPoints[0];if(first&&polygonPoints.length>2&&Math.hypot(p.x-first[0],p.y-first[1])<14/zoom){send('fog.add',{id:newId(),mode:tool.mode,shape:'poly',points:polygonPoints});polygonPoints=[];fogPreview.clear();return;}polygonPoints.push([p.x,p.y]); } });
-			const end = (e: Pixi.FederatedPointerEvent) => { if (dragging) { const token = room.tokens[dragging.id], g = room.map?.grid || 70; if (token) { token.x = (Math.floor(token.x / g) + 0.5) * g; token.y = (Math.floor(token.y / g) + 0.5) * g; send('token.move', { id: token.id, x: token.x, y: token.y }); } dragging = null; redrawTokens(); } else if (fogStart && tool.mode !== 'move' && tool.shape === 'rect') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.abs(p.x-fogStart[0])+Math.abs(p.y-fogStart[1]) > 5) send('fog.add', { id: newId(), mode: tool.mode, shape: 'rect', points: [fogStart, [p.x,p.y]] }); } fogStart = null; fogPreview.clear(); pan = false; };
+			const end = (e: Pixi.FederatedPointerEvent) => { if (dragging) { const token = room.tokens[dragging.id], g = room.map?.grid || 70; if (token) { token.x = (Math.floor(token.x / g) + 0.5) * g; token.y = (Math.floor(token.y / g) + 0.5) * g; send('token.move', { id: token.id, x: token.x, y: token.y }); } dragging = null; redrawTokens(); } else if (fogStart && tool.mode === 'wall') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.hypot(p.x-fogStart[0],p.y-fogStart[1]) > 5) send('wall.add',{id:newId(),x1:fogStart[0],y1:fogStart[1],x2:p.x,y2:p.y}); } else if (fogStart && (tool.mode === 'reveal'||tool.mode==='hide') && tool.shape === 'rect') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.abs(p.x-fogStart[0])+Math.abs(p.y-fogStart[1]) > 5) send('fog.add', { id: newId(), mode: tool.mode, shape: 'rect', points: [fogStart, [p.x,p.y]] }); } fogStart = null; fogPreview.clear(); pan = false; };
 			instance.stage.on('pointerup', end); instance.stage.on('pointerupoutside', end);
 			const setZoom = (next:number, px=app.screen.width/2, py=app.screen.height/2) => { next=Math.max(.25,Math.min(4,next)); world.position.set(px-(px-world.x)*next/zoom,py-(py-world.y)*next/zoom);world.scale.set(next);zoom=next; };
 			zoomEvent=(e:Event)=>setZoom(zoom*Math.exp((e as CustomEvent<number>).detail*.18));
@@ -167,11 +164,18 @@
 	});
 	$effect(() => { const hover=hoveredFogId,selected=selectedFogId,combatHover=hoveredCombatTokenId;if (ready) { const map = room.map; if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}`) void loadMap(map); drawFog(); redrawTokens();void hover;void selected;void combatHover; } });
 	let selectedToken = $derived(selectedId ? room.tokens[selectedId] : undefined);
+	$effect(()=>{if(selectedToken){hp=selectedToken.currentHp??0;maxHp=selectedToken.maxHp??0;lightRadius=selectedToken.lightRadius??0;visionRadius=selectedToken.visionRadius??0;}});
 </script>
 <div bind:this={host} class="canvas" role="application" aria-label="Campaign map"></div>
 {#if renderedMap}<span class="sr-only">Map rendered</span>{/if}
-<ul class="sr-only" aria-label="Visible tokens">{#each Object.values(room.tokens).filter((token) => role === 'dm' || (!token.hidden && revealed(token.x, token.y))) as token}<li data-token-id={token.id}>{token.name} at {Math.round(token.x)}, {Math.round(token.y)}</li>{/each}</ul>
+<ul class="sr-only" aria-label="Visible tokens">{#each Object.values(room.tokens) as token}<li data-token-id={token.id}>{token.name} at {Math.round(token.x)}, {Math.round(token.y)}</li>{/each}</ul>
 {#if role === 'dm' && selectedToken}
-	<div class="token-menu"><b>{selectedToken.name}</b><input aria-label="New token name" bind:value={rename} placeholder={selectedToken.name} /><button onclick={() => { if (selectedId && rename.trim()) send('token.update', { id: selectedId, name: rename.trim() }); rename = ''; }}>Rename</button><button onclick={() => { if (selectedId) send('token.update', { id: selectedId, image: `/tokens/${selectedToken.image?.split('/').at(-1)==='knight.svg'?'ranger':selectedToken.image?.split('/').at(-1)==='ranger.svg'?'mage':'knight'}.svg` }); }}>Change image</button><button onclick={() => { if (selectedId) send('token.update', { id: selectedId, hidden: !selectedToken.hidden }); }}>{selectedToken.hidden ? 'Show token' : 'Hide token'}</button><button onclick={() => { if (selectedId) send('token.remove', { id: selectedId }); selectToken(null); }}>Delete token</button></div>
+	<div class="token-menu"><b>{selectedToken.name}</b><input aria-label="New token name" bind:value={rename} placeholder={selectedToken.name} /><button onclick={() => { if (selectedId && rename.trim()) send('token.update', { id: selectedId, name: rename.trim() }); rename = ''; }}>Rename</button>
+		<label>Owner<select value={selectedToken.ownerAccountId??''} onchange={(e)=>send('token.update',{id:selectedToken.id,ownerAccountId:e.currentTarget.value})}><option value="">Unassigned</option>{#each members.filter((member)=>member.role==='player') as member}<option value={member.account_id}>{member.display_name}</option>{/each}</select></label>
+		<div class="pair"><label>Current HP<input type="number" min="0" max={maxHp} bind:value={hp} onchange={()=>send('token.update',{id:selectedToken.id,currentHp:Math.min(Number(hp),Number(maxHp))})}/></label><label>Max HP<input type="number" min="0" bind:value={maxHp} onchange={()=>{maxHp=Math.max(0,Number(maxHp));hp=Math.min(Number(hp),Number(maxHp));send('token.update',{id:selectedToken.id,currentHp:Number(hp),maxHp:Number(maxHp)});}}/></label></div>
+		<label>Light radius (squares)<input type="number" min="0" step="0.5" bind:value={lightRadius} onchange={()=>send('token.update',{id:selectedToken.id,lightRadius:Number(lightRadius)})}/></label><label>Vision radius (squares)<input type="number" min="0" step="0.5" bind:value={visionRadius} onchange={()=>send('token.update',{id:selectedToken.id,visionRadius:Number(visionRadius)})}/></label>
+		<h3>Auras</h3>{#each selectedToken.auras??[] as aura,index}<div class="pair"><label>Radius<input type="number" min="0" step="0.5" value={aura.radius} onchange={(e)=>send('token.update',{id:selectedToken.id,auras:(selectedToken.auras??[]).map((item,i)=>i===index?{...item,radius:e.currentTarget.valueAsNumber}:item)})}/></label><label>Color<input type="color" value={aura.color} onchange={(e)=>send('token.update',{id:selectedToken.id,auras:(selectedToken.auras??[]).map((item,i)=>i===index?{...item,color:e.currentTarget.value}:item)})}/></label><button aria-label="Remove aura" onclick={()=>send('token.update',{id:selectedToken.id,auras:(selectedToken.auras??[]).filter((_,i)=>i!==index)})}>×</button></div>{/each}<button onclick={()=>send('token.update',{id:selectedToken.id,auras:[...(selectedToken.auras??[]),{radius:5,color:'#ffcc66'}]})}>Add aura</button>
+		<button onclick={() => { if (selectedId) send('token.update', { id: selectedId, image: `/tokens/${selectedToken.image?.split('/').at(-1)==='knight.svg'?'ranger':selectedToken.image?.split('/').at(-1)==='ranger.svg'?'mage':'knight'}.svg` }); }}>Change image</button><button onclick={() => { if (selectedId) send('token.update', { id: selectedId, hidden: !selectedToken.hidden }); }}>{selectedToken.hidden ? 'Show token' : 'Hide token'}</button><button onclick={() => { if (selectedId) send('token.remove', { id: selectedId }); selectToken(null); }}>Delete token</button></div>
 {/if}
-<style>.canvas{position:absolute;inset:0;overflow:hidden;touch-action:none}.canvas :global(canvas){display:block}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.token-menu{position:absolute;z-index:4;right:18px;bottom:18px;display:grid;gap:7px;min-width:170px;padding:12px;border:1px solid #ffffff2a;border-radius:14px;background:#0d0f1ddd;color:#e8eaf6;backdrop-filter:blur(16px);font:13px system-ui}.token-menu input,.token-menu button{padding:7px;border:1px solid #ffffff28;border-radius:8px;background:#171a2a;color:inherit}.token-menu button{cursor:pointer}</style>
+<style>.canvas{position:absolute;inset:0;overflow:hidden;touch-action:none}.canvas :global(canvas){display:block}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.token-menu{position:absolute;z-index:4;right:18px;bottom:18px;display:grid;gap:7px;min-width:260px;max-width:min(340px,90vw);max-height:70vh;overflow:auto;padding:12px;border:1px solid #ffffff2a;border-radius:14px;background:#0d0f1ddd;color:#e8eaf6;backdrop-filter:blur(16px);font:13px system-ui}.token-menu input,.token-menu select,.token-menu button{min-width:0;padding:7px;border:1px solid #ffffff28;border-radius:8px;background:#171a2a;color:inherit}.token-menu label{display:grid;gap:3px}.pair{display:flex;align-items:end;gap:6px}.pair>*{flex:1}.token-menu button{cursor:pointer}</style>
+<style>.canvas{position:absolute;inset:0;overflow:hidden;touch-action:none}.canvas :global(canvas){display:block}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.token-menu{position:absolute;z-index:3;right:18px;bottom:18px;display:grid;gap:7px;min-width:260px;max-width:min(340px,90vw);max-height:70vh;overflow:auto;padding:12px;border:1px solid #ffffff2a;border-radius:14px;background:#0d0f1ddd;color:#e8eaf6;backdrop-filter:blur(16px);font:13px system-ui}.token-menu input,.token-menu select,.token-menu button{min-width:0;padding:7px;border:1px solid #ffffff28;border-radius:8px;background:#171a2a;color:inherit}.token-menu label{display:grid;gap:3px}.pair{display:flex;align-items:end;gap:6px}.pair>*{flex:1}.token-menu button{cursor:pointer}</style>

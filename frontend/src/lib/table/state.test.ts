@@ -48,6 +48,12 @@ describe('table state', () => {
 		expect(applyEvent(s, { type: 'map.set', payload: {}, rev: 4 })).toBe(false); expect(s.needsSync).toBe(true);
 		moveToken(s, 't', 20, 30); rejectPending(s); expect(s.tokens.t).toMatchObject({ x: 1, y: 2 });
 	});
+	it('applies account view updates and map resets', () => {
+		const s = emptyState();
+		expect(applyEvent(s, { type: 'view.set', rev: 1, payload: { tokens: { visible: { id: 'visible', name: 'Visible', x: 1, y: 2, hidden: false } }, visibility: [{ x: 0, y: 0 }], exploration: [{ x: 0, y: 0 }, { x: 1, y: 0 }], walls: [{ id: 'w', x1: 0, y1: 0, x2: 5, y2: 5 }] } })).toBe(true);
+		expect(Object.keys(s.tokens)).toEqual(['visible']); expect(s.visibility).toEqual([{ x: 0, y: 0 }]); expect(s.exploration).toHaveLength(2); expect(s.walls).toHaveLength(1);
+		expect(applyEvent(s, { type: 'map.set', rev: 2, payload: { url: 'next', width: 10, height: 10, grid: 5 } })).toBe(true); expect(s.walls).toEqual([]); expect(s.exploration).toEqual([]);
+	});
 	it('applies combat views and requests a snapshot on a combat revision gap', () => {
 		const s = emptyState();
 		applySnapshot(s, { rev: 1 });

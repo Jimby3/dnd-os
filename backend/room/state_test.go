@@ -2,8 +2,140 @@ package room
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 )
+
+func TestTokenPropertiesValidationAndLegacyDefaults(t *testing.T) {
+	s := Empty()
+	if err := json.Unmarshal([]byte(`{"tokens":{"old":{"id":"old","name":"Old","x":1,"y":2}},"fog":[],"combat":{"entries":[]}}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	old := s.Tokens["old"]
+	if old.CurrentHP != 0 || old.MaxHP != 0 || old.LightRadius != 0 || old.VisionRadius != 0 || len(old.Auras) != 0 {
+		t.Fatalf("legacy token defaults changed: %+v", old)
+	}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "token.update", Payload: json.RawMessage(`{"id":"old","ownerAccountId":"player","currentHp":4,"maxHp":8,"lightRadius":2,"visionRadius":6,"auras":[{"radius":3,"color":"#ffcc66"}]}`)}); err != nil {
+		t.Fatal(err)
+	}
+	updated := s.Tokens["old"]
+	if updated.OwnerAccountID != "player" || updated.CurrentHP != 4 || updated.MaxHP != 8 || updated.LightRadius != 2 || updated.VisionRadius != 6 || len(updated.Auras) != 1 {
+		t.Fatalf("properties not stored: %+v", updated)
+	}
+	for _, payload := range []string{`{"id":"old","currentHp":9}`, `{"id":"old","maxHp":-1}`, `{"id":"old","lightRadius":-1}`, `{"id":"old","visionRadius":1e999}`, `{"id":"old","auras":[{"radius":-1,"color":"#ffffff"}]}`} {
+		if _, err := Apply(&s, DM, "dm", Message{Type: "token.update", Payload: json.RawMessage(payload)}); err == nil {
+			t.Fatalf("accepted invalid update %s", payload)
+		}
+	}
+}
+
+func TestVisionWallsSharedLightFogPrecedenceAndExplorationRestore(t *testing.T) {
+	s := Empty()
+	s.Map = &Map{URL: "map", Width: 100, Height: 60, Grid: 10}
+	s.Tokens["seer"] = Token{ID: "seer", Name: "Seer", X: 10, Y: 10, OwnerAccountID: "owner", VisionRadius: 5, LightRadius: 5}
+	s.Walls = []Wall{{ID: "wall", X1: 30, Y1: 0, X2: 30, Y2: 50}}
+	s.Tokens["seer"] = Token{ID: "seer", Name: "Seer", X: 10, Y: 10, OwnerAccountID: "owner", VisionRadius: 5}
+	visible, _ := s.visibleCells("owner")
+	if !visible[cellKey(0, 1)] {
+		t.Fatal("owned token did not provide vision")
+	}
+	visible, _ = s.visibleCells("other")
+	if len(visible) != 0 {
+		t.Fatal("vision leaked to another account")
+	}
+	s.Tokens["seer"] = Token{ID: "seer", Name: "Seer", X: 10, Y: 10, OwnerAccountID: "owner", VisionRadius: 5, LightRadius: 5}
+	visible, _ = s.visibleCells("other")
+	if visible[cellKey(2, 0)] {
+		t.Fatal("wall did not block shared light")
+	}
+	if !visible[cellKey(0, 0)] {
+		t.Fatal("shared light did not reveal area to other players")
+	}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "fog.add", Payload: json.RawMessage(`{"id":"reveal","mode":"reveal","shape":"rect","points":[[40,0],[60,30]]}`)}); err != nil {
+		t.Fatal(err)
+	}
+	visible, _ = s.visibleCells("other")
+	if !visible[cellKey(2, 0)] {
+		t.Fatal("manual reveal did not bypass wall")
+	}
+	s.Explored["other"] = map[string]bool{cellKey(2, 0): true}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "fog.add", Payload: json.RawMessage(`{"id":"hide","mode":"hide","shape":"rect","points":[[40,0],[60,30]]}`)}); err != nil {
+		t.Fatal(err)
+	}
+	visible, _ = s.visibleCells("other")
+	if visible[cellKey(2, 0)] {
+		t.Fatal("hide shape did not take precedence")
+	}
+	if !s.Explored["other"][cellKey(2, 0)] {
+		t.Fatal("hide shape erased saved exploration")
+	}
+	playerView := s.ForAccount(Player, "other")
+	for _, cell := range playerView.Exploration {
+		if cellKey(cell.X, cell.Y) == cellKey(2, 0) {
+			t.Fatal("hide shape did not mask explored area")
+		}
+	}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "fog.remove", Payload: json.RawMessage(`{"id":"hide"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	playerView = s.ForAccount(Player, "other")
+	foundExplored := false
+	for _, cell := range playerView.Exploration {
+		if cellKey(cell.X, cell.Y) == cellKey(2, 0) {
+			foundExplored = true
+		}
+	}
+	if !foundExplored {
+		t.Fatal("removing hide shape did not restore exploration")
+	}
+	s.Explored["other"] = map[string]bool{cellKey(4, 2): true}
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored State
+	if err = json.Unmarshal(b, &restored); err != nil {
+		t.Fatal(err)
+	}
+	player := restored.ForAccount(Player, "other")
+	if len(player.Exploration) == 0 || player.Explored != nil {
+		t.Fatalf("exploration did not restore safely: %+v", player)
+	}
+}
+
+func TestWallMessagesAreDMOnlyAndMapChangesClearWalls(t *testing.T) {
+	s := Empty()
+	s.Explored["p"] = map[string]bool{cellKey(1, 1): true}
+	if _, err := Apply(&s, Player, "p", Message{Type: "wall.add", Payload: json.RawMessage(`{"id":"w","x1":0,"y1":0,"x2":1,"y2":1}`)}); err == nil {
+		t.Fatal("player added a wall")
+	}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "wall.add", Payload: json.RawMessage(`{"id":"w","x1":0,"y1":0,"x2":10,"y2":10}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "map.set", Payload: json.RawMessage(`{"url":"next","width":100,"height":100,"grid":10}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Walls) != 0 || len(s.Explored) != 0 {
+		t.Fatalf("map change kept old geometry: %+v %+v", s.Walls, s.Explored)
+	}
+}
+
+func BenchmarkVisibleCellsCrowdedMap(b *testing.B) {
+	s := Empty()
+	s.Map = &Map{URL: "map", Width: 2500, Height: 1800, Grid: 70}
+	for i := 0; i < 30; i++ {
+		x, y := float64((i%6)*400+60), float64((i/6)*300+60)
+		s.Tokens[fmt.Sprintf("token-%d", i)] = Token{ID: fmt.Sprintf("token-%d", i), Name: "Guard", X: x, Y: y, OwnerAccountID: "player", VisionRadius: 7, LightRadius: 4}
+	}
+	for i := 0; i < 40; i++ {
+		x, y := float64((i%8)*300), float64((i/8)*350)
+		s.Walls = append(s.Walls, Wall{ID: fmt.Sprintf("wall-%d", i), X1: x, Y1: y, X2: x + 120, Y2: y + 40})
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		s.visibleCells("player")
+	}
+}
 
 func TestApplyPermissionsAndHiddenFiltering(t *testing.T) {
 	s := Empty()
@@ -27,9 +159,17 @@ func TestApplyPermissionsAndHiddenFiltering(t *testing.T) {
 
 func TestFogRemove(t *testing.T) {
 	s := Empty()
-	if _, err := Apply(&s, DM, "dm", Message{Type:"fog.add", Payload:json.RawMessage(`{"id":"f","mode":"reveal","shape":"rect","points":[[0,0],[1,1]]}`)}); err != nil { t.Fatal(err) }
-	event, err := Apply(&s, DM, "dm", Message{Type:"fog.remove", Payload:json.RawMessage(`{"id":"f"}`)})
-	if err != nil || event.Type != "fog.remove" || len(s.Fog) != 0 { t.Fatalf("remove: event=%+v fog=%+v err=%v", event, s.Fog, err) }
-	if _, err := Apply(&s, DM, "dm", Message{Type:"fog.remove", Payload:json.RawMessage(`{"id":"missing"}`)}); err == nil { t.Fatal("unknown fog id accepted") }
-	if _, err := Apply(&s, Player, "player", Message{Type:"fog.remove", Payload:json.RawMessage(`{"id":"f"}`)}); err == nil { t.Fatal("player removed fog") }
+	if _, err := Apply(&s, DM, "dm", Message{Type: "fog.add", Payload: json.RawMessage(`{"id":"f","mode":"reveal","shape":"rect","points":[[0,0],[1,1]]}`)}); err != nil {
+		t.Fatal(err)
+	}
+	event, err := Apply(&s, DM, "dm", Message{Type: "fog.remove", Payload: json.RawMessage(`{"id":"f"}`)})
+	if err != nil || event.Type != "fog.remove" || len(s.Fog) != 0 {
+		t.Fatalf("remove: event=%+v fog=%+v err=%v", event, s.Fog, err)
+	}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "fog.remove", Payload: json.RawMessage(`{"id":"missing"}`)}); err == nil {
+		t.Fatal("unknown fog id accepted")
+	}
+	if _, err := Apply(&s, Player, "player", Message{Type: "fog.remove", Payload: json.RawMessage(`{"id":"f"}`)}); err == nil {
+		t.Fatal("player removed fog")
+	}
 }

@@ -2,22 +2,27 @@
 
 Connect to `GET /ws?campaign=<campaign UUID>` with the `session` cookie from login. The browser origin must appear in `WS_ORIGINS` when that setting is non-empty.
 
-The server sends a snapshot after connection and after each `sync` request. Each snapshot contains `state`, `rolls`, and, for players, `perms`.
-The `rolls` field contains the latest 50 campaign rolls, oldest first. Players receive only their own effective `perms` map.
-DM snapshots omit `perms`. Player snapshots omit hidden tokens and combat entries.
+The server sends a snapshot after connection and after each `sync` request.
+Each snapshot contains `state` and `rolls`. Player snapshots also contain `perms`.
+The `rolls` field contains the latest 50 campaign rolls, oldest first.
+Players receive only their own effective `perms` map. DM snapshots omit `perms`.
+Player snapshots include visible tokens, current visibility cells, and persistent exploration cells.
+They omit hidden tokens and combat entries. They omit other accounts’ exploration data.
 A hidden active turn uses `active:"",masked:true`.
 
 Clients send JSON objects with `type` and `payload` fields:
 
 | Type | Payload | Permission |
 | --- | --- | --- |
-| `token.add` | `{id,name,x,y,hidden,image}` | DM |
+| `token.add` | `{id,name,x,y,hidden,image,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM |
 | `token.move` | `{id,x,y}` | DM or player with `token.move`, visible token only |
-| `token.update` | `{id,name,hidden,image}` | DM |
+| `token.update` | `{id,name,hidden,image,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM |
 | `token.remove` | `{id}` | DM |
 | `fog.add` | `{id,mode,shape,points}` | DM |
 | `fog.clear` | `{}` | DM |
 | `fog.remove` | `{id}` | DM |
+| `wall.add` | `{id,x1,y1,x2,y2}` | DM |
+| `wall.remove` | `{id}` | DM |
 | `map.set` | `{url,width,height,grid}` | DM |
 | `dice.roll` | `{expression}` | DM or player with `dice.roll` |
 | `combat.add` | `{id,name,init,tokenId?,hidden?}` | DM or player with `combat` for own entry |
@@ -29,7 +34,23 @@ Clients send JSON objects with `type` and `payload` fields:
 | `combat.clear` | `{}` | DM |
 | `sync` | `{}` | DM or player |
 
-Accepted changes are broadcast as `{type:"event",rev,change:{type,payload}}`. Combat changes use `combat.set` with a complete role-specific view. `next` ticks counted conditions on the ending entry; `prev` does not restore them. Invalid or forbidden client messages return `{type:"error",for:<message type>,error}`. A denied capability returns `{type:"error",for:<message type>,error:"permission denied: <capability>"}`. A token hidden by the DM produces `token.remove` for players; unhidden tokens produce `token.add`. Coordinates and shapes are stored as supplied. The server does not calculate vision or fog geometry.
+Accepted changes use `{type:"event",rev,change:{type,payload}}`. Combat changes use `combat.set` with a role-specific view. `next` ticks conditions on the ending entry. `prev` does not restore them.
+
+Invalid or forbidden messages return `{type:"error",for:<message type>,error}`. Denied capabilities return `permission denied: <capability>`.
+
+## Visibility
+
+Player changes use `view.set` with visible tokens, current visibility cells, explored cells, walls, and fog shapes. This event uses the same revision as the change.
+
+The server sends `view.set` after token, wall, fog, and map changes. The server never sends tokens outside current visibility.
+
+Owned tokens provide vision to their owner. Token light provides shared vision. Radii use map grid squares. Walls block dynamic vision and light.
+
+DM reveal shapes add visible cells. DM hide shapes mask visible and explored cells in player views. Saved exploration remains and returns when a hide shape is removed.
+
+Visibility and exploration cells each cover 20 map pixels. Room state stores exploration by account. A map change clears walls and exploration. Legacy tokens load with zero numeric properties and empty auras.
+
+The API requires non-negative radii and max HP. Current HP must be between zero and max HP. Aura radius must be non-negative. Aura color must use `#RRGGBB`. Wall segments require distinct finite endpoints.
 
 ## Player permissions
 
