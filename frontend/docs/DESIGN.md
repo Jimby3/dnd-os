@@ -67,6 +67,13 @@ controls, conditions, and token links. Players see their own editable entries
 when the campaign grants the `combat` permission. The active token has a gold
 ring, and a hovered tracker row highlights its linked token in green.
 
+The dice dock sits at the bottom left. It uses table tokens, 44px targets, and
+the shared `Button`. It is open on desktop and collapsed on phones. Dice roll in
+a full-screen canvas with pointer events off. The canvas fades after a few
+seconds, and `prefers-reduced-motion` skips it. The dock shows a live result
+only after the dice rest. Kept dice are highlighted and dropped dice are dimmed.
+Keep the bottom right for the zoom cluster and the top right for initiative.
+
 ## Review
 
 Check at 1280px desktop width and 390px phone width. Confirm clear navigation, readable contrast, useful empty and error states, no horizontal overflow, and correct focus order.

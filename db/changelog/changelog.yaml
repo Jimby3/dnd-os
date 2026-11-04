@@ -11,3 +11,5 @@ databaseChangeLog:
       file: 005_campaign_permissions.sql
   - include:
       file: 006_assets.sql
+  - include:
+      file: 007_dice_physics.sql

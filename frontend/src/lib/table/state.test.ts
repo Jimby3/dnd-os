@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, applySnapshot, clampZoom, clearMeasurement, emptyState, fitView, fogLabel, moveToken, newId, receiveError, receiveMeasurement, receiveRoll, rejectPending, topFogAt } from './state';
+import { applyEvent, applySnapshot, clampZoom, clearMeasurement, emptyState, fitView, fogLabel, moveToken, newId, receiveError, receiveHistory, receiveMeasurement, receiveRoll, receiveSecret, rejectPending, topFogAt } from './state';
 
 describe('table state', () => {
 	it('creates unique UUIDs without secure-context-only browser APIs', () => {
@@ -78,16 +78,33 @@ describe('table state', () => {
 		expect(applyEvent(s, { type: 'combat.set', payload: combat, rev: 4 })).toBe(false);
 		expect(s.needsSync).toBe(true);
 	});
-	it('restores saved rolls without animation and caps live history at 50', () => {
+	const saved = { id: 'saved', roller_account_id: 'a', roller_name: 'Aria', expression: '1d20', dice: [12], modifier: 0, total: 12, created_at: '2026-10-30T10:00:00Z' };
+	it('restores saved rolls without animation and marks the latest live roll', () => {
 		const s = emptyState();
-		const saved = { id: 'saved', roller_account_id: 'a', roller_name: 'Aria', expression: '1d20', dice: [12], modifier: 0, total: 12, created_at: '2026-10-30T10:00:00Z' };
-		applySnapshot(s, { rolls: [saved] });
+		applySnapshot(s, { rolls: [saved], moreRolls: true });
 		expect(s.rolls).toEqual([saved]);
+		expect(s.moreRolls).toBe(true);
 		expect(s.lastRoll).toBeNull();
-		for (let i = 0; i < 55; i++) receiveRoll(s, { ...saved, id: `live-${i}` });
-		expect(s.rolls).toHaveLength(50);
-		expect(s.rolls[0].id).toBe('live-5');
-		expect(s.lastRoll?.id).toBe('live-54');
+		receiveRoll(s, { ...saved, id: 'live' });
+		expect(s.rolls.map((r) => r.id)).toEqual(['saved', 'live']);
+		expect(s.lastRoll?.id).toBe('live');
+	});
+	it('prepends older history pages without duplicates and tracks more', () => {
+		const s = emptyState();
+		applySnapshot(s, { rolls: [{ ...saved, id: 'c' }], moreRolls: true });
+		receiveHistory(s, [{ ...saved, id: 'a' }, { ...saved, id: 'b' }, { ...saved, id: 'c' }], false);
+		expect(s.rolls.map((r) => r.id)).toEqual(['a', 'b', 'c']);
+		expect(s.moreRolls).toBe(false);
+		expect(s.lastRoll).toBeNull();
+	});
+	it('records a secret roll notice and clears it on a new snapshot', () => {
+		const s = emptyState();
+		receiveSecret(s, 'Dee');
+		const first = s.secret!.id;
+		receiveSecret(s, 'Dee');
+		expect(s.secret).toEqual({ id: first + 1, name: 'Dee' });
+		applySnapshot(s, {});
+		expect(s.secret).toBeNull();
 	});
 	it('syncs drawings from snapshots and events, and clears them on map.set', () => {
 		const s = emptyState();

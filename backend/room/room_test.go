@@ -22,6 +22,21 @@ type diceMemoryStore struct {
 	fail  bool
 }
 
+func (m *diceMemoryStore) LoadDiceHistory(_ context.Context, _, before string, includeHidden bool, limit int) ([]DiceRoll, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []DiceRoll
+	found := false
+	for i := len(m.rolls) - 1; i >= 0 && len(out) < limit; i-- {
+		if found && (includeHidden || !m.rolls[i].Hidden) {
+			out = append(out, m.rolls[i])
+		}
+		if m.rolls[i].ID == before {
+			found = true
+		}
+	}
+	return out, nil
+}
 func (m *diceMemoryStore) SaveRoom(context.Context, string, State) error { return nil }
 func (m *diceMemoryStore) SaveDiceRoll(_ context.Context, _ string, roll DiceRoll) (DiceRoll, error) {
 	m.mu.Lock()
@@ -320,7 +335,7 @@ func TestDiceRollBroadcastsAfterSaveAndLoadsIntoSnapshot(t *testing.T) {
 		t.Fatal("separate campaign join failed")
 	}
 	<-separateClient.Send
-	if !r.Submit(roller, Message{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"2d6+3"}`)}) {
+	if !r.Submit(roller, Message{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"2d6+3","faces":[2,5],"throws":{"steps":3}}`)}) {
 		t.Fatal("submit failed")
 	}
 	for _, c := range []*Client{roller, other} {
@@ -388,7 +403,7 @@ func TestDiceRollRejectsInvalidInputAndDoesNotBroadcastFailedSave(t *testing.T) 
 	if len(store.rolls) != 0 {
 		t.Fatal("invalid input reached storage")
 	}
-	r.Submit(roller, Message{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"d20"}`)})
+	r.Submit(roller, Message{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"d20","faces":[9]}`)})
 	if err := json.Unmarshal(<-roller.Send, &response); err != nil || response["type"] != "error" {
 		t.Fatalf("save failure response: %v %v", response, err)
 	}
@@ -676,5 +691,124 @@ func TestDrawingBroadcastAndPersistence(t *testing.T) {
 	var back State
 	if json.Unmarshal(b, &back) != nil || len(back.Drawings) != 1 {
 		t.Fatal("snapshot JSON roundtrip lost drawings")
+	}
+}
+
+func newDiceClient(r *Room, role Role, account, name string) *Client {
+	c := &Client{Role: role, Account: account, DisplayName: name, Send: make(chan []byte, 256), Done: make(chan struct{})}
+	r.Join(c)
+	<-c.Send
+	return c
+}
+
+func recv(t *testing.T, c *Client) map[string]json.RawMessage {
+	t.Helper()
+	select {
+	case b := <-c.Send:
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	case <-time.After(time.Second):
+		t.Fatal("no message")
+	}
+	return nil
+}
+
+func TestHiddenRollGoesOnlyToDMsAndPlayersGetSecretNotice(t *testing.T) {
+	store := &diceMemoryStore{}
+	r := New("campaign-a", Empty(), store)
+	go r.Run(context.Background())
+	dm := newDiceClient(r, DM, "dm", "Dee")
+	dm2 := newDiceClient(r, DM, "dm2", "Dom")
+	player := newDiceClient(r, Player, "p", "Pia")
+	r.Submit(dm, Message{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"d20","faces":[17],"hidden":true}`)})
+	for _, c := range []*Client{dm, dm2} {
+		m := recv(t, c)
+		var typ string
+		json.Unmarshal(m["type"], &typ)
+		if typ != "dice.roll" {
+			t.Fatalf("dm got %s", typ)
+		}
+	}
+	m := recv(t, player)
+	var typ, name string
+	json.Unmarshal(m["type"], &typ)
+	json.Unmarshal(m["roller_name"], &name)
+	if typ != "dice.secret" || name != "Dee" || m["roll"] != nil {
+		t.Fatalf("player got %v", m)
+	}
+	if len(store.rolls) != 1 || !store.rolls[0].Hidden {
+		t.Fatalf("hidden flag not saved: %+v", store.rolls)
+	}
+	// Snapshots hide the roll from players and show it to DMs.
+	for role, want := range map[Role]int{Player: 0, DM: 1} {
+		loaded := NewWithRolls("campaign-a", Empty(), store.rolls, Perms{}, store)
+		go loaded.Run(context.Background())
+		c := &Client{Role: role, Account: "x", Send: make(chan []byte, 4), Done: make(chan struct{})}
+		loaded.Join(c)
+		var snap struct{ Rolls []DiceRoll }
+		json.Unmarshal(<-c.Send, &snap)
+		if len(snap.Rolls) != want {
+			t.Fatalf("%s snapshot rolls=%d want %d", role, len(snap.Rolls), want)
+		}
+	}
+}
+
+func TestPlayerCannotRollHidden(t *testing.T) {
+	store := &diceMemoryStore{}
+	r := New("campaign-a", Empty(), store)
+	go r.Run(context.Background())
+	player := newDiceClient(r, Player, "p", "Pia")
+	r.Submit(player, Message{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"d20","faces":[17],"hidden":true}`)})
+	m := recv(t, player)
+	if string(m["type"]) != `"error"` || len(store.rolls) != 0 {
+		t.Fatalf("got %v saved %d", m, len(store.rolls))
+	}
+}
+
+func TestDiceHistoryPagesAndHidesSecretsFromPlayers(t *testing.T) {
+	store := &diceMemoryStore{}
+	for i := 1; i <= 120; i++ {
+		store.rolls = append(store.rolls, DiceRoll{ID: fmt.Sprintf("r%03d", i), Expression: "1d20", Dice: []int{i%20 + 1}, Total: i%20 + 1, Hidden: i%10 == 0})
+	}
+	r := NewWithRolls("campaign-a", Empty(), store.rolls[70:], Perms{}, store)
+	go r.Run(context.Background())
+	dm := newDiceClient(r, DM, "dm", "Dee")
+	player := newDiceClient(r, Player, "p", "Pia")
+	page := func(c *Client, before string) (ids []string, more bool) {
+		r.Submit(c, Message{Type: "dice.history", Payload: json.RawMessage(`{"before":"` + before + `"}`)})
+		m := recv(t, c)
+		var rolls []DiceRoll
+		json.Unmarshal(m["rolls"], &rolls)
+		json.Unmarshal(m["more"], &more)
+		for _, roll := range rolls {
+			ids = append(ids, roll.ID)
+		}
+		return
+	}
+	ids, more := page(dm, "r071")
+	if len(ids) != 50 || !more || ids[0] != "r021" || ids[49] != "r070" {
+		t.Fatalf("dm page1 %d more=%v %v", len(ids), more, ids)
+	}
+	ids, more = page(dm, "r021")
+	if len(ids) != 20 || more || ids[0] != "r001" {
+		t.Fatalf("dm page2 %d more=%v", len(ids), more)
+	}
+	ids, _ = page(player, "r071")
+	for _, id := range ids {
+		var n int
+		fmt.Sscanf(id, "r%d", &n)
+		if n%10 == 0 {
+			t.Fatalf("player saw hidden roll %s", id)
+		}
+	}
+	if len(ids) != 50 {
+		t.Fatalf("player page len %d", len(ids))
+	}
+	r.Submit(player, Message{Type: "dice.history", Payload: json.RawMessage(`{}`)})
+	if m := recv(t, player); string(m["type"]) != `"error"` {
+		t.Fatalf("missing before accepted: %v", m)
 	}
 }

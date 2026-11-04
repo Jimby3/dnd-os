@@ -109,6 +109,23 @@ func TestDiceRollsPersistAndStayScopedToCampaign(t *testing.T) {
 	if loaded[0].ID != saved.ID || loaded[0].RollerName != want.RollerName || loaded[0].Expression != want.Expression || loaded[0].Total != want.Total || len(loaded[0].Dice) != 2 || loaded[0].Dice[0] != 2 || loaded[0].Dice[1] != 5 {
 		t.Fatalf("reloaded roll differs: %+v", loaded[0])
 	}
+	hidden := room.DiceRoll{RollerAccountID: owner.ID, RollerName: "Dice Roller", Expression: "2d20kh1", Dice: []int{3, 18}, Total: 18, Mode: "adv", KeptIndex: 1, Hidden: true, Throws: []byte(`{"steps":9}`)}
+	hsaved, err := store.SaveDiceRoll(ctx, campaign.ID, hidden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err = store.LoadRecentDiceRolls(ctx, campaign.ID)
+	if err != nil || len(loaded) != 2 || !loaded[1].Hidden || loaded[1].Mode != "adv" || loaded[1].KeptIndex != 1 || string(loaded[1].Throws) != `{"steps": 9}` {
+		t.Fatalf("hidden roll reload: %+v err=%v", loaded, err)
+	}
+	older, err := store.LoadDiceHistory(ctx, campaign.ID, hsaved.ID, false, 10)
+	if err != nil || len(older) != 1 || older[0].ID != saved.ID {
+		t.Fatalf("history before hidden: %+v err=%v", older, err)
+	}
+	none, err := store.LoadDiceHistory(ctx, campaign.ID, saved.ID, true, 10)
+	if err != nil || len(none) != 0 {
+		t.Fatalf("history before oldest: %+v err=%v", none, err)
+	}
 	separate, err := store.LoadRecentDiceRolls(ctx, other.ID)
 	if err != nil || len(separate) != 0 {
 		t.Fatalf("other campaign rolls=%+v err=%v", separate, err)

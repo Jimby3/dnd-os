@@ -13,8 +13,8 @@ export const drawWidths = [2, 4, 8];
 export type Condition = { label: string; rounds: number };
 export type CombatEntry = { id: string; name: string; init: number; tokenId?: string; hidden: boolean; owner: string; conditions: Condition[] };
 export type Combat = { round: number; active: string; masked?: boolean; entries: CombatEntry[] };
-export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; created_at: string };
-export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; assets: Record<string, AssetPlacement>; fog: Fog[]; drawings: Drawing[]; walls: Wall[]; visibility: Cell[]; exploration: Cell[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; combatError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean>; measurements: Measurement[] };
+export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; mode?: '' | 'adv' | 'dis'; kept_index?: number; hidden?: boolean; throws?: { steps: number; seed?: number; bodies: any[] }; created_at: string };
+export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; assets: Record<string, AssetPlacement>; fog: Fog[]; drawings: Drawing[]; walls: Wall[]; visibility: Cell[]; exploration: Cell[]; combat: Combat; rolls: DiceRoll[]; moreRolls: boolean; lastRoll: DiceRoll | null; secret: { id: number; name: string } | null; rollError: string; combatError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean>; measurements: Measurement[] };
 export type Event = { type: string; rev: number; payload: any };
 export function fogLabel(fog: Fog, index: number) { return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`; }
 export function topFogAt(shapes: Fog[], x: number, y: number) {
@@ -27,7 +27,7 @@ export function topFogAt(shapes: Fog[], x: number, y: number) {
 }
 export const clampZoom = (zoom: number) => Math.max(.25, Math.min(4, zoom));
 export function fitView(screenWidth: number, screenHeight: number, map: MapData) { const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * .96; return { scale, x:(screenWidth-map.width*scale)/2, y:(screenHeight-map.height*scale)/2 }; }
-export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, assets: {}, fog: [], drawings: [], walls: [], visibility: [], exploration: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {}, measurements: [] });
+export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, assets: {}, fog: [], drawings: [], walls: [], visibility: [], exploration: [], combat: { round: 0, active: '', entries: [] }, rolls: [], moreRolls: false, lastRoll: null, secret: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {}, measurements: [] });
 const mapDefaults = (map: MapData | null | undefined): MapData | null => map ? { ...map, feetPerGrid: map.feetPerGrid ?? 5 } : null;
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -48,21 +48,32 @@ export function applySnapshot(state: State, snapshot: Partial<State>) {
 	state.exploration = snapshot.exploration ?? [];
 	state.combat = snapshot.combat ?? { round: 0, active: '', entries: [] };
 	state.rolls = snapshot.rolls ?? [];
+	state.moreRolls = snapshot.moreRolls ?? false;
 	state.lastRoll = null;
+	state.secret = null;
 	state.rollError = '';
 	state.pending = {};
 	state.needsSync = false;
 	state.perms = snapshot.perms ?? {};
 	state.measurements = [];
 }
+export const MAX_ROLLS = 1000;
 export function receiveRoll(state: State, roll: DiceRoll) {
-	state.rolls = [...state.rolls, roll].slice(-50);
+	state.rolls = [...state.rolls, roll].slice(-MAX_ROLLS);
 	state.lastRoll = roll;
 	state.rollError = '';
 }
 export function receiveError(state: State, error: { for?: string; error?: string }) {
 	if (error.for?.startsWith('combat.')) state.combatError = error.error ?? 'The combat action failed.';
-	else if (error.for === 'dice.roll') state.rollError = error.error ?? 'The roll failed.';
+	else if (error.for?.startsWith('dice.')) state.rollError = error.error ?? 'The roll failed.';
+}
+let secretCount = 0;
+export function receiveSecret(state: State, name: string) { state.secret = { id: ++secretCount, name }; }
+/** Add an older page of rolls (oldest first) in front of the loaded rolls. */
+export function receiveHistory(state: State, older: DiceRoll[], more: boolean) {
+	const have = new Set(state.rolls.map((r) => r.id));
+	state.rolls = [...older.filter((r) => !have.has(r.id)), ...state.rolls].slice(-MAX_ROLLS);
+	state.moreRolls = more;
 }
 export function applyEvent(state: State, event: Event): boolean {
 	if (event.rev !== state.rev + 1) { state.needsSync = true; return false; }

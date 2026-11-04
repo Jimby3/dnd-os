@@ -123,42 +123,67 @@ func (s *Store) SaveDiceRoll(ctx context.Context, campaignID string, roll room.D
 	for i, face := range roll.Dice {
 		faces[i] = int32(face)
 	}
+	var throws any
+	if len(roll.Throws) > 0 {
+		throws = []byte(roll.Throws)
+	}
 	err := s.pool.QueryRow(ctx, `INSERT INTO dice_rolls
-		(campaign_id, roller_account_id, roller_name, expression, die_faces, modifier, total)
-		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id::text, created_at`,
-		campaignID, roll.RollerAccountID, roll.RollerName, roll.Expression, faces, roll.Modifier, roll.Total,
+		(campaign_id, roller_account_id, roller_name, expression, die_faces, modifier, total, hidden, mode, kept_index, throws)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id::text, created_at`,
+		campaignID, roll.RollerAccountID, roll.RollerName, roll.Expression, faces, roll.Modifier, roll.Total, roll.Hidden, roll.Mode, roll.KeptIndex, throws,
 	).Scan(&roll.ID, &roll.CreatedAt)
 	return roll, err
 }
 
-func (s *Store) LoadRecentDiceRolls(ctx context.Context, campaignID string) ([]room.DiceRoll, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id::text, COALESCE(roller_account_id::text,''), roller_name,
-		expression, die_faces, modifier, total, created_at FROM dice_rolls
-		WHERE campaign_id=$1 ORDER BY created_at DESC, id DESC LIMIT 50`, campaignID)
-	if err != nil {
-		return nil, err
-	}
+const diceColumns = `id::text, COALESCE(roller_account_id::text,''), roller_name,
+		expression, die_faces, modifier, total, hidden, mode, kept_index, throws, created_at`
+
+func scanDiceRolls(rows pgx.Rows) ([]room.DiceRoll, error) {
 	defer rows.Close()
-	rolls := make([]room.DiceRoll, 0, 50)
+	rolls := []room.DiceRoll{}
 	for rows.Next() {
 		var roll room.DiceRoll
 		var faces []int32
-		if err := rows.Scan(&roll.ID, &roll.RollerAccountID, &roll.RollerName, &roll.Expression, &faces, &roll.Modifier, &roll.Total, &roll.CreatedAt); err != nil {
+		var throws []byte
+		if err := rows.Scan(&roll.ID, &roll.RollerAccountID, &roll.RollerName, &roll.Expression, &faces, &roll.Modifier, &roll.Total, &roll.Hidden, &roll.Mode, &roll.KeptIndex, &throws, &roll.CreatedAt); err != nil {
 			return nil, err
 		}
+		roll.Throws = throws
 		roll.Dice = make([]int, len(faces))
 		for i, face := range faces {
 			roll.Dice[i] = int(face)
 		}
 		rolls = append(rolls, roll)
 	}
-	if err := rows.Err(); err != nil {
+	return rolls, rows.Err()
+}
+
+func (s *Store) LoadRecentDiceRolls(ctx context.Context, campaignID string) ([]room.DiceRoll, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+diceColumns+` FROM dice_rolls
+		WHERE campaign_id=$1 ORDER BY created_at DESC, id DESC LIMIT 50`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	rolls, err := scanDiceRolls(rows)
+	if err != nil {
 		return nil, err
 	}
 	for i, j := 0, len(rolls)-1; i < j; i, j = i+1, j-1 {
 		rolls[i], rolls[j] = rolls[j], rolls[i]
 	}
 	return rolls, nil
+}
+
+// LoadDiceHistory returns rolls older than `before`, newest first.
+func (s *Store) LoadDiceHistory(ctx context.Context, campaignID, before string, includeHidden bool, limit int) ([]room.DiceRoll, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+diceColumns+` FROM dice_rolls
+		WHERE campaign_id=$1 AND ($3 OR NOT hidden)
+		AND (created_at, id) < (SELECT created_at, id FROM dice_rolls WHERE id=$2 AND campaign_id=$1)
+		ORDER BY created_at DESC, id DESC LIMIT $4`, campaignID, before, includeHidden, limit)
+	if err != nil {
+		return nil, err
+	}
+	return scanDiceRolls(rows)
 }
 
 func (s *Store) LoadPerms(ctx context.Context, campaignID string) (room.Perms, error) {
