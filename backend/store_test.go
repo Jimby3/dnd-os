@@ -115,6 +115,53 @@ func TestDiceRollsPersistAndStayScopedToCampaign(t *testing.T) {
 	}
 }
 
+func TestCampaignPermissionsPersistAndValidateMembers(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	dm, campaign, err := store.CreateOwner(ctx, "perms-dm-"+suffix+"@example.invalid", "DM", "password123", "Permissions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	player, err := store.CreateAccount(ctx, "perms-player-"+suffix+"@example.invalid", "Player")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddMembership(ctx, campaign.ID, player.ID, RolePlayer); err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.CreateAccount(ctx, "perms-other-"+suffix+"@example.invalid", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty, err := store.LoadPerms(ctx, campaign.ID)
+	if err != nil || len(empty.Defaults) != 0 || len(empty.Overrides) != 0 {
+		t.Fatalf("missing row permissions=%+v err=%v", empty, err)
+	}
+	want := room.Perms{Defaults: map[string]bool{room.CapDiceRoll: false}, Overrides: map[string]map[string]bool{player.ID: {room.CapTokenMove: false}}}
+	if err := store.SavePerms(ctx, campaign.ID, dm.ID, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.LoadPerms(ctx, campaign.ID)
+	if err != nil || got.Allowed(player.ID, room.CapDiceRoll) || got.Allowed(player.ID, room.CapTokenMove) {
+		t.Fatalf("loaded permissions=%+v err=%v", got, err)
+	}
+	if err := store.SavePerms(ctx, campaign.ID, player.ID, want); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("non-DM save error=%v", err)
+	}
+	bad := room.Perms{Overrides: map[string]map[string]bool{other.ID: {room.CapCombat: false}}}
+	if err := store.SavePerms(ctx, campaign.ID, dm.ID, bad); err == nil {
+		t.Fatal("accepted override for non-member")
+	}
+}
+
 func TestAuthInvitesAndSessions(t *testing.T) {
 	if os.Getenv("PGHOST") == "" {
 		t.Skip("set PGHOST and related PG* variables to a migrated test database")

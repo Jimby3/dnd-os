@@ -7,3 +7,5 @@ databaseChangeLog:
       file: 003_room_state.sql
   - include:
       file: 004_dice_rolls.sql
+  - include:
+      file: 005_campaign_permissions.sql

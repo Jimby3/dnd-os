@@ -2,9 +2,9 @@ import process from 'node:process';
 
 const backend = process.env.BACKEND_URL ?? 'http://backend:8080';
 
-export async function api(path: string, token?: string, body?: unknown, clientIP?: string) {
+export async function api(path: string, token?: string, body?: unknown, clientIP?: string, method?: string) {
 	const response = await fetch(`${backend}${path}`, {
-		method: body === undefined ? 'GET' : 'POST',
+		method: method ?? (body === undefined ? 'GET' : 'POST'),
 		headers: {
 			...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
 			...(token ? { Authorization: `Bearer ${token}` } : {}),

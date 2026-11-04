@@ -16,6 +16,8 @@ type Store struct {
 	pool *pgxpool.Pool
 }
 
+var ErrInvalidPermissionOverride = errors.New("permission override account is not a player in this campaign")
+
 type Account struct {
 	ID          string    `json:"id"`
 	Email       string    `json:"email"`
@@ -136,6 +138,66 @@ func (s *Store) LoadRecentDiceRolls(ctx context.Context, campaignID string) ([]r
 		rolls[i], rolls[j] = rolls[j], rolls[i]
 	}
 	return rolls, nil
+}
+
+func (s *Store) LoadPerms(ctx context.Context, campaignID string) (room.Perms, error) {
+	perms := room.Perms{Defaults: map[string]bool{}, Overrides: map[string]map[string]bool{}}
+	var defaults, overrides []byte
+	err := s.pool.QueryRow(ctx, `SELECT defaults, overrides FROM campaign_permissions WHERE campaign_id=$1`, campaignID).Scan(&defaults, &overrides)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return perms, nil
+	}
+	if err != nil {
+		return room.Perms{}, err
+	}
+	if err := json.Unmarshal(defaults, &perms.Defaults); err != nil {
+		return room.Perms{}, err
+	}
+	if err := json.Unmarshal(overrides, &perms.Overrides); err != nil {
+		return room.Perms{}, err
+	}
+	if perms.Defaults == nil {
+		perms.Defaults = map[string]bool{}
+	}
+	if perms.Overrides == nil {
+		perms.Overrides = map[string]map[string]bool{}
+	}
+	return perms, nil
+}
+
+func (s *Store) SavePerms(ctx context.Context, campaignID, actorID string, perms room.Perms) error {
+	if err := perms.Validate(); err != nil {
+		return err
+	}
+	if perms.Defaults == nil {
+		perms.Defaults = map[string]bool{}
+	}
+	if perms.Overrides == nil {
+		perms.Overrides = map[string]map[string]bool{}
+	}
+	role, err := s.CampaignRole(ctx, campaignID, actorID)
+	if err != nil || role != string(RoleDM) {
+		return ErrForbidden
+	}
+	for accountID := range perms.Overrides {
+		var player bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM campaign_memberships WHERE campaign_id=$1 AND account_id::text=$2 AND role='player')`, campaignID, accountID).Scan(&player); err != nil {
+			return err
+		}
+		if !player {
+			return ErrInvalidPermissionOverride
+		}
+	}
+	defaults, err := json.Marshal(perms.Defaults)
+	if err != nil {
+		return err
+	}
+	overrides, err := json.Marshal(perms.Overrides)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `INSERT INTO campaign_permissions(campaign_id,defaults,overrides,updated_at) VALUES($1,$2,$3,now()) ON CONFLICT(campaign_id) DO UPDATE SET defaults=EXCLUDED.defaults,overrides=EXCLUDED.overrides,updated_at=now()`, campaignID, defaults, overrides)
+	return err
 }
 
 func (s *Store) CreateAccount(ctx context.Context, email, displayName string) (Account, error) {

@@ -5,7 +5,7 @@ export type Condition = { label: string; rounds: number };
 export type CombatEntry = { id: string; name: string; init: number; tokenId?: string; hidden: boolean; owner: string; conditions: Condition[] };
 export type Combat = { round: number; active: string; masked?: boolean; entries: CombatEntry[] };
 export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; created_at: string };
-export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; fog: Fog[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; needsSync: boolean; pending: Record<string, Token> };
+export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; fog: Fog[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean> };
 export type Event = { type: string; rev: number; payload: any };
 export function fogLabel(fog: Fog, index: number) { return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`; }
 export function topFogAt(shapes: Fog[], x: number, y: number) {
@@ -18,7 +18,7 @@ export function topFogAt(shapes: Fog[], x: number, y: number) {
 }
 export const clampZoom = (zoom: number) => Math.max(.25, Math.min(4, zoom));
 export function fitView(screenWidth: number, screenHeight: number, map: MapData) { const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * .96; return { scale, x:(screenWidth-map.width*scale)/2, y:(screenHeight-map.height*scale)/2 }; }
-export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, fog: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', needsSync: false, pending: {} });
+export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, fog: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', needsSync: false, pending: {}, perms: {} });
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
 	bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -37,6 +37,7 @@ export function applySnapshot(state: State, snapshot: Partial<State>) {
 	state.rollError = '';
 	state.pending = {};
 	state.needsSync = false;
+	state.perms = snapshot.perms ?? {};
 }
 export function receiveRoll(state: State, roll: DiceRoll) {
 	state.rolls = [...state.rolls, roll].slice(-50);

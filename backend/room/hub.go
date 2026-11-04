@@ -12,6 +12,9 @@ type Loader interface {
 type DiceLoader interface {
 	LoadRecentDiceRolls(context.Context, string) ([]DiceRoll, error)
 }
+type PermsLoader interface {
+	LoadPerms(context.Context, string) (Perms, error)
+}
 type Hub struct {
 	mu    sync.Mutex
 	rooms map[string]*Room
@@ -36,7 +39,14 @@ func (h *Hub) Get(ctx context.Context, id string) (*Room, error) {
 			return nil, err
 		}
 	}
-	r := NewWithRolls(id, state, rolls, h.store)
+	var perms Perms
+	if loader, ok := h.store.(PermsLoader); ok {
+		perms, err = loader.LoadPerms(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+	}
+	r := NewWithRolls(id, state, rolls, perms, h.store)
 	h.rooms[id] = r
 	go func() {
 		r.Run(context.Background())
@@ -47,4 +57,13 @@ func (h *Hub) Get(ctx context.Context, id string) (*Room, error) {
 		h.mu.Unlock()
 	}()
 	return r, nil
+}
+
+func (h *Hub) SetPerms(id string, perms Perms) {
+	h.mu.Lock()
+	r := h.rooms[id]
+	h.mu.Unlock()
+	if r != nil {
+		r.SetPerms(perms)
+	}
 }

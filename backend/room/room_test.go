@@ -198,17 +198,32 @@ func TestFogRemoveBroadcastsToPlayers(t *testing.T) {
 	r, clients := startTestRoom(t, 2)
 	dm, player := clients[0], clients[1]
 	for _, msg := range []Message{
-		{Type:"fog.add",Payload:json.RawMessage(`{"id":"f","mode":"hide","shape":"rect","points":[[0,0],[10,10]]}`)},
-		{Type:"fog.remove",Payload:json.RawMessage(`{"id":"f"}`)},
+		{Type: "fog.add", Payload: json.RawMessage(`{"id":"f","mode":"hide","shape":"rect","points":[[0,0],[10,10]]}`)},
+		{Type: "fog.remove", Payload: json.RawMessage(`{"id":"f"}`)},
 	} {
-		if !r.Submit(dm,msg) { t.Fatal("submit failed") }
-		for _, c := range clients { <-c.Send }
+		if !r.Submit(dm, msg) {
+			t.Fatal("submit failed")
+		}
+		for _, c := range clients {
+			<-c.Send
+		}
 	}
-	_ = r.Submit(dm,Message{Type:"fog.add",Payload:json.RawMessage(`{"id":"g","mode":"hide","shape":"rect","points":[[0,0],[10,10]]}`)})
-	for _,c := range clients { <-c.Send }
-	_ = r.Submit(dm,Message{Type:"fog.remove",Payload:json.RawMessage(`{"id":"g"}`)})
-	select { case b:=<-player.Send: if !strings.Contains(string(b),`"fog.remove"`) { t.Fatalf("unexpected event: %s",b) }; case <-time.After(time.Second): t.Fatal("player did not receive fog.remove") }
-	for _, c := range clients { r.Leave(c) }
+	_ = r.Submit(dm, Message{Type: "fog.add", Payload: json.RawMessage(`{"id":"g","mode":"hide","shape":"rect","points":[[0,0],[10,10]]}`)})
+	for _, c := range clients {
+		<-c.Send
+	}
+	_ = r.Submit(dm, Message{Type: "fog.remove", Payload: json.RawMessage(`{"id":"g"}`)})
+	select {
+	case b := <-player.Send:
+		if !strings.Contains(string(b), `"fog.remove"`) {
+			t.Fatalf("unexpected event: %s", b)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("player did not receive fog.remove")
+	}
+	for _, c := range clients {
+		r.Leave(c)
+	}
 }
 
 func TestDiceRollBroadcastsAfterSaveAndLoadsIntoSnapshot(t *testing.T) {
@@ -259,7 +274,7 @@ func TestDiceRollBroadcastsAfterSaveAndLoadsIntoSnapshot(t *testing.T) {
 	case <-time.After(40 * time.Millisecond):
 	}
 
-	loaded := NewWithRolls("campaign-a", Empty(), store.rolls, store)
+	loaded := NewWithRolls("campaign-a", Empty(), store.rolls, Perms{}, store)
 	go loaded.Run(context.Background())
 	reloaded := &Client{Role: Player, Send: make(chan []byte, 4), Done: make(chan struct{})}
 	if !loaded.Join(reloaded) {
@@ -309,4 +324,99 @@ func TestDiceRollRejectsInvalidInputAndDoesNotBroadcastFailedSave(t *testing.T) 
 	}
 	r.Leave(roller)
 	r.Leave(listener)
+}
+
+func TestPlayerCapabilityDenialsAndLivePermissionPush(t *testing.T) {
+	state := Empty()
+	state.Tokens["hero"] = Token{ID: "hero", Name: "Hero"}
+	r := NewWithRolls("campaign", state, nil, Perms{Defaults: map[string]bool{CapTokenMove: false, CapDiceRoll: false}, Overrides: map[string]map[string]bool{"player": {CapCombat: true, "other-player": false}}}, &memoryStore{})
+	go r.Run(context.Background())
+	player := &Client{Role: Player, Account: "player", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	if !r.Join(player) {
+		t.Fatal("join failed")
+	}
+	var snapshot map[string]any
+	if err := json.Unmarshal(<-player.Send, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	perms := snapshot["perms"].(map[string]any)
+	snapshotBytes, _ := json.Marshal(snapshot)
+	if perms[CapCombat] != true || perms[CapTokenMove] != false || perms[CapDiceRoll] != false || strings.Contains(string(snapshotBytes), "other-player") {
+		t.Fatalf("unexpected player permissions: %v", snapshot["perms"])
+	}
+	for _, msg := range []Message{
+		{Type: "token.move", Payload: json.RawMessage(`{"id":"hero","x":2,"y":3}`)},
+		{Type: "dice.roll", Payload: json.RawMessage(`{"expression":"d20"}`)},
+	} {
+		if !r.Submit(player, msg) {
+			t.Fatal("submit failed")
+		}
+		var response map[string]string
+		if err := json.Unmarshal(<-player.Send, &response); err != nil || response["error"] != "permission denied: "+msg.Type {
+			t.Fatalf("denial response=%v err=%v", response, err)
+		}
+	}
+	if !r.Submit(player, Message{Type: "combat.add", Payload: json.RawMessage(`{"id":"mine","name":"Mine","init":10}`)}) {
+		t.Fatal("submit failed")
+	}
+	var event map[string]any
+	if err := json.Unmarshal(<-player.Send, &event); err != nil || event["type"] != "event" {
+		t.Fatalf("allowed combat action failed: %v %v", event, err)
+	}
+	next := Perms{Defaults: map[string]bool{CapTokenMove: false, CapDiceRoll: false, CapCombat: false}}
+	if !r.SetPerms(next) {
+		t.Fatal("permission update failed")
+	}
+	var update map[string]any
+	if err := json.Unmarshal(<-player.Send, &update); err != nil || update["type"] != "perms" {
+		t.Fatalf("permission update message=%v err=%v", update, err)
+	}
+	if !r.Submit(player, Message{Type: "combat.add", Payload: json.RawMessage(`{"id":"second","name":"Second","init":9}`)}) {
+		t.Fatal("submit failed")
+	}
+	var denied map[string]string
+	if err := json.Unmarshal(<-player.Send, &denied); err != nil || denied["error"] != "permission denied: combat" {
+		t.Fatalf("updated permission was not enforced: %v %v", denied, err)
+	}
+	r.Leave(player)
+}
+
+func TestPlayersCannotUseDMOnlyCombatActions(t *testing.T) {
+	state := Empty()
+	state.Combat = Combat{Round: 1, Active: "mine", Entries: []Entry{{ID: "mine", Name: "Mine", Init: 10, Owner: "player"}, {ID: "other", Name: "Other", Init: 10, Owner: "other"}}}
+	r := New("campaign", state, &memoryStore{})
+	go r.Run(context.Background())
+	player := &Client{Role: Player, Account: "player", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	r.Join(player)
+	<-player.Send
+	for _, msg := range []Message{
+		{Type: "combat.move", Payload: json.RawMessage(`{"id":"mine","dir":1}`)},
+		{Type: "combat.clear", Payload: json.RawMessage(`{}`)},
+		{Type: "combat.turn", Payload: json.RawMessage(`{"action":"start"}`)},
+		{Type: "combat.turn", Payload: json.RawMessage(`{"action":"prev"}`)},
+		{Type: "combat.turn", Payload: json.RawMessage(`{"action":"end"}`)},
+	} {
+		r.Submit(player, msg)
+		var response map[string]string
+		if err := json.Unmarshal(<-player.Send, &response); err != nil || response["type"] != "error" {
+			t.Fatalf("%s was not rejected: %v %v", msg.Type, response, err)
+		}
+	}
+	r.Leave(player)
+}
+
+func TestDMIsNotRestrictedByPlayerPermissions(t *testing.T) {
+	state := Empty()
+	state.Tokens["hero"] = Token{ID: "hero", Name: "Hero"}
+	r := NewWithRolls("campaign", state, nil, Perms{Defaults: map[string]bool{CapTokenMove: false, CapDiceRoll: false, CapCombat: false}}, &memoryStore{})
+	go r.Run(context.Background())
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 4), Done: make(chan struct{})}
+	r.Join(dm)
+	<-dm.Send
+	r.Submit(dm, Message{Type: "token.move", Payload: json.RawMessage(`{"id":"hero","x":5,"y":6}`)})
+	var response map[string]any
+	if err := json.Unmarshal(<-dm.Send, &response); err != nil || response["type"] != "event" {
+		t.Fatalf("DM action was denied: %v %v", response, err)
+	}
+	r.Leave(dm)
 }

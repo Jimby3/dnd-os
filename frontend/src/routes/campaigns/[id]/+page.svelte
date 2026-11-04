@@ -7,7 +7,7 @@
 	import CopyField from '#lib/ui/CopyField.svelte';
 	import Field from '#lib/ui/Field.svelte';
 	import type { PageProps } from './$types';
-	type Member = { display_name: string; email: string; role: 'dm' | 'player' };
+	type Member = { account_id: string; display_name: string; email: string; role: 'dm' | 'player' };
 	let { data, form }: PageProps = $props();
 	let pending = $state(false);
 	let members = $derived(data.members as Member[]);
@@ -35,6 +35,19 @@
 			</form>
 			{#if form?.inviteURL}<div class="invite-result"><p><strong>Invite link ready</strong></p><CopyField value={form.inviteURL} /></div>{/if}
 		</Card>{/if}
+		{#if data.isDM}<Card><!-- bare UI for task 325; #362 replaces it --><p class="eyebrow">Player permissions</p><h2>Choose player tools</h2>
+			{#if form?.permissionError}<div class="form-alert"><Alert>{form.permissionError}</Alert></div>{/if}
+			{#if form?.permissionsSaved}<p role="status">Permissions saved.</p>{/if}
+			<form method="POST" action="?/permissions">
+				<fieldset><legend>Campaign defaults</legend>
+					{#each ['token.move', 'dice.roll', 'combat'] as capability}<label class="permission-row"><span>{capability}</span><input type="checkbox" name="default:{capability}" checked={data.permissions?.defaults?.[capability] ?? true} /></label>{/each}
+				</fieldset>
+				{#each players as player (player.account_id)}<fieldset><legend>{player.display_name}</legend>
+					{#each ['token.move', 'dice.roll', 'combat'] as capability}<label class="permission-row"><span>{capability}</span><select name="player:{player.account_id}:{capability}"><option value="default">Campaign default</option><option value="allow" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === true}>Allow</option><option value="deny" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === false}>Deny</option></select></label>{/each}
+				</fieldset>{/each}
+				<Button type="submit">Save permissions</Button>
+			</form>
+		</Card>{/if}
 	</div>
 {/if}
 
@@ -54,6 +67,8 @@
 	.invite-result { margin-top: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 	.invite-result p { margin-bottom: var(--space-2); }
 	.form-alert { margin-bottom: var(--space-3); }
+	.permission-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0.45rem 0; }
+	fieldset { margin: var(--space-3) 0; border: 1px solid var(--line); border-radius: 8px; }
 	.error-page { max-width: 36rem; margin: 10vh auto; }
 	.error-page :global(.button) { display: inline-block; margin-top: var(--space-2); }
 	@media (max-width: 720px) { .content-grid { grid-template-columns: 1fr; gap: var(--space-4); } }

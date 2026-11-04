@@ -19,12 +19,14 @@ type Client struct {
 type request struct {
 	client *Client
 	msg    *Message
+	perms  *Perms
 	remove bool
 }
 type Room struct {
 	id       string
 	state    State
 	rolls    []DiceRoll
+	perms    Perms
 	store    Store
 	requests chan request
 	done     chan struct{}
@@ -39,9 +41,10 @@ type DiceStore interface {
 func New(id string, state State, store Store) *Room {
 	return &Room{id: id, state: state, store: store, requests: make(chan request, 128), done: make(chan struct{})}
 }
-func NewWithRolls(id string, state State, rolls []DiceRoll, store Store) *Room {
+func NewWithRolls(id string, state State, rolls []DiceRoll, perms Perms, store Store) *Room {
 	r := New(id, state, store)
 	r.rolls = append([]DiceRoll{}, rolls...)
+	r.perms = perms
 	return r
 }
 func (r *Room) Run(ctx context.Context) {
@@ -62,6 +65,15 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			return
 		case req := <-r.requests:
+			if req.perms != nil {
+				r.perms = *req.perms
+				for c := range clients {
+					if c.Role == Player {
+						r.send(c, map[string]any{"type": "perms", "perms": r.perms.Effective(c.Account)})
+					}
+				}
+				continue
+			}
 			if req.remove {
 				if clients[req.client] {
 					delete(clients, req.client)
@@ -78,6 +90,13 @@ func (r *Room) Run(ctx context.Context) {
 				clients[req.client] = true
 				r.snapshot(req.client)
 				continue
+			}
+			if req.client.Role == Player {
+				capability := capabilityFor(req.msg.Type)
+				if capability != "" && !r.perms.Allowed(req.client.Account, capability) {
+					r.send(req.client, map[string]any{"type": "error", "error": "permission denied: " + capability})
+					continue
+				}
 			}
 			if req.msg.Type == "dice.roll" {
 				r.roll(req.client, *req.msg, clients)
@@ -198,8 +217,33 @@ func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
 }
 func (r *Room) snapshot(c *Client) {
 	state := r.state.For(c.Role)
-	b, _ := json.Marshal(map[string]any{"type": "snapshot", "state": state, "rolls": r.rolls})
+	snapshot := map[string]any{"type": "snapshot", "state": state, "rolls": r.rolls}
+	if c.Role == Player {
+		snapshot["perms"] = r.perms.Effective(c.Account)
+	}
+	b, _ := json.Marshal(snapshot)
 	r.sendBytes(c, b)
+}
+func capabilityFor(messageType string) string {
+	switch {
+	case messageType == CapTokenMove:
+		return CapTokenMove
+	case messageType == CapDiceRoll:
+		return CapDiceRoll
+	case stringsHas(messageType, "combat."):
+		return CapCombat
+	default:
+		return ""
+	}
+}
+
+func (r *Room) SetPerms(perms Perms) bool {
+	select {
+	case r.requests <- request{perms: &perms}:
+		return true
+	case <-r.done:
+		return false
+	}
 }
 func (r *Room) send(c *Client, v any) { b, _ := json.Marshal(v); r.sendBytes(c, b) }
 func (r *Room) sendBytes(c *Client, b []byte) {

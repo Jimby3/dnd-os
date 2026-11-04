@@ -66,11 +66,54 @@ func main() {
 	mux.HandleFunc("GET /api/me", a.me)
 	mux.HandleFunc("GET /api/campaigns", a.campaigns)
 	mux.HandleFunc("GET /api/campaigns/{id}", a.campaign)
+	mux.HandleFunc("GET /api/campaigns/{id}/permissions", a.getPermissions)
+	mux.HandleFunc("PUT /api/campaigns/{id}/permissions", a.putPermissions)
 	mux.HandleFunc("POST /api/campaigns/{id}/invites", a.createInvite)
 	mux.HandleFunc("GET /api/invites/{token}", a.inviteInfo)
 	mux.HandleFunc("POST /api/invites/{token}/register", a.registerInvite)
 	mux.HandleFunc("POST /api/invites/{token}/join", a.joinInvite)
 	log.Fatal(http.ListenAndServe(":8080", mux))
+}
+func (a *app) getPermissions(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.account(w, r)
+	if !ok {
+		return
+	}
+	role, err := a.store.CampaignRole(r.Context(), r.PathValue("id"), u.ID)
+	if err != nil || role != string(RoleDM) {
+		writeJSON(w, 403, map[string]string{"error": "DM membership required"})
+		return
+	}
+	perms, err := a.store.LoadPerms(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not load permissions"})
+		return
+	}
+	capabilities := []string{room.CapTokenMove, room.CapDiceRoll, room.CapCombat}
+	writeJSON(w, 200, map[string]any{"defaults": perms.Defaults, "overrides": perms.Overrides, "capabilities": capabilities})
+}
+func (a *app) putPermissions(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.account(w, r)
+	if !ok {
+		return
+	}
+	var perms room.Perms
+	if decode(r, &perms) != nil || perms.Validate() != nil {
+		writeJSON(w, 400, map[string]string{"error": "invalid permissions"})
+		return
+	}
+	if err := a.store.SavePerms(r.Context(), r.PathValue("id"), u.ID, perms); err != nil {
+		if errors.Is(err, ErrForbidden) {
+			writeJSON(w, 403, map[string]string{"error": "DM membership required"})
+		} else if errors.Is(err, ErrInvalidPermissionOverride) {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+		} else {
+			writeJSON(w, 500, map[string]string{"error": "could not save permissions"})
+		}
+		return
+	}
+	a.hub.SetPerms(r.PathValue("id"), perms)
+	writeJSON(w, 200, perms)
 }
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")

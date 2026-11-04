@@ -31,6 +31,13 @@ describe('table state', () => {
 		expect(applyEvent(s, { type: 'token.remove', payload: { id: 'secret' }, rev: 11 })).toBe(true);
 		expect(s.tokens.secret).toBeUndefined();
 	});
+	it('keeps the player permission map from snapshots and live updates', () => {
+		const s = emptyState();
+		applySnapshot(s, { perms: { 'token.move': false, 'dice.roll': true } });
+		expect(s.perms).toEqual({ 'token.move': false, 'dice.roll': true });
+		s.perms = { combat: false };
+		expect(s.perms.combat).toBe(false);
+	});
 	it('labels, hit-tests, and clamps table view values', () => {
 		const shapes = [{ id:'a',mode:'reveal' as const,shape:'rect' as const,points:[[0,0],[20,20]] }, { id:'b',mode:'hide' as const,shape:'poly' as const,points:[[0,0],[20,0],[20,20],[0,20]] }];
 		expect(fogLabel(shapes[0], 2)).toBe('Reveal rect 3'); expect(topFogAt(shapes, 10, 10)).toBe('b'); expect(topFogAt(shapes, 30, 30)).toBeNull();
