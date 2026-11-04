@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +37,9 @@ type Store interface {
 }
 type DiceStore interface {
 	SaveDiceRoll(context.Context, string, DiceRoll) (DiceRoll, error)
+}
+type AssetStore interface {
+	ResolveAsset(context.Context, string, string, string) (string, string, error)
 }
 
 func New(id string, state State, store Store) *Room {
@@ -110,6 +114,11 @@ func (r *Room) Run(ctx context.Context) {
 				r.snapshot(req.client)
 				continue
 			}
+			resolved, err := r.resolveAsset(req.client, req.msg)
+			if err != nil {
+				r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
+				continue
+			}
 			event, err := Apply(&r.state, req.client.Role, req.client.Account, *req.msg)
 			if err != nil {
 				r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
@@ -120,6 +129,10 @@ func (r *Room) Run(ctx context.Context) {
 					_, explored := r.state.visibleCells(c.Account)
 					r.state.Explored[c.Account] = explored
 				}
+			}
+			if resolved {
+				// The image endpoint checks saved room state, so players need it saved now.
+				_ = r.save()
 			}
 			dirty = true
 			if !timer.Stop() {
@@ -134,9 +147,9 @@ func (r *Room) Run(ctx context.Context) {
 				if stringsHas(event.Type, "combat.") {
 					b, _ := json.Marshal(r.state.Combat.For(c.Role))
 					out = Event{Rev: event.Rev, Type: "combat.set", Payload: b}
-				} else if c.Role == Player {
+				} else if c.Role == Player && changesView(event.Type) {
 					state := r.state.ForAccount(Player, c.Account)
-					payload, _ := json.Marshal(map[string]any{"tokens": state.Tokens, "visibility": state.Visibility, "exploration": state.Exploration, "walls": state.Walls, "fog": state.Fog})
+					payload, _ := json.Marshal(map[string]any{"map": state.Map, "tokens": state.Tokens, "visibility": state.Visibility, "exploration": state.Exploration, "walls": state.Walls, "fog": state.Fog})
 					out = Event{Rev: event.Rev, Type: "view.set", Payload: payload}
 				}
 				if out.Type != "" {
@@ -203,6 +216,12 @@ func (r *Room) snapshot(c *Client) {
 	b, _ := json.Marshal(snapshot)
 	r.sendBytes(c, b)
 }
+
+// changesView reports whether an event can change what a player sees through fog and walls.
+func changesView(t string) bool {
+	return stringsHas(t, "token.") || stringsHas(t, "wall.") || stringsHas(t, "fog.") || t == "map.set"
+}
+
 func capabilityFor(messageType string) string {
 	switch {
 	case messageType == CapTokenMove:
@@ -259,10 +278,50 @@ func (r *Room) Submit(c *Client, m Message) bool {
 		return false
 	}
 }
-func (r *Room) save() {
-	if r.store != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = r.store.SaveRoom(ctx, r.id, r.state)
+func (r *Room) save() error {
+	if r.store == nil {
+		return nil
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return r.store.SaveRoom(ctx, r.id, r.state)
+}
+
+// resolveAsset replaces a client asset_id with the image URL the server checked.
+func (r *Room) resolveAsset(c *Client, m *Message) (bool, error) {
+	want, ok := map[string]string{"asset.add": "", "map.set": "map", "token.add": "token"}[m.Type]
+	if !ok {
+		return false, nil
+	}
+	var p map[string]any
+	if json.Unmarshal(m.Payload, &p) != nil {
+		return false, nil
+	}
+	id, _ := p["asset_id"].(string)
+	if id == "" {
+		if m.Type == "asset.add" {
+			return false, errors.New("invalid asset placement")
+		}
+		return false, nil
+	}
+	assets, ok := r.store.(AssetStore)
+	if !ok {
+		return false, errors.New("asset storage unavailable")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	image, kind, err := assets.ResolveAsset(ctx, r.id, c.Account, id)
+	cancel()
+	if err != nil || want != "" && kind != want || want == "" && kind != "effect" && kind != "prop" {
+		return false, errors.New("asset not allowed here")
+	}
+	if m.Type == "map.set" {
+		p["url"] = image
+	} else {
+		p["image"] = image
+	}
+	if m.Type == "asset.add" {
+		p["kind"] = kind
+	}
+	m.Payload, _ = json.Marshal(p)
+	return true, nil
 }

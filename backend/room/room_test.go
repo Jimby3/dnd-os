@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -32,6 +33,14 @@ func (m *diceMemoryStore) SaveDiceRoll(_ context.Context, _ string, roll DiceRol
 	roll.CreatedAt = time.Now().UTC()
 	m.rolls = append(m.rolls, roll)
 	return roll, nil
+}
+
+func (m *memoryStore) ResolveAsset(_ context.Context, _, _, id string) (string, string, error) {
+	kinds := map[string]string{"prop": "prop", "map": "map", "token": "token"}
+	if kinds[id] == "" {
+		return "", "", errors.New("missing")
+	}
+	return "/img/" + id, kinds[id], nil
 }
 
 func (m *memoryStore) SaveRoom(_ context.Context, _ string, s State) error {
@@ -485,4 +494,51 @@ func TestDMIsNotRestrictedByPlayerPermissions(t *testing.T) {
 		t.Fatalf("DM action was denied: %v %v", response, err)
 	}
 	r.Leave(dm)
+}
+
+func TestPlayerReceivesMapAndPassThroughEvents(t *testing.T) {
+	r, clients := startTestRoom(t, 2)
+	dm, player := clients[0], clients[1]
+	next := func() (string, map[string]any) {
+		select {
+		case b := <-player.Send:
+			var e struct {
+				Change struct {
+					Type    string         `json:"type"`
+					Payload map[string]any `json:"payload"`
+				} `json:"change"`
+			}
+			_ = json.Unmarshal(b, &e)
+			return e.Change.Type, e.Change.Payload
+		case <-time.After(time.Second):
+			t.Fatal("player got no event")
+		}
+		return "", nil
+	}
+	_ = r.Submit(dm, Message{Type: "map.set", Payload: json.RawMessage(`{"url":"/m.png","width":100,"height":100,"grid":10}`)})
+	if typ, p := next(); typ != "view.set" || p["map"].(map[string]any)["url"] != "/m.png" {
+		t.Fatalf("map change not in player view: %s %v", typ, p)
+	}
+	_ = r.Submit(dm, Message{Type: "asset.add", Payload: json.RawMessage(`{"id":"p","asset_id":"prop","image":"/forged","x":1,"y":1,"width":1,"height":1}`)})
+	if typ, p := next(); typ != "asset.add" || p["image"] != "/img/prop" || p["kind"] != "prop" {
+		t.Fatalf("asset event not passed through with server image: %s %v", typ, p)
+	}
+	_ = r.Submit(dm, Message{Type: "token.add", Payload: json.RawMessage(`{"id":"lib","name":"Lib","asset_id":"token","image":"/forged"}`)})
+	for _, bad := range []string{`{"id":"x","asset_id":"map","width":1,"height":1}`, `{"id":"y","image":"/forged","kind":"prop","width":1,"height":1}`} {
+		_ = r.Submit(dm, Message{Type: "asset.add", Payload: json.RawMessage(bad)})
+	}
+	_ = r.Submit(dm, Message{Type: "sync"})
+	time.Sleep(100 * time.Millisecond)
+	store := r.store.(*memoryStore)
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.state.Tokens["lib"].Image != "/img/token" {
+		t.Fatalf("token asset image not resolved: %+v", store.state.Tokens["lib"])
+	}
+	if len(store.state.Assets) != 1 {
+		t.Fatalf("map kind or missing asset_id was placed: %v", r.state.Assets)
+	}
+	for _, c := range clients {
+		r.Leave(c)
+	}
 }

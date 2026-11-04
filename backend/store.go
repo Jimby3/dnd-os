@@ -85,7 +85,28 @@ func (s *Store) LoadRoom(ctx context.Context, campaignID string) (room.State, er
 	if state.Fog == nil {
 		state.Fog = []room.Fog{}
 	}
+	if state.Assets == nil {
+		state.Assets = map[string]room.AssetPlacement{}
+	}
 	return state, nil
+}
+
+// ResolveAsset checks that a campaign member may use an asset and returns its image URL and kind.
+func (s *Store) ResolveAsset(ctx context.Context, campaignID, accountID, assetID string) (string, string, error) {
+	if _, err := s.CampaignRole(ctx, campaignID, accountID); err != nil {
+		return "", "", ErrForbidden
+	}
+	var visibility, owner, kind, path string
+	if err := s.pool.QueryRow(ctx, `SELECT visibility,COALESCE(owner_account_id::text,''),kind,image_path FROM assets WHERE id=$1 AND deleted_at IS NULL`, assetID).Scan(&visibility, &owner, &kind, &path); err != nil {
+		return "", "", err
+	}
+	if visibility == "private" && owner != accountID {
+		return "", "", ErrForbidden
+	}
+	if visibility == "builtin" {
+		return path, kind, nil
+	}
+	return "/api/assets/" + assetID + "/image?campaign=" + campaignID, kind, nil
 }
 
 func (s *Store) SaveRoom(ctx context.Context, campaignID string, state room.State) error {
