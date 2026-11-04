@@ -25,6 +25,16 @@ The Cloudflare tunnel routes the public host to the frontend and backend. Postgr
 
 Issues are in `Jimby3/backlog` with label `project/dnd-os`. Parent issue is 297.
 
+## Worktrees
+
+Several Claude sessions work here at once. Never edit in `services/dnd-os/`. It is the deploy checkout and stays on `main`.
+
+1. Before any change, run `git worktree add ~/code/dnd-os-task-<N> -b task/<N>-<slug> main`.
+2. Work only inside that worktree.
+3. Merge to `main` from the worktree. Then run `git worktree remove ~/code/dnd-os-task-<N>`.
+
+Compose project and host ports are shared. Do not run `docker compose up` from a worktree against the live stack. For browser tests, start a separate stack with `-p <name>`, other host ports, and other volume names.
+
 ## Frontend design
 
 Read `frontend/docs/DESIGN.md` before changing account, campaign, or table UI.
