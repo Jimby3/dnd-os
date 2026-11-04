@@ -34,6 +34,11 @@ Global tokens live in `frontend/src/app.css`, and shared components live in
 The table uses an ink surface, a DM tool rail, and local zoom controls. Fog
 changes sync through `fog.add`, `fog.remove`, and `fog.clear` messages.
 
+Dice are physics dice. The roller's client runs a seeded Rapier simulation
+(`frontend/src/lib/dice/`) and reports the faces. The server validates and
+stores them (`backend/room/dice.go`). Other clients replay the stored throw.
+See `backend/PROTOCOL.md`.
+
 ## Home index
 
 See `/home/jimby/CLAUDE.md`.

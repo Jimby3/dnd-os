@@ -80,7 +80,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Fog', exact: true }).click();
 	await dm.getByRole('button', { name: 'Reveal', exact: true }).click();
 	await dm.getByRole('button', { name: 'Fit map' }).click();
-	const dmCanvas = dm.locator('canvas'); const dmBox = await dmCanvas.boundingBox(); expect(dmBox).toBeTruthy();
+	const dmCanvas = dm.locator('canvas:not(.dice-canvas)'); const dmBox = await dmCanvas.boundingBox(); expect(dmBox).toBeTruthy();
 	const scale = Math.min(dmBox!.width / 1400, dmBox!.height / 900) * 0.96;
 	const mapOriginX = dmBox!.x + (dmBox!.width - 1400 * scale) / 2, mapOriginY = dmBox!.y + (dmBox!.height - 900 * scale) / 2;
 	await dm.mouse.move(mapOriginX + 400 * scale, mapOriginY + 200 * scale); await dm.mouse.down(); await dm.mouse.move(mapOriginX + 1000 * scale, mapOriginY + 700 * scale); await dm.mouse.up();
@@ -121,7 +121,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.keyboard.press('Delete');
 	await expect(dm.getByRole('button', { name: 'Reveal polygon 3', exact: true })).toHaveCount(0);
 	await expect(player.getByText(/Rogue at/)).toBeVisible();
-	const canvas = player.locator('canvas');
+	const canvas = player.locator('canvas:not(.dice-canvas)');
 	const box = await canvas.boundingBox(); expect(box).toBeTruthy();
 	await expect(player.getByText('Map rendered')).toBeAttached();
 	const startX = box!.x + (box!.width - 1400 * scale) / 2 + 735 * scale;
@@ -130,35 +130,83 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await player.mouse.move(startX, startY);
 	await player.mouse.down(); await player.mouse.move(endX, endY); await player.mouse.up();
 	await expect(dm.getByText(/Rogue at (?!735, 455)/)).toBeVisible();
+	// Dice: the roller's physics decides, every client replays and sees the same result.
+	const shots = process.env.DICE_SHOTS;
+	const latest = (page: Page) => page.getByLabel('Latest roll').locator('p');
 	await player.getByRole('button', { name: 'Roll 1d20' }).click();
-	await expect(player.getByText(/Task 302 Player rolled 1d20:/)).toBeVisible();
-	await expect(dm.getByText(/Task 302 Player rolled 1d20:/)).toBeVisible();
+	await expect(dm.locator('.dice-canvas')).toHaveCSS('opacity', '1', { timeout: 20000 });
+	await expect(player.getByText(/Task 302 Player rolled 1d20:/)).toBeVisible({ timeout: 20000 });
+	await expect(dm.getByText(/Task 302 Player rolled 1d20:/)).toBeVisible({ timeout: 20000 });
+	await expect(latest(dm)).toHaveText(await latest(player).innerText());
 	await player.getByRole('button', { name: 'd6', exact: true }).click();
 	await player.getByLabel('Dice count').fill('2');
 	await player.getByLabel('Dice modifier').fill('3');
 	await player.getByRole('button', { name: 'Roll 2d6+3' }).click();
-	await expect(dm.getByText(/Task 302 Player rolled 2d6\+3:/)).toBeVisible();
+	await expect(dm.getByText(/Task 302 Player rolled 2d6\+3:/)).toBeVisible({ timeout: 20000 });
 	await player.getByLabel('Dice notation').fill('21d6');
 	await player.getByRole('button', { name: 'Roll 21d6' }).click();
 	await expect(player.getByRole('alert')).toContainText('Use dS or NdS');
 	await expect(player.getByLabel('Latest roll')).toContainText('2d6+3');
 	await player.getByLabel('Dice notation').fill('d8-1');
 	await player.getByRole('button', { name: 'Roll d8-1' }).click();
-	await expect(dm.getByText(/Task 302 Player rolled 1d8-1:/)).toBeVisible();
-	const breakdown = await player.getByLabel('Latest roll').locator('p').textContent();
-	await expect(dm.getByLabel('Latest roll').locator('p')).toHaveText(breakdown!);
-	await expect(dm.locator('.die')).toBeVisible();
-	await expect(dm.locator('.tray')).toBeVisible();
-	const tray = await dm.locator('.tray').boundingBox();
-	const viewport = dm.viewportSize();
-	expect(tray!.x + tray!.width).toBeGreaterThan(viewport!.width - 40);
-	expect(tray!.y + tray!.height).toBeGreaterThan(viewport!.height - 40);
-	await player.getByRole('button', { name: /Recent rolls/ }).click();
-	await expect(player.getByLabel('Recent campaign rolls').getByText(/Task 302 Player/).first()).toBeVisible();
-	await player.reload();
+	await expect(dm.getByText(/Task 302 Player rolled 1d8-1:/)).toBeVisible({ timeout: 20000 });
+	await expect(latest(dm)).toHaveText(await latest(player).innerText());
+	// Advantage keeps the higher die on both clients.
+	await player.getByLabel('Dice notation').fill('');
+	await player.getByRole('button', { name: 'd20', exact: true }).click();
+	await player.getByLabel('Dice count').fill('1');
+	await player.getByLabel('Dice modifier').fill('0');
+	await player.getByRole('button', { name: 'Advantage', exact: true }).click();
+	await player.getByRole('button', { name: 'Roll Advantage 1d20' }).click();
+	await expect(dm.getByText(/Task 302 Player rolled 2d20kh1:/)).toBeVisible({ timeout: 20000 });
+	for (const page of [player, dm]) {
+		await expect(latest(page).locator('.face.kept')).toHaveCount(1);
+		await expect(latest(page).locator('.face.dropped')).toHaveCount(1);
+		const kept = Number(await latest(page).locator('.face.kept').innerText()), other = Number(await latest(page).locator('.face.dropped').innerText());
+		expect(kept).toBeGreaterThanOrEqual(other);
+	}
+	// A private DM roll shows its dice to the DM only.
+	await dm.getByLabel('Roll privately').check();
+	await dm.getByRole('button', { name: 'd20', exact: true }).click();
+	await dm.getByRole('button', { name: 'Roll 1d20' }).click();
+	await expect(player.getByText('Task 370 DM rolled in secret.')).toBeVisible({ timeout: 20000 });
+	await expect(dm.getByLabel('Latest roll')).toContainText(/Task 370 DM \(private\) rolled 1d20/, { timeout: 20000 });
+	await expect(player.getByText(/Task 370 DM.*rolled 1d20/)).toHaveCount(0);
+	await expect(player.locator('.dice-canvas')).toHaveCSS('opacity', '0', { timeout: 20000 });
+	await dm.getByLabel('Roll privately').uncheck();
+	await expect(player.getByRole('checkbox', { name: 'Roll privately' })).toHaveCount(0);
+	// History pages through the whole campaign and keeps private rolls from players.
+	// The room caches rolls while someone is connected, so leave first and reload from the database.
+	const [dmUrl, playerUrl] = [dm.url(), player.url()];
+	await dm.goto('about:blank');
+	await player.goto('about:blank');
+	await player.waitForTimeout(1500);
+	execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], {
+		input: `INSERT INTO dice_rolls (campaign_id, roller_name, expression, die_faces, modifier, total, created_at, hidden)
+			SELECT '${campaignId}', 'Old Roller', '1d20', ARRAY[(i % 20) + 1], 0, (i % 20) + 1, now() - interval '2 days' - i * interval '1 minute', (i % 10 = 0) FROM generate_series(1, 60) AS i;\n`
+	});
+	await player.goto(playerUrl);
 	await expect(player.getByText('Connected')).toBeVisible({ timeout: 15000 });
-	await expect(player.getByText(/Task 302 Player rolled 1d8-1:/)).toBeVisible();
-	await expect(player.locator('.tray')).toBeVisible();
+	await expect(player.getByText(/Task 302 Player rolled 2d20kh1:/)).toBeVisible();
+	await player.getByRole('button', { name: /Recent rolls/ }).click();
+	const history = player.getByLabel('Recent campaign rolls');
+	await expect(history.locator('li').first()).toBeVisible();
+	await expect(history.locator('li').filter({ hasText: 'Old Roller' })).toHaveCount(41);
+	await history.getByRole('button', { name: 'Load older' }).click();
+	await expect(history.getByRole('button', { name: 'Load older' })).toHaveCount(0);
+	await expect(history.locator('li').filter({ hasText: 'Old Roller' })).toHaveCount(54);
+	await expect(history.getByText('(private)')).toHaveCount(0);
+	await dm.goto(dmUrl);
+	await expect(dm.getByText('Connected')).toBeVisible({ timeout: 15000 });
+	await dm.getByRole('button', { name: /Recent rolls/ }).click();
+	await expect(dm.getByLabel('Recent campaign rolls').getByText('(private)').first()).toBeVisible();
+	await expect(dm.locator('.dice-canvas')).toHaveCSS('opacity', '0');
+	if (shots) {
+		await dm.screenshot({ path: `${shots}/dock-desktop-dm.png` });
+		await player.screenshot({ path: `${shots}/dock-desktop-player.png` });
+	}
+	const diceAxe = await new AxeBuilder({ page: player }).analyze();
+	expect(diceAxe.violations).toEqual([]);
 	await dm.getByRole('button', { name: 'Tokens' }).click();
 	await dm.getByRole('button', { name: 'Rogue', exact: true }).click();
 	await dm.getByRole('button', { name: 'Hide token' }).click();
@@ -203,10 +251,10 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(phonePage.getByRole('dialog', { name: 'Send feedback' })).toBeVisible();
 	await phonePage.getByRole('button', { name: 'Close feedback' }).click();
 	await phonePage.getByRole('button', { name: 'Fit map' }).click();
-	const phoneCanvas = phonePage.locator('canvas');
+	const phoneCanvas = phonePage.locator('canvas:not(.dice-canvas)');
 	const beforePinch = await phoneCanvas.screenshot();
 	await phonePage.evaluate(() => {
-		const canvas = document.querySelector('canvas')!;
+		const canvas = document.querySelector('canvas:not(.dice-canvas)')!;
 		const rect = canvas.getBoundingClientRect();
 		const touch = (identifier: number, x: number) => new Touch({ identifier, target: canvas, clientX: rect.left + x, clientY: rect.top + rect.height / 2 });
 		const send = (type: string, touches: Touch[], changedTouches: Touch[]) => canvas.dispatchEvent(new TouchEvent(type, { touches, targetTouches: touches, changedTouches, bubbles: true, cancelable: true }));
@@ -219,6 +267,12 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect.poll(async () => Buffer.compare(beforePinch, await phoneCanvas.screenshot())).not.toBe(0);
 	await phonePage.getByRole('button', { name: 'Fit map' }).click();
 	await phonePage.screenshot({ path: test.info().outputPath('table-phone.png') });
+	if (shots) {
+		await phonePage.screenshot({ path: `${shots}/dock-phone-collapsed.png` });
+		await phonePage.getByRole('button', { name: 'Dice', exact: true }).click();
+		await phonePage.screenshot({ path: `${shots}/dock-phone-open.png` });
+		await phonePage.getByRole('button', { name: 'Hide dice' }).click();
+	}
 	await phone.close();
 	await dm.getByLabel('Combatant name').fill('Goblin');
 	await dm.getByLabel('Initiative').last().fill('20');

@@ -1,4 +1,4 @@
-import { applyEvent, applySnapshot, emptyState, receiveRoll, rejectPending, type State } from './state';
+import { applyEvent, applySnapshot, emptyState, receiveHistory, receiveRoll, receiveSecret, rejectPending, type State } from './state';
 
 export function connectTable(campaign: string, onChange: (state: State) => void, base = 'ws://127.0.0.1:3111/ws') {
 	const state = emptyState();
@@ -14,8 +14,10 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 		socket.onopen = () => { delay = 1000; while (outgoing.length) socket?.send(outgoing.shift()!); };
 		socket.onmessage = (message) => {
 			const data = JSON.parse(message.data);
-			if (data.type === 'snapshot') applySnapshot(state, { ...(data.state ?? data), rolls: data.rolls ?? [], perms: data.perms ?? {} });
+			if (data.type === 'snapshot') applySnapshot(state, { ...(data.state ?? data), rolls: data.rolls ?? [], moreRolls: data.more_rolls ?? false, perms: data.perms ?? {} });
 			else if (data.type === 'dice.roll') receiveRoll(state, data.roll);
+			else if (data.type === 'dice.secret') receiveSecret(state, data.roller_name);
+			else if (data.type === 'dice.history') receiveHistory(state, data.rolls ?? [], !!data.more);
 			else if (data.type === 'perms') state.perms = data.perms ?? {};
 			else if (data.type === 'event') {
 				if (!applyEvent(state, { ...data.change, rev: data.rev })) send('sync', {});

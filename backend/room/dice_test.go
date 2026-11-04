@@ -1,42 +1,64 @@
 package room
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
-func TestRollDiceBoundsAndNormalization(t *testing.T) {
-	for _, expression := range []string{"d20", "2d6+3", "20d100-100", "1d2+100", "1d2-100"} {
-		t.Run(expression, func(t *testing.T) {
-			roll, err := RollDice(expression)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(roll.Dice) < 1 || len(roll.Dice) > 20 {
-				t.Fatalf("dice count: %v", roll.Dice)
-			}
-			if roll.Expression == "" {
-				t.Fatal("missing normalized expression")
-			}
-			total := roll.Modifier
-			for _, face := range roll.Dice {
-				if face < 1 || face > 100 {
-					t.Fatalf("face out of range: %d", face)
-				}
-				total += face
-			}
-			if total != roll.Total {
-				t.Fatalf("total %d does not match %d", roll.Total, total)
-			}
-		})
+func TestValidateRollTotalsAndNormalizes(t *testing.T) {
+	cases := []struct {
+		expression, mode string
+		faces            []int
+		want             string
+		total, kept      int
+	}{
+		{"d20", "", []int{14}, "1d20", 14, 0},
+		{"2d6+3", "", []int{2, 5}, "2d6+3", 10, 0},
+		{"20d100-100", "", make([]int, 20), "", 0, 0},
+		{"1d20+5", "adv", []int{4, 17}, "2d20kh1+5", 22, 1},
+		{"d20", "dis", []int{4, 17}, "2d20kl1", 4, 0},
+		{"2d20kh1", "", []int{15, 9}, "2d20kh1", 15, 0},
+		{"2d20kl1-2", "", []int{15, 9}, "2d20kl1-2", 7, 1},
+		{"2d20kh1", "adv", []int{9, 9}, "2d20kh1", 9, 0},
 	}
-	roll, err := RollDice("d20")
-	if err != nil || roll.Expression != "1d20" {
-		t.Fatalf("normalized d20: %+v, %v", roll, err)
+	for _, c := range cases {
+		faces := append([]int{}, c.faces...)
+		if c.expression == "20d100-100" {
+			for i := range faces {
+				faces[i] = 1
+			}
+			c.want, c.total = "20d100-100", -80
+		}
+		roll, err := ValidateRoll(c.expression, c.mode, faces, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", c.expression, err)
+		}
+		if roll.Expression != c.want || roll.Total != c.total || roll.KeptIndex != c.kept {
+			t.Errorf("%s/%s: got %+v", c.expression, c.mode, roll)
+		}
 	}
 }
 
-func TestRollDiceRejectsInvalidInput(t *testing.T) {
-	for _, expression := range []string{"", "d1", "d101", "0d6", "21d6", "2d6+101", "d6-101", "d6+d4", "2d6+1+2", "2 d6", "100d6"} {
-		if _, err := RollDice(expression); err == nil {
-			t.Errorf("RollDice(%q) succeeded", expression)
+func TestValidateRollRejectsInvalidInput(t *testing.T) {
+	bad := []struct {
+		expression, mode string
+		faces            []int
+	}{
+		{"", "", []int{1}}, {"d1", "", []int{1}}, {"d101", "", []int{1}}, {"0d6", "", nil}, {"21d6", "", make([]int, 21)},
+		{"2d6+101", "", []int{1, 1}}, {"d6+d4", "", []int{1}}, {"2d6+1+2", "", []int{1, 1}}, {"2 d6", "", []int{1, 1}},
+		{"d6", "", []int{7}}, {"d6", "", []int{0}}, {"2d6", "", []int{3}}, {"2d6", "", []int{1, 2, 3}},
+		{"d20", "luck", []int{5}}, {"d6", "adv", []int{1, 2}}, {"3d20", "adv", []int{1, 2}},
+		{"2d6kh1", "", []int{1, 2}}, {"2d20kh1", "dis", []int{1, 2}}, {"d20", "adv", []int{1}}, {"d20", "adv", []int{1, 21}},
+	}
+	for _, c := range bad {
+		if _, err := ValidateRoll(c.expression, c.mode, c.faces, nil); err == nil {
+			t.Errorf("ValidateRoll(%q,%q,%v) succeeded", c.expression, c.mode, c.faces)
 		}
+	}
+	if _, err := ValidateRoll("d20", "", []int{5}, json.RawMessage(`{bad`)); err == nil {
+		t.Error("invalid throws accepted")
+	}
+	if _, err := ValidateRoll("d20", "", []int{5}, make(json.RawMessage, maxThrowsBytes+1)); err == nil {
+		t.Error("oversize throws accepted")
 	}
 }

@@ -9,3 +9,5 @@ databaseChangeLog:
       file: 004_dice_rolls.sql
   - include:
       file: 005_campaign_permissions.sql
+  - include:
+      file: 006_dice_physics.sql

@@ -37,6 +37,10 @@ type Store interface {
 type DiceStore interface {
 	SaveDiceRoll(context.Context, string, DiceRoll) (DiceRoll, error)
 }
+type DiceHistoryStore interface {
+	// LoadDiceHistory returns up to limit rolls older than the roll `before`, newest first.
+	LoadDiceHistory(ctx context.Context, campaignID, before string, includeHidden bool, limit int) ([]DiceRoll, error)
+}
 
 func New(id string, state State, store Store) *Room {
 	return &Room{id: id, state: state, store: store, requests: make(chan request, 128), done: make(chan struct{})}
@@ -100,6 +104,10 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			if req.msg.Type == "dice.roll" {
 				r.roll(req.client, *req.msg, clients)
+				continue
+			}
+			if req.msg.Type == "dice.history" {
+				r.history(req.client, *req.msg)
 				continue
 			}
 			if req.msg.Type == "sync" {
@@ -178,13 +186,21 @@ func filterEvent(e Event, before, after State) Event {
 func stringsHas(s, p string) bool { return len(s) >= len(p) && s[:len(p)] == p }
 func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
 	var payload struct {
-		Expression string `json:"expression"`
+		Expression string          `json:"expression"`
+		Mode       string          `json:"mode"`
+		Hidden     bool            `json:"hidden"`
+		Faces      []int           `json:"faces"`
+		Throws     json.RawMessage `json:"throws"`
 	}
 	if json.Unmarshal(msg.Payload, &payload) != nil || strings.TrimSpace(payload.Expression) == "" {
 		r.send(client, map[string]any{"type": "error", "error": "invalid dice expression"})
 		return
 	}
-	roll, err := RollDice(payload.Expression)
+	if payload.Hidden && client.Role != DM {
+		r.send(client, map[string]any{"type": "error", "error": "only the DM can roll privately"})
+		return
+	}
+	roll, err := ValidateRoll(payload.Expression, payload.Mode, payload.Faces, payload.Throws)
 	if err != nil {
 		r.send(client, map[string]any{"type": "error", "error": err.Error()})
 		return
@@ -200,6 +216,7 @@ func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
 	}
 	roll.RollerAccountID = client.Account
 	roll.RollerName = client.DisplayName
+	roll.Hidden = payload.Hidden
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	saved, err := store.SaveDiceRoll(ctx, r.id, roll)
 	cancel()
@@ -212,12 +229,67 @@ func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
 		r.rolls = append([]DiceRoll{}, r.rolls[len(r.rolls)-50:]...)
 	}
 	for c := range clients {
-		r.send(c, map[string]any{"type": "dice.roll", "roll": saved})
+		switch {
+		case !saved.Hidden || c.Role == DM:
+			r.send(c, map[string]any{"type": "dice.roll", "roll": saved})
+		default:
+			r.send(c, map[string]any{"type": "dice.secret", "roller_name": saved.RollerName})
+		}
 	}
+}
+
+// visibleRolls drops hidden rolls for anyone but the DM.
+func visibleRolls(rolls []DiceRoll, role Role) []DiceRoll {
+	if role == DM {
+		return rolls
+	}
+	out := make([]DiceRoll, 0, len(rolls))
+	for _, roll := range rolls {
+		if !roll.Hidden {
+			out = append(out, roll)
+		}
+	}
+	return out
+}
+
+const historyPage = 50
+
+func (r *Room) history(client *Client, msg Message) {
+	var payload struct {
+		Before string `json:"before"`
+	}
+	if json.Unmarshal(msg.Payload, &payload) != nil || payload.Before == "" {
+		r.send(client, map[string]any{"type": "error", "error": "dice.history needs before"})
+		return
+	}
+	store, ok := r.store.(DiceHistoryStore)
+	if !ok {
+		r.send(client, map[string]any{"type": "error", "error": "dice history is unavailable"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	rolls, err := store.LoadDiceHistory(ctx, r.id, payload.Before, client.Role == DM, historyPage+1)
+	cancel()
+	if err != nil {
+		r.send(client, map[string]any{"type": "error", "error": "could not load dice history"})
+		return
+	}
+	more := len(rolls) > historyPage
+	if more {
+		rolls = rolls[:historyPage]
+	}
+	// The store returns newest first. Clients expect oldest first.
+	for i, j := 0, len(rolls)-1; i < j; i, j = i+1, j-1 {
+		rolls[i], rolls[j] = rolls[j], rolls[i]
+	}
+	if rolls == nil {
+		rolls = []DiceRoll{}
+	}
+	r.send(client, map[string]any{"type": "dice.history", "rolls": rolls, "more": more})
 }
 func (r *Room) snapshot(c *Client) {
 	state := r.state.For(c.Role)
-	snapshot := map[string]any{"type": "snapshot", "state": state, "rolls": r.rolls}
+	snapshot := map[string]any{"type": "snapshot", "state": state, "rolls": visibleRolls(r.rolls, c.Role), "more_rolls": len(r.rolls) >= historyPage}
 	if c.Role == Player {
 		snapshot["perms"] = r.perms.Effective(c.Account)
 	}
