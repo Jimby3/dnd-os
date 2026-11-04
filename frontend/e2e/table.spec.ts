@@ -227,7 +227,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('checkbox').check();
 	await dm.getByRole('button', { name: 'Add', exact: true }).click();
 	await dm.getByRole('button', { name: 'Add all tokens' }).click();
-	await expect(dm.getByRole('button', { name: 'Rogue' })).toBeVisible();
+	await expect(dm.getByRole('button', { name: 'Rogue', exact: true })).toBeVisible();
 	await dm.getByLabel('Initiative for Rogue').fill('5');
 	await dm.getByLabel('Initiative for Rogue').press('Enter');
 	await player.getByLabel('Combatant name').fill('Player');
