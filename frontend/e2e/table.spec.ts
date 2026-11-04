@@ -239,7 +239,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await goblinRow.getByLabel('Condition rounds for Goblin').fill('2');
 	await goblinRow.getByRole('button', { name: 'Poisoned' }).click();
 	await dm.getByRole('button', { name: 'Start combat' }).click();
-	await expect(player.getByText('DM turn')).toBeVisible();
+	await expect(player.locator('p.turn')).toContainText('DM turn');
 	await dm.getByRole('button', { name: 'Next turn' }).click();
 	await expect(player.getByText('Your turn')).toBeVisible();
 	await player.getByRole('button', { name: 'End turn' }).click();

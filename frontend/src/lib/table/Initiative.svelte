@@ -15,7 +15,7 @@
 </script>
 <details class="tracker" open>
 	<summary>Initiative <span>{combat.round > 0 ? `Round ${combat.round} · ${activeName}` : 'DM turn'}</span></summary>
-	<p class="sr-only" aria-live="polite">{combat.round > 0 ? `${activeName}’s turn` : 'Combat has not started'}</p>
+	<p class="sr-only" aria-live="polite">{combat.round === 0 ? 'Combat has not started' : combat.masked ? 'DM turn' : `${activeName}’s turn`}</p>
 	{#if !canCombat && role === 'player'}<p class="muted">Combat actions are off.</p>{/if}
 	{#if combat.masked}<p class="turn">DM turn</p>{:else if role === 'player' && combat.entries.some((entry) => entry.id === combat.active && entry.owner === accountId)}<p class="turn" aria-live="polite">Your turn <button onclick={() => send('combat.turn', { action: 'next' })} disabled={!canCombat}>End turn</button></p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
