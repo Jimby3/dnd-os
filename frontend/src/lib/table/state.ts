@@ -1,11 +1,15 @@
 export type MapData = { url: string; width: number; height: number; grid: number };
 export type Token = { id: string; name: string; x: number; y: number; hidden: boolean; image?: string };
 export type Fog = { id: string; mode: 'reveal' | 'hide'; shape: 'rect' | 'poly'; points: number[][] };
+export type Drawing = { id: string; kind: 'stroke' | 'text'; color: string; width?: number; points?: number[][]; x?: number; y?: number; text?: string };
+export type Pen = { tool: 'off' | 'stroke' | 'text'; color: string; width: number; text: string };
+export const drawColors = ['#f5f5f5', '#e5484d', '#f5a524', '#30a46c', '#3e63dd', '#8e4ec6'];
+export const drawWidths = [2, 4, 8];
 export type Condition = { label: string; rounds: number };
 export type CombatEntry = { id: string; name: string; init: number; tokenId?: string; hidden: boolean; owner: string; conditions: Condition[] };
 export type Combat = { round: number; active: string; masked?: boolean; entries: CombatEntry[] };
 export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; created_at: string };
-export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; fog: Fog[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; combatError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean> };
+export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; fog: Fog[]; drawings: Drawing[]; combat: Combat; rolls: DiceRoll[]; lastRoll: DiceRoll | null; rollError: string; combatError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean> };
 export type Event = { type: string; rev: number; payload: any };
 export function fogLabel(fog: Fog, index: number) { return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`; }
 export function topFogAt(shapes: Fog[], x: number, y: number) {
@@ -18,7 +22,7 @@ export function topFogAt(shapes: Fog[], x: number, y: number) {
 }
 export const clampZoom = (zoom: number) => Math.max(.25, Math.min(4, zoom));
 export function fitView(screenWidth: number, screenHeight: number, map: MapData) { const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * .96; return { scale, x:(screenWidth-map.width*scale)/2, y:(screenHeight-map.height*scale)/2 }; }
-export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, fog: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {} });
+export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, fog: [], drawings: [], combat: { round: 0, active: '', entries: [] }, rolls: [], lastRoll: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {} });
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
 	bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -31,6 +35,7 @@ export function applySnapshot(state: State, snapshot: Partial<State>) {
 	state.map = snapshot.map ?? null;
 	state.tokens = snapshot.tokens ?? {};
 	state.fog = snapshot.fog ?? [];
+	state.drawings = snapshot.drawings ?? [];
 	state.combat = snapshot.combat ?? { round: 0, active: '', entries: [] };
 	state.rolls = snapshot.rolls ?? [];
 	state.lastRoll = null;
@@ -59,7 +64,9 @@ export function applyEvent(state: State, event: Event): boolean {
 		case 'fog.add': state.fog.push(p); break;
 		case 'fog.remove': state.fog = state.fog.filter((shape) => shape.id !== p.id); break;
 		case 'fog.clear': state.fog = []; break;
-		case 'map.set': state.map = p; break;
+		case 'drawing.add': state.drawings = [...state.drawings, p]; break;
+		case 'drawing.remove': state.drawings = state.drawings.filter((d) => d.id !== p.id); break;
+		case 'map.set': state.map = p; state.drawings = []; break;
 		case 'combat.set': state.combat = p; state.combatError = ''; break;
 		default: state.needsSync = true; return false;
 	}

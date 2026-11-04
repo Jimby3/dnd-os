@@ -74,4 +74,18 @@ describe('table state', () => {
 		expect(s.rolls[0].id).toBe('live-5');
 		expect(s.lastRoll?.id).toBe('live-54');
 	});
+	it('syncs drawings from snapshots and events, and clears them on map.set', () => {
+		const s = emptyState();
+		applySnapshot(s, { rev: 0, drawings: undefined });
+		expect(s.drawings).toEqual([]);
+		applySnapshot(s, { rev: 0, drawings: [{ id: 'a', kind: 'text', color: '#f5f5f5', x: 1, y: 2, text: 'hi' }] });
+		expect(s.drawings).toHaveLength(1);
+		expect(applyEvent(s, { type: 'drawing.add', payload: { id: 'b', kind: 'stroke', color: '#e5484d', width: 4, points: [[0, 0], [1, 1]] }, rev: 1 })).toBe(true);
+		expect(applyEvent(s, { type: 'drawing.remove', payload: { id: 'a' }, rev: 2 })).toBe(true);
+		expect(s.drawings.map((d) => d.id)).toEqual(['b']);
+		expect(applyEvent(s, { type: 'map.set', payload: { url: '/m.svg', width: 1, height: 1, grid: 0 }, rev: 3 })).toBe(true);
+		expect(s.drawings).toEqual([]);
+		expect(applyEvent(s, { type: 'drawing.add', payload: { id: 'c' }, rev: 9 })).toBe(false);
+		expect(s.needsSync).toBe(true);
+	});
 });

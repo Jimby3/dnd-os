@@ -18,6 +18,8 @@ Clients send JSON objects with `type` and `payload` fields:
 | `fog.add` | `{id,mode,shape,points}` | DM |
 | `fog.clear` | `{}` | DM |
 | `fog.remove` | `{id}` | DM |
+| `drawing.add` | stroke `{id,kind:"stroke",color,width,points}` or note `{id,kind:"text",color,x,y,text}` | DM or player |
+| `drawing.remove` | `{id}` | DM or player |
 | `map.set` | `{url,width,height,grid}` | DM |
 | `dice.roll` | `{expression}` | DM or player with `dice.roll` |
 | `combat.add` | `{id,name,init,tokenId?,hidden?}` | DM or player with `combat` for own entry |
@@ -30,6 +32,11 @@ Clients send JSON objects with `type` and `payload` fields:
 | `sync` | `{}` | DM or player |
 
 Accepted changes are broadcast as `{type:"event",rev,change:{type,payload}}`. Combat changes use `combat.set` with a complete role-specific view. `next` ticks counted conditions on the ending entry; `prev` does not restore them. Invalid or forbidden client messages return `{type:"error",for:<message type>,error}`. A denied capability returns `{type:"error",for:<message type>,error:"permission denied: <capability>"}`. A token hidden by the DM produces `token.remove` for players; unhidden tokens produce `token.add`. Coordinates and shapes are stored as supplied. The server does not calculate vision or fog geometry.
+
+## Drawings
+
+Snapshots carry `state.drawings`, in creation order. Drawings are in map coordinates, persist with the room, and render above fog. They are not subject to player capabilities. `map.set` clears all drawings in the same revision. Clients treat a missing or null `drawings` as empty.
+Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a524 #30a46c #3e63dd #8e4ec6`. Stroke widths: 2, 4, 8. A stroke has 2 to 500 finite points. A note has 1 to 200 characters. Duplicate or unknown IDs, other values, and other kinds return an error. There is no edit. Remove a note and add a new one.
 
 ## Player permissions
 

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
-	import { newId, topFogAt, type State } from './state';
-	let { room, role, send, tool, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, hoveredCombatTokenId, selectFog }: { room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide'; shape: 'rect' | 'poly' }; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; hoveredCombatTokenId:string|null; selectFog:(id:string|null)=>void } = $props();
+	import { newId, topFogAt, type Pen, type State } from './state';
+	let { pen, room, role, send, tool, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, hoveredCombatTokenId, selectFog }: { pen: Pen; room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide'; shape: 'rect' | 'poly' }; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; hoveredCombatTokenId:string|null; selectFog:(id:string|null)=>void } = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
 	let app: Pixi.Application;
@@ -21,6 +21,8 @@
 	let spaceDown = false;
 	let ready = $state(false);
 	let renderedMap = $state('');
+	let ink: Pixi.Container;
+	let stroke: number[][] | null = null;
 	let fogStart: number[] | null = null;
 	let polygonPoints: number[][] = [];
 	let rename = $state('');
@@ -60,6 +62,15 @@
 			const shape=room.fog.find((item)=>item.id===id);if(!shape)continue;
 			if(shape.shape==='rect'&&shape.points.length>1){const [[x1,y1],[x2,y2]]=shape.points;fogHighlight.rect(Math.min(x1,x2),Math.min(y1,y2),Math.abs(x2-x1),Math.abs(y2-y1)).stroke({color:id===selectedFogId?0xffd166:0x7bdcb5,width:4});}
 			else if(shape.points.length>2)fogHighlight.poly(shape.points.flat()).closePath().stroke({color:id===selectedFogId?0xffd166:0x7bdcb5,width:4});
+		}
+	}
+	function drawInk() {
+		if (!ink) return;
+		ink.removeChildren().forEach((child) => child.destroy());
+		for (const d of room.drawings) {
+			const color = Number.parseInt(d.color.slice(1), 16);
+			if (d.kind === 'stroke' && d.points) ink.addChild(new PIXI.Graphics().poly(d.points.flat(), false).stroke({ color, width: d.width ?? 4, cap: 'round', join: 'round' }));
+			else if (d.kind === 'text') { const t = new PIXI.Text({ text: d.text ?? '', style: { fill: color, fontSize: 24, fontWeight: 'bold', stroke: { color: 0x000000, width: 4 } } }); t.position.set(d.x ?? 0, d.y ?? 0); ink.addChild(t); }
 		}
 	}
 	function redrawTokens() {
@@ -137,17 +148,18 @@
 			if (dead) return instance.destroy(true);
 			app = instance; host.appendChild(instance.canvas); world = new PIXI.Container(); instance.stage.addChild(world);
 			mapLayer = new PIXI.Container(); previewLayer=new PIXI.Container(); world.addChild(mapLayer,previewLayer);
-			fog = new PIXI.Graphics(); fogPreview = new PIXI.Graphics(); fogHighlight=new PIXI.Graphics();tokens = new PIXI.Container(); world.addChild(tokens, fog, fogPreview, fogHighlight);
+			fog = new PIXI.Graphics(); fogPreview = new PIXI.Graphics(); fogHighlight=new PIXI.Graphics();tokens = new PIXI.Container(); ink = new PIXI.Container(); world.addChild(tokens, fog, fogPreview, fogHighlight, ink);
 			instance.stage.eventMode = 'static'; instance.stage.hitArea = instance.screen;
-			instance.stage.on('pointerdown', (e) => { const p=world.toLocal(e.global);if(selectFogMode){selectFog(topFogAt(room.fog,p.x,p.y));return;}if(tool.mode==='move'&&!panTool&&!spaceDown){const token=Object.values(room.tokens).find((item)=>Math.hypot(item.x-p.x,item.y-p.y)<(room.map?.grid??70)*.45);if(token){selectToken(token.id);return;}}selectToken(null); last = { x: e.global.x, y: e.global.y }; pan = panTool || spaceDown; if (tool.mode !== 'move' && !spaceDown) { fogStart = [p.x,p.y]; last = { x: e.global.x, y: e.global.y }; } });
+			instance.stage.on('pointerdown', (e) => { const p=world.toLocal(e.global);if(pen.tool!=='off'&&!panTool&&!spaceDown){if(pen.tool==='stroke')stroke=[[p.x,p.y]];else if(pen.text.trim())send('drawing.add',{id:newId(),kind:'text',color:pen.color,x:p.x,y:p.y,text:pen.text.trim()});return;}if(selectFogMode){selectFog(topFogAt(room.fog,p.x,p.y));return;}if(tool.mode==='move'&&!panTool&&!spaceDown){const token=Object.values(room.tokens).find((item)=>Math.hypot(item.x-p.x,item.y-p.y)<(room.map?.grid??70)*.45);if(token){selectToken(token.id);return;}}selectToken(null); last = { x: e.global.x, y: e.global.y }; pan = panTool || spaceDown; if (tool.mode !== 'move' && !spaceDown) { fogStart = [p.x,p.y]; last = { x: e.global.x, y: e.global.y }; } });
 			instance.stage.on('globalpointermove', (e) => {
+					if (stroke) { const p = world.toLocal(e.global), q = stroke[stroke.length - 1]; if (stroke.length < 499 && Math.hypot(p.x - q[0], p.y - q[1]) > 2) { stroke.push([p.x, p.y]); fogPreview.clear(); fogPreview.poly(stroke.flat(), false).stroke({ color: Number.parseInt(pen.color.slice(1), 16), width: pen.width, cap: 'round', join: 'round' }); } return; }
 				if (fogStart) { last = { x: e.global.x, y: e.global.y }; const p=world.toLocal(e.global); fogPreview.clear(); if(tool.shape==='rect') dashedLine(fogPreview,[[fogStart[0],fogStart[1]],[p.x,fogStart[1]],[p.x,p.y],[fogStart[0],p.y],[fogStart[0],fogStart[1]]]); }
 				else if(tool.mode!=='move'&&tool.shape==='poly'&&polygonPoints.length){const p=world.toLocal(e.global);fogPreview.clear();dashedLine(fogPreview,[...polygonPoints,[p.x,p.y]]);}
 				if (dragging) { const p = world.toLocal(e.global), token = room.tokens[dragging.id]; if (token) { token.x = p.x - dragging.dx; token.y = p.y - dragging.dy; redrawTokens(); } }
 				else if (pan) { world.x += e.global.x - last.x; world.y += e.global.y - last.y; last = { x: e.global.x, y: e.global.y }; }
 			});
 			instance.stage.on('pointertap', (e) => { if (selectFogMode) return;if (tool.mode !== 'move' && tool.shape === 'poly') { const p = world.toLocal(e.global);const first=polygonPoints[0];if(first&&polygonPoints.length>2&&Math.hypot(p.x-first[0],p.y-first[1])<14/zoom){send('fog.add',{id:newId(),mode:tool.mode,shape:'poly',points:polygonPoints});polygonPoints=[];fogPreview.clear();return;}polygonPoints.push([p.x,p.y]); } });
-			const end = (e: Pixi.FederatedPointerEvent) => { if (dragging) { const token = room.tokens[dragging.id], g = room.map?.grid || 70; if (token) { token.x = (Math.floor(token.x / g) + 0.5) * g; token.y = (Math.floor(token.y / g) + 0.5) * g; send('token.move', { id: token.id, x: token.x, y: token.y }); } dragging = null; redrawTokens(); } else if (fogStart && tool.mode !== 'move' && tool.shape === 'rect') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.abs(p.x-fogStart[0])+Math.abs(p.y-fogStart[1]) > 5) send('fog.add', { id: newId(), mode: tool.mode, shape: 'rect', points: [fogStart, [p.x,p.y]] }); } fogStart = null; fogPreview.clear(); pan = false; };
+			const end = (e: Pixi.FederatedPointerEvent) => { if (stroke) { if (stroke.length > 1) send('drawing.add', { id: newId(), kind: 'stroke', color: pen.color, width: pen.width, points: stroke }); stroke = null; fogPreview.clear(); return; } if (dragging) { const token = room.tokens[dragging.id], g = room.map?.grid || 70; if (token) { token.x = (Math.floor(token.x / g) + 0.5) * g; token.y = (Math.floor(token.y / g) + 0.5) * g; send('token.move', { id: token.id, x: token.x, y: token.y }); } dragging = null; redrawTokens(); } else if (fogStart && tool.mode !== 'move' && tool.shape === 'rect') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.abs(p.x-fogStart[0])+Math.abs(p.y-fogStart[1]) > 5) send('fog.add', { id: newId(), mode: tool.mode, shape: 'rect', points: [fogStart, [p.x,p.y]] }); } fogStart = null; fogPreview.clear(); pan = false; };
 			instance.stage.on('pointerup', end); instance.stage.on('pointerupoutside', end);
 			const setZoom = (next:number, px=app.screen.width/2, py=app.screen.height/2) => { next=Math.max(.25,Math.min(4,next)); world.position.set(px-(px-world.x)*next/zoom,py-(py-world.y)*next/zoom);world.scale.set(next);zoom=next; };
 			zoomEvent=(e:Event)=>setZoom(zoom*Math.exp((e as CustomEvent<number>).detail*.18));
@@ -157,15 +169,15 @@
 			clearPreviewEvent=()=>{currentPreviewKey='';clearPreview();if(previewView){zoom=previewView.zoom;world.scale.set(zoom);world.position.set(previewView.x,previewView.y);previewView=null;}};
 			centerEvent=(e:Event)=>{const {x,y}=(e as CustomEvent<{x:number;y:number}>).detail;world.position.set(app.screen.width/2-x*zoom,app.screen.height/2-y*zoom);};
 			window.addEventListener('table-zoom',zoomEvent);window.addEventListener('table-fit',fitEvent);window.addEventListener('table-map-preview',previewEvent);window.addEventListener('table-map-preview-clear',clearPreviewEvent);window.addEventListener('table-center',centerEvent);
-			touchMove=(e:Event)=>{const t=e as TouchEvent;if(t.touches.length<2)return;t.preventDefault();fogStart=null;const rect=instance.canvas.getBoundingClientRect(),a=t.touches[0],b=t.touches[1],cx=(a.clientX+b.clientX)/2-rect.left,cy=(a.clientY+b.clientY)/2-rect.top,distance=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(!gesture){const local=world.toLocal({x:cx,y:cy});gesture={distance,zoom,x:local.x,y:local.y};}const next=Math.max(.25,Math.min(4,gesture.zoom*distance/gesture.distance));zoom=next;world.scale.set(next);world.position.set(cx-gesture.x*next,cy-gesture.y*next);};
+			touchMove=(e:Event)=>{const t=e as TouchEvent;if(t.touches.length<2)return;t.preventDefault();fogStart=null;stroke=null;fogPreview.clear();const rect=instance.canvas.getBoundingClientRect(),a=t.touches[0],b=t.touches[1],cx=(a.clientX+b.clientX)/2-rect.left,cy=(a.clientY+b.clientY)/2-rect.top,distance=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(!gesture){const local=world.toLocal({x:cx,y:cy});gesture={distance,zoom,x:local.x,y:local.y};}const next=Math.max(.25,Math.min(4,gesture.zoom*distance/gesture.distance));zoom=next;world.scale.set(next);world.position.set(cx-gesture.x*next,cy-gesture.y*next);};
 			touchEnd=(e:Event)=>{if((e as TouchEvent).touches.length<2)gesture=null;};instance.canvas.addEventListener('touchmove',touchMove,{passive:false});instance.canvas.addEventListener('touchend',touchEnd);instance.canvas.addEventListener('touchcancel',touchEnd);
 			keydown=(e:Event)=>{const k=e as KeyboardEvent;if(k.code==='Space')spaceDown=true;if(k.key==='Escape'){fogStart=null;polygonPoints=[];fogPreview.clear();}if(k.key==='Enter'&&tool.shape==='poly'&&polygonPoints.length>2){send('fog.add',{id:newId(),mode:tool.mode,shape:'poly',points:polygonPoints});polygonPoints=[];fogPreview.clear();}if((k.key==='Delete'||k.key==='Backspace')&&selectedFogId)send('fog.remove',{id:selectedFogId});else if((k.key==='Delete'||k.key==='Backspace')&&selectedId)send('token.remove',{id:selectedId});};keyup=(e:Event)=>{if((e as KeyboardEvent).code==='Space')spaceDown=false;};window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);
 			instance.canvas.addEventListener('wheel', (e) => { e.preventDefault(); const r = instance.canvas.getBoundingClientRect(), px = e.clientX-r.left, py=e.clientY-r.top; setZoom(zoom*Math.exp(-e.deltaY*.001),px,py); }, { passive: false });
-			ready = true; drawFog(); redrawTokens();
+			ready = true; drawFog(); drawInk(); redrawTokens();
 		})();
 		return () => { dead = true; window.removeEventListener('table-zoom',zoomEvent);window.removeEventListener('table-fit',fitEvent);window.removeEventListener('table-map-preview',previewEvent);window.removeEventListener('table-map-preview-clear',clearPreviewEvent);window.removeEventListener('table-center',centerEvent);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);if(app){app.canvas.removeEventListener('touchmove',touchMove);app.canvas.removeEventListener('touchend',touchEnd);app.canvas.removeEventListener('touchcancel',touchEnd);app.destroy(true, { children: true });} };
 	});
-	$effect(() => { const hover=hoveredFogId,selected=selectedFogId,combatHover=hoveredCombatTokenId;if (ready) { const map = room.map; if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}`) void loadMap(map); drawFog(); redrawTokens();void hover;void selected;void combatHover; } });
+	$effect(() => { const hover=hoveredFogId,selected=selectedFogId,combatHover=hoveredCombatTokenId;if (ready) { const map = room.map; if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}`) void loadMap(map); drawFog(); drawInk(); redrawTokens();void hover;void selected;void combatHover; } });
 	let selectedToken = $derived(selectedId ? room.tokens[selectedId] : undefined);
 </script>
 <div bind:this={host} class="canvas" role="application" aria-label="Campaign map"></div>

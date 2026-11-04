@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"strings"
+	"unicode/utf8"
 )
 
 type Role string
@@ -33,12 +36,64 @@ type Fog struct {
 	Shape  string      `json:"shape"`
 	Points [][]float64 `json:"points"`
 }
+type Drawing struct {
+	ID     string      `json:"id"`
+	Kind   string      `json:"kind"`
+	Color  string      `json:"color"`
+	Width  float64     `json:"width,omitempty"`
+	Points [][]float64 `json:"points,omitempty"`
+	X      float64     `json:"x,omitempty"`
+	Y      float64     `json:"y,omitempty"`
+	Text   string      `json:"text,omitempty"`
+}
+
+const (
+	maxDrawings     = 200
+	maxStrokePoints = 500
+	maxNoteRunes    = 200
+)
+
+var drawColors = map[string]bool{"#f5f5f5": true, "#e5484d": true, "#f5a524": true, "#30a46c": true, "#3e63dd": true, "#8e4ec6": true}
+var drawWidths = map[float64]bool{2: true, 4: true, 8: true}
+
+func finite(v ...float64) bool {
+	for _, f := range v {
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return false
+		}
+	}
+	return true
+}
+
+func validDrawing(d Drawing) bool {
+	if d.ID == "" || len(d.ID) > 64 || !drawColors[d.Color] {
+		return false
+	}
+	switch d.Kind {
+	case "stroke":
+		if !drawWidths[d.Width] || len(d.Points) < 2 || len(d.Points) > maxStrokePoints || d.Text != "" {
+			return false
+		}
+		for _, p := range d.Points {
+			if len(p) != 2 || !finite(p[0], p[1]) {
+				return false
+			}
+		}
+		return true
+	case "text":
+		n := utf8.RuneCountInString(strings.TrimSpace(d.Text))
+		return n > 0 && utf8.RuneCountInString(d.Text) <= maxNoteRunes && finite(d.X, d.Y) && d.Points == nil && d.Width == 0
+	}
+	return false
+}
+
 type State struct {
-	Rev    int64            `json:"rev"`
-	Map    *Map             `json:"map"`
-	Tokens map[string]Token `json:"tokens"`
-	Fog    []Fog            `json:"fog"`
-	Combat Combat           `json:"combat"`
+	Rev      int64            `json:"rev"`
+	Map      *Map             `json:"map"`
+	Tokens   map[string]Token `json:"tokens"`
+	Fog      []Fog            `json:"fog"`
+	Drawings []Drawing        `json:"drawings"`
+	Combat   Combat           `json:"combat"`
 }
 type Message struct {
 	Type    string          `json:"type"`
@@ -51,7 +106,7 @@ type Event struct {
 }
 
 func Empty() State {
-	return State{Tokens: map[string]Token{}, Fog: []Fog{}, Combat: Combat{Entries: []Entry{}}}
+	return State{Tokens: map[string]Token{}, Fog: []Fog{}, Drawings: []Drawing{}, Combat: Combat{Entries: []Entry{}}}
 }
 func (s State) For(role Role) State {
 	if role == DM {
@@ -86,7 +141,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 		return Event{Type: "snapshot"}, nil
 	}
-	if role == Player && msg.Type != "token.move" && !stringsHas(msg.Type, "combat.") {
+	if role == Player && msg.Type != "token.move" && !stringsHas(msg.Type, "combat.") && !stringsHas(msg.Type, "drawing.") {
 		return Event{}, errors.New("players may only move visible tokens")
 	}
 	var payload any
@@ -184,11 +239,57 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		s.Fog = []Fog{}
 		payload = struct{}{}
 	case "fog.remove":
-		var p struct { ID string `json:"id"` }
-		if decode(&p) != nil || p.ID == "" { return Event{}, errors.New("invalid fog remove") }
+		var p struct {
+			ID string `json:"id"`
+		}
+		if decode(&p) != nil || p.ID == "" {
+			return Event{}, errors.New("invalid fog remove")
+		}
 		found := false
-		for i := range s.Fog { if s.Fog[i].ID == p.ID { s.Fog = append(s.Fog[:i], s.Fog[i+1:]...); found = true; break } }
-		if !found { return Event{}, errors.New("fog shape not found") }
+		for i := range s.Fog {
+			if s.Fog[i].ID == p.ID {
+				s.Fog = append(s.Fog[:i], s.Fog[i+1:]...)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return Event{}, errors.New("fog shape not found")
+		}
+		payload = p
+	case "drawing.add":
+		var d Drawing
+		if decode(&d) != nil || !validDrawing(d) {
+			return Event{}, errors.New("invalid drawing")
+		}
+		if len(s.Drawings) >= maxDrawings {
+			return Event{}, errors.New("too many drawings")
+		}
+		for _, existing := range s.Drawings {
+			if existing.ID == d.ID {
+				return Event{}, errors.New("drawing already exists")
+			}
+		}
+		s.Drawings = append(s.Drawings, d)
+		payload = d
+	case "drawing.remove":
+		var p struct {
+			ID string `json:"id"`
+		}
+		if decode(&p) != nil || p.ID == "" {
+			return Event{}, errors.New("invalid drawing remove")
+		}
+		found := false
+		for i := range s.Drawings {
+			if s.Drawings[i].ID == p.ID {
+				s.Drawings = append(s.Drawings[:i], s.Drawings[i+1:]...)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return Event{}, errors.New("drawing not found")
+		}
 		payload = p
 	case "map.set":
 		var m Map
@@ -196,6 +297,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 			return Event{}, errors.New("invalid map")
 		}
 		s.Map = &m
+		s.Drawings = []Drawing{}
 		payload = m
 	default:
 		return Event{}, fmt.Errorf("unknown message type %q", msg.Type)

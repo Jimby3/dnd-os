@@ -420,3 +420,39 @@ func TestDMIsNotRestrictedByPlayerPermissions(t *testing.T) {
 	}
 	r.Leave(dm)
 }
+
+func TestDrawingBroadcastAndPersistence(t *testing.T) {
+	store := &memoryStore{}
+	r := New("c", Empty(), store)
+	ctx, cancel := context.WithCancel(context.Background())
+	go r.Run(ctx)
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	pl := &Client{Role: Player, Account: "p", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	for _, c := range []*Client{dm, pl} {
+		r.Join(c)
+		<-c.Send
+	}
+	r.Submit(pl, Message{Type: "drawing.add", Payload: json.RawMessage(`{"id":"n","kind":"text","color":"#f5f5f5","x":1,"y":2,"text":"hi"}`)})
+	for _, c := range []*Client{dm, pl} {
+		select {
+		case b := <-c.Send:
+			if !strings.Contains(string(b), `"drawing.add"`) {
+				t.Fatalf("unexpected: %s", b)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("no broadcast")
+		}
+	}
+	cancel()
+	<-r.done
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if len(store.state.Drawings) != 1 {
+		t.Fatalf("not persisted: %+v", store.state)
+	}
+	b, _ := json.Marshal(store.state)
+	var back State
+	if json.Unmarshal(b, &back) != nil || len(back.Drawings) != 1 {
+		t.Fatal("snapshot JSON roundtrip lost drawings")
+	}
+}
