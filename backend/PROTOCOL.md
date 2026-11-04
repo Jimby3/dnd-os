@@ -27,7 +27,7 @@ Clients send JSON objects with `type` and `payload` fields:
 
 | Type | Payload | Permission |
 | --- | --- | --- |
-| `token.add` | `{id,name,x,y,hidden,image,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM |
+| `token.add` | `{id,name,x,y,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image` |
 | `token.move` | `{id,x,y}` | DM or player with `token.move`, visible token only |
 | `token.update` | `{id,name,hidden,image,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM |
 | `token.remove` | `{id}` | DM |
@@ -36,7 +36,9 @@ Clients send JSON objects with `type` and `payload` fields:
 | `fog.remove` | `{id}` | DM |
 | `wall.add` | `{id,x1,y1,x2,y2}` | DM |
 | `wall.remove` | `{id}` | DM |
-| `map.set` | `{url,width,height,grid,feetPerGrid,asset_id?}` | DM |
+| `drawing.add` | stroke `{id,kind:"stroke",color,width,points}` or note `{id,kind:"text",color,x,y,text}` | DM or player |
+| `drawing.remove` | `{id}` | DM or player |
+| `map.set` | `{url,width,height,grid,feetPerGrid,asset_id?}` | DM; with `asset_id`, the server checks the asset and sets `url` |
 | `asset.add` | `{id,asset_id,kind,image,x,y,width,height}` | DM; the server checks campaign access and resolves the image URL |
 | `asset.update` | `{id,x?,y?,width?,height?}` | DM |
 | `asset.remove` | `{id}` | DM |
@@ -58,7 +60,7 @@ Invalid or forbidden messages return `{type:"error",for:<message type>,error}`. 
 
 Player changes use `view.set` with visible tokens, current visibility cells, explored cells, walls, and fog shapes. This event uses the same revision as the change.
 
-The server sends `view.set` after token, wall, fog, and map changes. The server never sends tokens outside current visibility.
+The server sends `view.set` after token, wall, fog, and map changes. A map change `view.set` also contains `map` and `drawings`. Players receive all other events unchanged. The server never sends tokens outside current visibility.
 
 Owned tokens provide vision to their owner. Token light provides shared vision. Radii use map grid squares. Walls block dynamic vision and light.
 
@@ -78,14 +80,19 @@ The server snaps line points to grid-square centers. It counts diagonal steps wi
 
 Clients send `measure.clear` with `{}` when they finish. The server sends `{type:"measure.clear",id}` to all members. A disconnect or map change also clears that connection's measurement. New members receive active measurements after their snapshot. The server rejects an invalid measurement without changing the active measurement.
 
+## Drawings
+
+Snapshots carry `state.drawings`, in creation order. Drawings are in map coordinates, persist with the room, and render above fog. They are not subject to player capabilities. `map.set` clears all drawings in the same revision. Clients treat a missing or null `drawings` as empty.
+Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a524 #30a46c #3e63dd #8e4ec6`. Stroke widths: 2, 4, 8. A stroke has 2 to 500 finite points. A note has 1 to 200 characters. Duplicate or unknown IDs, other values, and other kinds return an error. There is no edit. Remove a note and add a new one.
+
 ## Player permissions
 
-The capability keys are `token.move`, `dice.roll`, and `combat`. Missing campaign defaults allow a capability.
+The capability keys are `token.move`, `dice.roll`, `combat`, and `map.measure`. Missing campaign defaults allow a capability.
 Player overrides take precedence over campaign defaults. DMs bypass these checks.
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
 Players cannot use `combat.move`, `combat.clear`, or `combat.turn` `start`, `prev`, or `end`.
 
-DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. The `map.measure` capability allows players to use `measure.set` and `measure.clear`. It is allowed by default. DMs bypass player permissions.
+DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. The `map.measure` capability allows players to use `measure.set`. Players can always clear their own measurement. It is allowed by default. DMs bypass player permissions.
 PUT accepts `{defaults:{capability:boolean},overrides:{accountId:{capability:boolean}}}`.
 It returns 400 for unknown capabilities or overrides for non-player accounts. It returns 403 for non-DMs.
 After a change, the server sends each player `{type:"perms",perms:{...}}`.

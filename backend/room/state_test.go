@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -263,5 +264,49 @@ func TestCalculateMeasurement(t *testing.T) {
 		if _, err := CalculateMeasurement(m, "line", "bad", "owner", points); err == nil {
 			t.Fatalf("accepted invalid points %v", points)
 		}
+	}
+}
+
+func TestDrawings(t *testing.T) {
+	s := Empty()
+	do := func(role Role, typ, p string) error {
+		_, err := Apply(&s, role, "a", Message{Type: typ, Payload: json.RawMessage(p)})
+		return err
+	}
+	stroke := `{"id":"s","kind":"stroke","color":"#e5484d","width":4,"points":[[0,0],[1,1]]}`
+	note := `{"id":"n","kind":"text","color":"#f5f5f5","x":5,"y":6,"text":"hi"}`
+	if err := do(Player, "drawing.add", stroke); err != nil {
+		t.Fatal(err)
+	}
+	if err := do(DM, "drawing.add", note); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		stroke, // duplicate
+		`{"id":"x","kind":"stroke","color":"red","width":4,"points":[[0,0],[1,1]]}`,
+		`{"id":"x","kind":"stroke","color":"#e5484d","width":3,"points":[[0,0],[1,1]]}`,
+		`{"id":"x","kind":"stroke","color":"#e5484d","width":4,"points":[[0,0]]}`,
+		`{"id":"x","kind":"stroke","color":"#e5484d","width":4,"points":[[0,0],[1]]}`,
+		`{"id":"x","kind":"text","color":"#e5484d","x":1,"y":1,"text":"  "}`,
+		`{"id":"x","kind":"text","color":"#e5484d","x":1,"y":1,"text":"` + strings.Repeat("a", 201) + `"}`,
+		`{"id":"x","kind":"shape","color":"#e5484d"}`,
+	} {
+		if do(Player, "drawing.add", bad) == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+	big := make([][]float64, maxStrokePoints+1)
+	for i := range big {
+		big[i] = []float64{0, 0}
+	}
+	b, _ := json.Marshal(Drawing{ID: "big", Kind: "stroke", Color: "#e5484d", Width: 2, Points: big})
+	if do(DM, "drawing.add", string(b)) == nil {
+		t.Fatal("oversized stroke accepted")
+	}
+	if do(Player, "drawing.remove", `{"id":"n"}`) != nil || do(DM, "drawing.remove", `{"id":"n"}`) == nil {
+		t.Fatal("remove by player / missing id")
+	}
+	if err := do(DM, "map.set", `{"url":"u","width":1,"height":1,"grid":10}`); err != nil || len(s.Drawings) != 0 {
+		t.Fatalf("map.set did not clear: %v %v", err, s.Drawings)
 	}
 }

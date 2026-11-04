@@ -516,7 +516,7 @@ func TestPlayerReceivesMapAndPassThroughEvents(t *testing.T) {
 		return "", nil
 	}
 	_ = r.Submit(dm, Message{Type: "map.set", Payload: json.RawMessage(`{"url":"/m.png","width":100,"height":100,"grid":10}`)})
-	if typ, p := next(); typ != "view.set" || p["map"].(map[string]any)["url"] != "/m.png" {
+	if typ, p := next(); typ != "view.set" || p["map"].(map[string]any)["url"] != "/m.png" || p["drawings"] == nil {
 		t.Fatalf("map change not in player view: %s %v", typ, p)
 	}
 	_ = r.Submit(dm, Message{Type: "asset.add", Payload: json.RawMessage(`{"id":"p","asset_id":"prop","image":"/forged","x":1,"y":1,"width":1,"height":1}`)})
@@ -641,4 +641,40 @@ func TestPlayerMapMeasurePermission(t *testing.T) {
 		t.Fatalf("wrong denial: %v", got)
 	}
 	r.Leave(p)
+}
+
+func TestDrawingBroadcastAndPersistence(t *testing.T) {
+	store := &memoryStore{}
+	r := New("c", Empty(), store)
+	ctx, cancel := context.WithCancel(context.Background())
+	go r.Run(ctx)
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	pl := &Client{Role: Player, Account: "p", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	for _, c := range []*Client{dm, pl} {
+		r.Join(c)
+		<-c.Send
+	}
+	r.Submit(pl, Message{Type: "drawing.add", Payload: json.RawMessage(`{"id":"n","kind":"text","color":"#f5f5f5","x":1,"y":2,"text":"hi"}`)})
+	for _, c := range []*Client{dm, pl} {
+		select {
+		case b := <-c.Send:
+			if !strings.Contains(string(b), `"drawing.add"`) {
+				t.Fatalf("unexpected: %s", b)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("no broadcast")
+		}
+	}
+	cancel()
+	<-r.done
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if len(store.state.Drawings) != 1 {
+		t.Fatalf("not persisted: %+v", store.state)
+	}
+	b, _ := json.Marshal(store.state)
+	var back State
+	if json.Unmarshal(b, &back) != nil || len(back.Drawings) != 1 {
+		t.Fatal("snapshot JSON roundtrip lost drawings")
+	}
 }

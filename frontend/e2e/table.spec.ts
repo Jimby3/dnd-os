@@ -182,6 +182,19 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByRole('button', { name: 'Hide rect 2', exact: true })).toHaveCount(0);
 	await dm.getByRole('button', { name: 'Clear fog', exact: true }).click();
 	await dm.getByRole('alertdialog', { name: 'Confirm clear fog' }).getByRole('button', { name: 'Clear fog' }).click();
+	// Task 320: player note and stroke sync, DM removes the note, map change clears the stroke.
+	await player.getByRole('button', { name: 'Note', exact: true }).click();
+	await player.getByLabel('Note text').fill('Trap here');
+	await player.mouse.click(startX, startY);
+	await expect(dm.getByText('Note: Trap here')).toBeVisible();
+	await dm.getByRole('button', { name: /Remove text/ }).click();
+	await expect(player.getByText('Note: Trap here')).toHaveCount(0);
+	await player.getByRole('button', { name: 'Stroke', exact: true }).click();
+	await player.mouse.move(startX - 60, startY - 60); await player.mouse.down(); await player.mouse.move(startX - 20, startY - 30, { steps: 5 }); await player.mouse.move(startX + 40, startY - 60, { steps: 5 }); await player.mouse.up();
+	await expect(dm.getByText('Stroke 1')).toBeVisible();
+	await player.reload();
+	await expect(player.getByText('Stroke 1')).toBeVisible({ timeout: 15000 });
+	await player.getByRole('button', { name: 'Off', exact: true }).click();
 	await dm.getByRole('button', { name: 'Map', exact: true }).click();
 	await dm.getByRole('button', { name: 'Choose frost-cavern.svg' }).click();
 	await expect(dm.getByLabel('Map URL')).toHaveValue('/maps/frost-cavern.svg');
@@ -189,12 +202,15 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	const mapChange = dm.getByRole('alertdialog', { name: 'Confirm map change' });
 	await expect(mapChange).toBeVisible();
+	await expect(mapChange).toContainText('drawings');
 	await mapChange.getByRole('button', { name: 'Cancel' }).click();
 	await expect(mapChange).toHaveCount(0, { timeout: 5000 });
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(mapChange).toBeVisible();
 	await dm.getByRole('alertdialog', { name: 'Confirm map change' }).getByRole('button', { name: 'Change map' }).click();
 	await expect(dm.getByText('Map set')).toBeVisible();
+	await expect(dm.getByText('Stroke 1')).toHaveCount(0);
+	await expect(player.getByText('Stroke 1')).toHaveCount(0);
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await dm.getByRole('button', { name: 'Select', exact: true }).click();
 	await dm.getByRole('button', { name: 'Tokens', exact: true }).click();

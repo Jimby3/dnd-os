@@ -189,7 +189,11 @@ func (r *Room) Run(ctx context.Context) {
 					out = Event{Rev: event.Rev, Type: "combat.set", Payload: b}
 				} else if c.Role == Player && changesView(event.Type) {
 					state := r.state.ForAccount(Player, c.Account)
-					payload, _ := json.Marshal(map[string]any{"map": state.Map, "tokens": state.Tokens, "visibility": state.Visibility, "exploration": state.Exploration, "walls": state.Walls, "fog": state.Fog})
+					view := map[string]any{"map": state.Map, "tokens": state.Tokens, "visibility": state.Visibility, "exploration": state.Exploration, "walls": state.Walls, "fog": state.Fog}
+					if event.Type == "map.set" {
+						view["drawings"] = state.Drawings
+					}
+					payload, _ := json.Marshal(view)
 					out = Event{Rev: event.Rev, Type: "view.set", Payload: payload}
 				}
 				if out.Type != "" {
