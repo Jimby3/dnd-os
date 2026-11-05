@@ -2,6 +2,8 @@
 
 Self-hosted D&D virtual tabletop.
 
+Character sheet routes and import limits are in [backend/CHARACTERS.md](backend/CHARACTERS.md). Apply Liquibase migration `008_character_sheets.sql` before using them.
+
 ## Stack
 
 - Go backend.

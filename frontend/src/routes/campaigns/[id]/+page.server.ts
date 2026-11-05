@@ -6,7 +6,8 @@ export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 	if (!response.ok) return { campaign: null, members: [], error: data.error ?? 'Could not load campaign', status: response.status, isOwner: false };
 	const isDM = data.members.some((member: { account_id: string; role: string }) => member.account_id === locals.user?.id && member.role === 'dm');
 	const permissions = isDM ? await api(`/api/campaigns/${params.id}/permissions`, cookies.get('session')) : null;
-	return { campaign: data.campaign, members: data.members, error: null, status: 200, isOwner: data.campaign.owner_account_id === locals.user?.id, isDM, permissions: permissions?.data };
+	const sheets = await api(`/api/characters?campaign=${params.id}`, cookies.get('session'));
+	return { campaign: data.campaign, members: data.members, sheets: sheets.response.ok ? sheets.data : [], error: null, status: 200, isOwner: data.campaign.owner_account_id === locals.user?.id, isDM, permissions: permissions?.data };
 };
 export const actions: Actions = { invite: async ({ request, params, cookies, url }) => {
 	const form = await request.formData();

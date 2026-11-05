@@ -13,3 +13,5 @@ databaseChangeLog:
       file: 006_assets.sql
   - include:
       file: 007_dice_physics.sql
+  - include:
+      file: 008_character_sheets.sql
