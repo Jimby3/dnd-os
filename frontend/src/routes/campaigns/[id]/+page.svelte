@@ -21,6 +21,7 @@
 	<div class="error-page"><p class="eyebrow">{data.status === 403 ? 'Access denied' : 'Campaign unavailable'}</p><h1>{data.status === 403 ? 'You are not a member of this campaign' : 'Campaign not found'}</h1><p class="muted">{data.error}</p><Button href="/">Back to my campaigns</Button></div>
 {:else}
 	<div class="campaign-heading"><div><p class="eyebrow">Campaign</p><h1>{data.campaign.name}</h1><p class="muted">{data.members.length} {data.members.length === 1 ? 'member' : 'members'}</p></div><Button href={`/campaigns/${data.campaign.id}/table`}>Open table</Button></div>
+	<section><h2>Character sheets</h2><p><a href="/characters?campaign={data.campaign.id}">Create or import a sheet</a></p><ul>{#each data.sheets as sheet}<li><a href="/characters/{sheet.id}">{sheet.data.name}</a></li>{/each}</ul></section>
 	<div class="content-grid">
 		<section aria-labelledby="members-heading"><div class="section-heading"><h2 id="members-heading">Members</h2><span class="count">{data.members.length}</span></div>
 			{#each [{ label: 'Dungeon Masters', people: dms }, { label: 'Players', people: players }] as group}

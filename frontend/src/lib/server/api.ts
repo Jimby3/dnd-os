@@ -16,6 +16,16 @@ export async function api(path: string, token?: string, body?: unknown, clientIP
 	return { response, data };
 }
 
+export async function apiFile(path: string, token: string | undefined, form: FormData) {
+	const response = await fetch(`${backend}${path}`, {
+		method: 'POST',
+		headers: token ? { Authorization: `Bearer ${token}` } : {},
+		body: form
+	});
+	const data = await response.json().catch(() => ({}));
+	return { response, data };
+}
+
 export function clientIP(request: Request, socketAddress: string) {
 	return request.headers.get('cf-connecting-ip') ?? socketAddress;
 }

@@ -7,6 +7,7 @@
 </script>
 
 <svelte:head><title>My campaigns · dnd-os</title></svelte:head>
+<p><a href="/characters">My character sheets</a></p>
 <div class="heading"><div><p class="eyebrow">Your adventures</p><h1>My campaigns</h1></div><span class="count">{data.campaigns.length} {data.campaigns.length === 1 ? 'campaign' : 'campaigns'}</span></div>
 {#if data.error}
 	<Alert>{data.error}</Alert>
