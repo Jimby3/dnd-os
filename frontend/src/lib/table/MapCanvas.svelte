@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
 	import { newId, topFogAt, type Pen, type State } from './state';
-	let { pen, room, role, send, tool, measureMode = 'none', canMeasure = false, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, hoveredCombatTokenId, selectFog, members = [] }: { pen: Pen; room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }; measureMode?:'none'|'line'|'range'; canMeasure?:boolean; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; hoveredCombatTokenId:string|null; selectFog:(id:string|null)=>void; members?:{account_id:string;display_name:string;role:string}[] } = $props();
+	let { pen, room, role, send, tool, measureMode = 'none', canMeasure = false, canMove = true, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, hoveredCombatTokenId, selectFog, members = [] }: { pen: Pen; room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }; measureMode?:'none'|'line'|'range'; canMeasure?:boolean; canMove?:boolean; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; hoveredCombatTokenId:string|null; selectFog:(id:string|null)=>void; members?:{account_id:string;display_name:string;role:string}[] } = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
 	let app: Pixi.Application;
@@ -19,8 +19,8 @@
 	let assetLayer: Pixi.Container;
 	const assetViews = new Map<string, Pixi.Sprite>();
 	const views = new Map<string, Pixi.Container>();
-	let dragging: { id: string; dx: number; dy: number } | null = null;
-	let draggingAsset: { id:string; dx:number; dy:number } | null = null;
+	let dragging: { id: string; dx: number; dy: number; x:number; y:number } | null = null;
+	let draggingAsset: { id:string; dx:number; dy:number; x:number; y:number } | null = null;
 	// Uploaded asset URLs have no file extension, so Pixi cannot pick a loader from the URL.
 	const textureSource = (url: string) => url.startsWith('/api/assets/') ? { src: url, parser: 'texture' } : url;
 	let pan = false;
@@ -115,23 +115,32 @@
 			let view = views.get(token.id);
 			if (!view) {
 				view = new PIXI.Container();
-				const activeRing = new PIXI.Graphics().circle(0, 0, (room.map?.grid ?? 70) * 0.49).stroke({ color: 0xfacc15, width: 5 });
+				const activeRing = new PIXI.Graphics();
 				activeRing.label = 'active-ring'; activeRing.visible = false;
-				const hoverRing = new PIXI.Graphics().circle(0, 0, (room.map?.grid ?? 70) * 0.54).stroke({ color: 0x7bdcb5, width: 4 });
+				const hoverRing = new PIXI.Graphics();
 				hoverRing.label = 'combat-hover-ring'; hoverRing.visible = false;
-				const disk = new PIXI.Graphics().circle(0, 0, (room.map?.grid ?? 70) * 0.43).fill({ color: 0x334155, alpha: 1 }).stroke({ color: 0xe2e8f0, width: 3 });
+				const disk = new PIXI.Graphics(); disk.label='token-disk';
 				const label = new PIXI.Text({ text: token.name.slice(0, 2).toUpperCase(), style: { fill: 0xffffff, fontSize: (room.map?.grid ?? 70) * 0.25, fontWeight: 'bold' } }); label.anchor.set(0.5);
 				const auraRing = new PIXI.Graphics(); auraRing.label='aura-rings';
 				view.addChild(auraRing, activeRing, hoverRing, disk, label);
 				if (token.image) void PIXI.Assets.load(textureSource(token.image)).then((texture: Pixi.Texture) => {
 					if (!view || view.destroyed) return;
-					const sprite = new PIXI.Sprite(texture); sprite.anchor.set(0.5); sprite.width = sprite.height = (room.map?.grid ?? 70) * 0.82; view.addChild(sprite); disk.visible = false; label.visible = false;
+					const sprite = new PIXI.Sprite(texture); sprite.anchor.set(0.5); sprite.label='token-image'; view.addChild(sprite); disk.visible = false; label.visible = false; redrawTokens();
 				}).catch(() => {});
 				view.eventMode = 'static'; view.cursor = role === 'dm' ? 'grab' : 'grab';
-			view.on('pointerdown', (e) => { if (tool.mode !== 'move' || panTool || spaceDown) return; e.stopPropagation(); selectToken(token.id); const p = world.toLocal(e.global); dragging = { id: token.id, dx: p.x - token.x, dy: p.y - token.y }; });
+			view.on('pointerdown', (e) => { if (!canMove || tool.mode !== 'move' || panTool || spaceDown) return; e.stopPropagation(); selectToken(token.id); const p = world.toLocal(e.global); dragging = { id: token.id, dx: p.x - token.x, dy: p.y - token.y, x:token.x, y:token.y }; });
 				views.set(token.id, view); tokens.addChild(view);
 			}
-			view.position.set(token.x, token.y); view.alpha = role === 'dm' && token.hidden ? 0.4 : 1; view.eventMode = tool.mode === 'move' && !selectFogMode ? 'static' : 'none';
+			view.position.set(token.x, token.y); view.alpha = role === 'dm' && token.hidden ? 0.4 : 1; view.eventMode = canMove && tool.mode === 'move' && !selectFogMode ? 'static' : 'none';
+			const extent=(room.map?.grid||70)*(token.size||1), half=extent/2;
+			const disk=view.children.find((child)=>child.label==='token-disk') as Pixi.Graphics|undefined;
+			disk?.clear().rect(-half*.9,-half*.9,extent*.9,extent*.9).fill({color:0x334155}).stroke({color:0xe2e8f0,width:3});
+			const image=view.children.find((child)=>child.label==='token-image') as Pixi.Sprite|undefined;
+			if(image) image.width=image.height=extent*.9;
+			const active=view.children.find((child)=>child.label==='active-ring') as Pixi.Graphics|undefined;
+			active?.clear().rect(-half,-half,extent,extent).stroke({color:0xfacc15,width:5});
+			const hover=view.children.find((child)=>child.label==='combat-hover-ring') as Pixi.Graphics|undefined;
+			hover?.clear().rect(-half*1.08,-half*1.08,extent*1.08,extent*1.08).stroke({color:0x7bdcb5,width:4});
 			view.visible = role === 'dm' || !token.hidden;
 			const label = view.children.find((child) => child instanceof PIXI.Text) as Pixi.Text | undefined;
 			if (label) label.text = token.name.slice(0, 2).toUpperCase();
@@ -150,14 +159,14 @@
 		for (const [id, view] of assetViews) if (!room.assets[id]) { assetLayer.removeChild(view); view.destroy(); assetViews.delete(id); }
 		for (const asset of Object.values(room.assets)) {
 			const view = assetViews.get(asset.id);
-			if (view) { view.position.set(asset.x, asset.y); view.width = g * asset.width; view.height = g * asset.height; continue; }
+			if (view) { view.position.set(asset.x, asset.y); view.width = view.height = g * asset.size; continue; }
 			void PIXI.Assets.load(textureSource(asset.image)).then((texture: Pixi.Texture) => {
 				if (!room.assets[asset.id] || assetViews.has(asset.id)) return;
 				const sprite = new PIXI.Sprite(texture);
 				sprite.anchor.set(.5);
 				sprite.eventMode = 'static';
 				sprite.cursor = role === 'dm' ? 'grab' : 'default';
-				sprite.on('pointerdown', (e) => { if (role !== 'dm' || tool.mode !== 'move' || panTool || spaceDown) return; e.stopPropagation(); const p = world.toLocal(e.global), a = room.assets[asset.id]; if (a) draggingAsset = { id: a.id, dx: p.x - a.x, dy: p.y - a.y }; });
+				sprite.on('pointerdown', (e) => { if (role !== 'dm' || tool.mode !== 'move' || panTool || spaceDown) return; e.stopPropagation(); const p = world.toLocal(e.global), a = room.assets[asset.id]; if (a) draggingAsset = { id: a.id, dx: p.x - a.x, dy: p.y - a.y, x:a.x, y:a.y }; });
 				assetLayer.addChild(sprite);
 				assetViews.set(asset.id, sprite);
 				redrawAssets();
@@ -165,16 +174,16 @@
 		}
 	}
 	async function loadMap(map: NonNullable<State['map']>) {
-		const key = `${map.url}:${map.width}:${map.height}:${map.grid}`;
+		const key = `${map.url}:${map.width}:${map.height}:${map.grid}:${map.gridVisible}`;
 		try {
 			const texture = await PIXI.Assets.load(textureSource(map.url)) as Pixi.Texture;
-			if (key !== `${room.map?.url}:${room.map?.width}:${room.map?.height}:${room.map?.grid}`) return;
+			if (key !== `${room.map?.url}:${room.map?.width}:${room.map?.height}:${room.map?.grid}:${room.map?.gridVisible}`) return;
 			mapLayer.removeChildren().forEach((child) => child.destroy());
 			const image = new PIXI.Sprite(texture); image.width = map.width; image.height = map.height; mapLayer.addChild(image);
 			const grid = new PIXI.Graphics();
 			const gridSize = map.grid > 0 ? map.grid : 70;
-			for (let x = 0; x <= map.width; x += gridSize) grid.moveTo(x, 0).lineTo(x, map.height);
-			for (let y = 0; y <= map.height; y += gridSize) grid.moveTo(0, y).lineTo(map.width, y);
+			if(map.gridVisible!==false){for (let x = 0; x <= map.width; x += gridSize) grid.moveTo(x, 0).lineTo(x, map.height);
+			for (let y = 0; y <= map.height; y += gridSize) grid.moveTo(0, y).lineTo(map.width, y);}
 			grid.stroke({ color: 0x09111a, alpha: 0.35, width: 1 }); mapLayer.addChild(grid);
 			renderedMap = key;
 			const scale = Math.min(app.screen.width / map.width, app.screen.height / map.height) * 0.96;
@@ -192,7 +201,7 @@
 			mapLayer = new PIXI.Container(); previewLayer=new PIXI.Container(); assetLayer=new PIXI.Container(); world.addChild(mapLayer,previewLayer);
 			fog = new PIXI.Graphics(); fogPreview = new PIXI.Graphics(); fogHighlight=new PIXI.Graphics();exploredShade=new PIXI.Graphics();wallGraphics=new PIXI.Graphics();tokens = new PIXI.Container(); measurementsLayer=new PIXI.Container(); ink = new PIXI.Container(); world.addChild(assetLayer, tokens, fog, exploredShade, wallGraphics, fogPreview, fogHighlight, ink, measurementsLayer);
 			instance.stage.eventMode = 'static'; instance.stage.hitArea = instance.screen;
-			instance.stage.on('pointerdown', (e) => { const p=world.toLocal(e.global);if(measureMode!=='none'&&canMeasure){measureStart=[p.x,p.y];measureLastSent=0;return;}if(pen.tool!=='off'&&!panTool&&!spaceDown){if(pen.tool==='stroke')stroke=[[p.x,p.y]];else if(pen.text.trim())send('drawing.add',{id:newId(),kind:'text',color:pen.color,x:p.x,y:p.y,text:pen.text.trim()});return;}if(selectFogMode){selectFog(topFogAt(room.fog,p.x,p.y));return;}if(tool.mode==='move'&&!panTool&&!spaceDown){const token=Object.values(room.tokens).find((item)=>Math.hypot(item.x-p.x,item.y-p.y)<(room.map?.grid??70)*.45);if(token){selectToken(token.id);return;}}selectToken(null); last = { x: e.global.x, y: e.global.y }; pan = panTool || spaceDown; if (tool.mode !== 'move' && !spaceDown) { fogStart = [p.x,p.y]; last = { x: e.global.x, y: e.global.y }; } });
+			instance.stage.on('pointerdown', (e) => { const p=world.toLocal(e.global);if(measureMode!=='none'&&canMeasure){measureStart=[p.x,p.y];measureLastSent=0;return;}if(pen.tool!=='off'&&!panTool&&!spaceDown){if(pen.tool==='stroke')stroke=[[p.x,p.y]];else if(pen.text.trim())send('drawing.add',{id:newId(),kind:'text',color:pen.color,x:p.x,y:p.y,text:pen.text.trim()});return;}if(selectFogMode){selectFog(topFogAt(room.fog,p.x,p.y));return;}if(tool.mode==='move'&&!panTool&&!spaceDown){const asset=role==='dm'&&Object.values(room.assets).find((item)=>Math.abs(item.x-p.x)<(room.map?.grid||70)*item.size/2 && Math.abs(item.y-p.y)<(room.map?.grid||70)*item.size/2);if(asset){draggingAsset={id:asset.id,dx:p.x-asset.x,dy:p.y-asset.y,x:asset.x,y:asset.y};return;}const token=Object.values(room.tokens).find((item)=>Math.abs(item.x-p.x)<(room.map?.grid||70)*(item.size||1)/2 && Math.abs(item.y-p.y)<(room.map?.grid||70)*(item.size||1)/2);if(token){selectToken(token.id);if(canMove)dragging={id:token.id,dx:p.x-token.x,dy:p.y-token.y,x:token.x,y:token.y};return;}}selectToken(null); last = { x: e.global.x, y: e.global.y }; pan = panTool || spaceDown; if (tool.mode !== 'move' && !spaceDown) { fogStart = [p.x,p.y]; last = { x: e.global.x, y: e.global.y }; } });
 			instance.stage.on('globalpointermove', (e) => {
 				if (stroke) { const p = world.toLocal(e.global), q = stroke[stroke.length - 1]; if (stroke.length < 500 && Math.hypot(p.x - q[0], p.y - q[1]) > 2) { stroke.push([p.x, p.y]); fogPreview.clear(); fogPreview.poly(stroke.flat(), false).stroke({ color: Number.parseInt(pen.color.slice(1), 16), width: pen.width, cap: 'round', join: 'round' }); } return; }
 				if (measureStart) {const now=Date.now();if(now-measureLastSent>=40){const p=world.toLocal(e.global);send('measure.set',{kind:measureMode,points:[measureStart,[p.x,p.y]]});measureLastSent=now;}}
@@ -203,7 +212,7 @@
 				else if (pan) { world.x += e.global.x - last.x; world.y += e.global.y - last.y; last = { x: e.global.x, y: e.global.y }; }
 			});
 			instance.stage.on('pointertap', (e) => { if (selectFogMode) return;if (tool.mode !== 'move' && tool.shape === 'poly') { const p = world.toLocal(e.global);const first=polygonPoints[0];if(first&&polygonPoints.length>2&&Math.hypot(p.x-first[0],p.y-first[1])<14/zoom){send('fog.add',{id:newId(),mode:tool.mode,shape:'poly',points:polygonPoints});polygonPoints=[];fogPreview.clear();return;}polygonPoints.push([p.x,p.y]); } });
-			const end = (e: Pixi.FederatedPointerEvent) => { if (stroke) { if (stroke.length > 1) send('drawing.add', { id: newId(), kind: 'stroke', color: pen.color, width: pen.width, points: stroke }); stroke = null; fogPreview.clear(); return; } if(measureStart){clearActiveMeasurement();} else if (draggingAsset) { const asset = room.assets[draggingAsset.id]; if (asset) send("asset.update", { id: asset.id, x: asset.x, y: asset.y }); draggingAsset = null; } else if (dragging) { const token = room.tokens[dragging.id], g = room.map?.grid || 70; if (token) { token.x = (Math.floor(token.x / g) + 0.5) * g; token.y = (Math.floor(token.y / g) + 0.5) * g; send('token.move', { id: token.id, x: token.x, y: token.y }); } dragging = null; redrawTokens(); } else if (fogStart && tool.mode === 'wall') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.hypot(p.x-fogStart[0],p.y-fogStart[1]) > 5) send('wall.add',{id:newId(),x1:fogStart[0],y1:fogStart[1],x2:p.x,y2:p.y}); } else if (fogStart && (tool.mode === 'reveal'||tool.mode==='hide') && tool.shape === 'rect') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.abs(p.x-fogStart[0])+Math.abs(p.y-fogStart[1]) > 5) send('fog.add', { id: newId(), mode: tool.mode, shape: 'rect', points: [fogStart, [p.x,p.y]] }); } fogStart = null; fogPreview.clear(); pan = false; };
+			const end = (e: Pixi.FederatedPointerEvent) => { if (stroke) { if (stroke.length > 1) send('drawing.add', { id: newId(), kind: 'stroke', color: pen.color, width: pen.width, points: stroke }); stroke = null; fogPreview.clear(); return; } if(measureStart){clearActiveMeasurement();} else if (draggingAsset) { const asset = room.assets[draggingAsset.id]; if (asset) {const {x,y}=asset;asset.x=draggingAsset.x;asset.y=draggingAsset.y;send('asset.update',{id:asset.id,x,y});redrawAssets();} draggingAsset = null; } else if (dragging) { const token = room.tokens[dragging.id]; if (token) {const {x,y}=token;token.x=dragging.x;token.y=dragging.y;send('token.move',{id:token.id,x,y});} dragging = null; redrawTokens(); } else if (fogStart && tool.mode === 'wall') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.hypot(p.x-fogStart[0],p.y-fogStart[1]) > 5) send('wall.add',{id:newId(),x1:fogStart[0],y1:fogStart[1],x2:p.x,y2:p.y}); } else if (fogStart && (tool.mode === 'reveal'||tool.mode==='hide') && tool.shape === 'rect') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.abs(p.x-fogStart[0])+Math.abs(p.y-fogStart[1]) > 5) send('fog.add', { id: newId(), mode: tool.mode, shape: 'rect', points: [fogStart, [p.x,p.y]] }); } fogStart = null; fogPreview.clear(); pan = false; };
 			instance.stage.on('pointerup', end); instance.stage.on('pointerupoutside', end);
 			window.addEventListener('pointerup', clearActiveMeasurement);
 			window.addEventListener('pointercancel', clearActiveMeasurement);
@@ -223,7 +232,7 @@
 		})();
 		return () => { dead = true; window.removeEventListener('table-zoom',zoomEvent);window.removeEventListener('table-fit',fitEvent);window.removeEventListener('table-map-preview',previewEvent);window.removeEventListener('table-map-preview-clear',clearPreviewEvent);window.removeEventListener('table-center',centerEvent);window.removeEventListener('pointerup',clearActiveMeasurement);window.removeEventListener('pointercancel',clearActiveMeasurement);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);if(app){app.canvas.removeEventListener('touchmove',touchMove);app.canvas.removeEventListener('touchend',touchEnd);app.canvas.removeEventListener('touchcancel',touchEnd);app.destroy(true, { children: true });} };
 	});
-	$effect(() => { const hover=hoveredFogId,selected=selectedFogId,combatHover=hoveredCombatTokenId,measurements=room.measurements;if (ready) { const map = room.map; if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}`) void loadMap(map); drawFog(); drawInk(); redrawTokens();redrawAssets();drawMeasurements();void hover;void selected;void combatHover;void measurements; } });
+	$effect(() => { const hover=hoveredFogId,selected=selectedFogId,combatHover=hoveredCombatTokenId,measurements=room.measurements;if (ready) { const map = room.map; if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}:${map.gridVisible}`) void loadMap(map); drawFog(); drawInk(); redrawTokens();redrawAssets();drawMeasurements();void hover;void selected;void combatHover;void measurements; } });
 	let selectedToken = $derived(selectedId ? room.tokens[selectedId] : undefined);
 	$effect(()=>{if(selectedToken){hp=selectedToken.currentHp??0;maxHp=selectedToken.maxHp??0;lightRadius=selectedToken.lightRadius??0;visionRadius=selectedToken.visionRadius??0;}});
 </script>

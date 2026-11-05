@@ -188,13 +188,13 @@ func TestAssetPlacementEvents(t *testing.T) {
 	if _, err := Apply(&s, Player, "player", add); err == nil {
 		t.Fatal("player placed an asset")
 	}
-	if _, err := Apply(&s, DM, "dm", Message{Type: "asset.update", Payload: json.RawMessage(`{"id":"placement","width":2,"height":3}`)}); err != nil {
+	if _, err := Apply(&s, DM, "dm", Message{Type: "asset.update", Payload: json.RawMessage(`{"id":"placement","size":3}`)}); err != nil {
 		t.Fatal(err)
 	}
-	if p := s.Assets["placement"]; p.Width != 2 || p.Height != 3 {
+	if p := s.Assets["placement"]; p.Size != 3 {
 		t.Fatalf("updated size: %+v", p)
 	}
-	if _, err := Apply(&s, DM, "dm", Message{Type: "asset.update", Payload: json.RawMessage(`{"id":"placement","width":21}`)}); err == nil {
+	if _, err := Apply(&s, DM, "dm", Message{Type: "asset.update", Payload: json.RawMessage(`{"id":"placement","size":0}`)}); err == nil {
 		t.Fatal("oversized placement accepted")
 	}
 	if _, err := Apply(&s, DM, "dm", Message{Type: "asset.remove", Payload: json.RawMessage(`{"id":"placement"}`)}); err != nil {
@@ -221,6 +221,124 @@ func TestAssetPlacementsPersistAndSync(t *testing.T) {
 	}
 	if got := loaded.For(Player).Assets["p1"]; got.AssetID != "a1" || got.Image != "/asset?a=1" {
 		t.Fatalf("player snapshot lost asset: %+v", got)
+	}
+}
+
+func TestGridSettingsAndSizing(t *testing.T) {
+	var legacy struct {
+		Map   Map            `json:"map"`
+		Asset AssetPlacement `json:"asset"`
+		Token Token          `json:"token"`
+	}
+	if err := json.Unmarshal([]byte(`{"map":{"url":"old","width":100,"height":100,"grid":10},"asset":{"id":"old","width":2,"height":3},"token":{"id":"old"}}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if !legacy.Map.GridVisible || !legacy.Map.Snap || legacy.Asset.Size != 3 || legacy.Token.Size != 1 {
+		t.Fatalf("legacy defaults: %+v", legacy)
+	}
+	s := Empty()
+	apply := func(role Role, kind, data string) (Event, error) {
+		return Apply(&s, role, "player", Message{Type: kind, Payload: json.RawMessage(data)})
+	}
+	if _, err := apply(DM, "map.set", `{"url":"map","width":100,"height":100,"grid":10}`); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Map.Snap || !s.Map.GridVisible {
+		t.Fatalf("map defaults: %+v", s.Map)
+	}
+	s.Fog = []Fog{{ID: "f", Mode: "reveal", Shape: "rect", Points: [][]float64{{0, 0}, {20, 20}}}}
+	s.Drawings = []Drawing{{ID: "d", Kind: "text", Color: "#f5f5f5", Text: "note"}}
+	if _, err := apply(DM, "token.add", `{"id":"t","name":"Hero","x":15,"y":15,"ownerAccountId":"player","visionRadius":10}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Tokens["t"]; got.Size != 1 || got.X != 15 {
+		t.Fatalf("token default: %+v", got)
+	}
+	if _, err := apply(Player, "map.settings", `{"snap":false}`); err == nil {
+		t.Fatal("player changed map settings")
+	}
+	if _, err := apply(DM, "map.settings", `{"snap":false,"gridVisible":false}`); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Fog) != 1 || len(s.Drawings) != 1 {
+		t.Fatal("settings cleared map content")
+	}
+	if _, err := apply(Player, "token.move", `{"id":"t","x":19,"y":19}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Tokens["t"]; got.X != 19 || got.Y != 19 {
+		t.Fatalf("snap off: %+v", got)
+	}
+	if _, err := apply(DM, "map.settings", `{"snap":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if s.Tokens["t"].X != 19 {
+		t.Fatal("settings moved existing token")
+	}
+	if event, err := apply(Player, "token.move", `{"id":"t","x":19,"y":19}`); err != nil {
+		t.Fatal(err)
+	} else if s.Tokens["t"].X != 15 || !strings.Contains(string(event.Payload), `"x":15`) {
+		t.Fatalf("player move did not broadcast snap: %+v", event)
+	}
+	if event, err := apply(DM, "token.update", `{"id":"t","size":2}`); err != nil {
+		t.Fatal(err)
+	} else if s.Tokens["t"].X != 20 || !strings.Contains(string(event.Payload), `"x":20`) {
+		t.Fatalf("even resize: %+v", event)
+	}
+	if _, err := apply(DM, "token.update", `{"id":"t","size":3}`); err != nil || s.Tokens["t"].X != 25 {
+		t.Fatalf("odd resize: %+v %v", s.Tokens["t"], err)
+	}
+	if _, err := apply(DM, "token.move", `{"id":"t","x":99,"y":99}`); err != nil || s.Tokens["t"].X != 85 {
+		t.Fatalf("edge clamp: %+v %v", s.Tokens["t"], err)
+	}
+	for _, data := range []string{`{"id":"t","size":0}`, `{"id":"t","size":null}`, `{"id":"t","size":1.5}`, `{"id":"t","size":11}`} {
+		if _, err := apply(DM, "token.update", data); err == nil {
+			t.Fatalf("accepted invalid size %s", data)
+		}
+	}
+	if _, err := apply(DM, "asset.add", `{"id":"a","asset_id":"image","kind":"prop","image":"/image","x":15,"y":15,"size":2}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Assets["a"]; got.Size != 2 || got.X != 20 {
+		t.Fatalf("prop size: %+v", got)
+	}
+	if _, err := apply(DM, "asset.update", `{"id":"a","size":null}`); err == nil {
+		t.Fatal("null placement size accepted")
+	}
+	if _, err := apply(DM, "map.settings", `{"snap":false}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := apply(DM, "asset.update", `{"id":"a","x":18,"y":19}`); err != nil || s.Assets["a"].X != 18 {
+		t.Fatalf("free placement move: %+v %v", s.Assets["a"], err)
+	}
+	if _, err := apply(DM, "map.settings", `{"snap":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if s.Assets["a"].X != 18 {
+		t.Fatal("settings moved existing placement")
+	}
+	if _, err := apply(DM, "map.settings", `{"grid":40}`); err == nil {
+		t.Fatal("grid increase made existing objects too large")
+	}
+	if _, err := apply(DM, "map.settings", `{"grid":20}`); err != nil {
+		t.Fatal(err)
+	}
+	if s.Map.Grid != 20 {
+		t.Fatal("grid size did not update")
+	}
+	if _, err := apply(DM, "map.settings", `{"gridVisible":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Map.GridVisible || !s.Map.Snap {
+		t.Fatal("settings changed unexpectedly")
+	}
+	b, _ := json.Marshal(s)
+	var loaded State
+	if err := json.Unmarshal(b, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if !loaded.Map.GridVisible || !loaded.Map.Snap || loaded.Tokens["t"].Size != 3 || loaded.Assets["a"].Size != 2 {
+		t.Fatalf("snapshot recovery: %+v", loaded)
 	}
 }
 

@@ -1,9 +1,9 @@
-export type MapData = { url: string; width: number; height: number; grid: number; feetPerGrid: number; asset_id?: string };
+export type MapData = { url: string; width: number; height: number; grid: number; feetPerGrid: number; gridVisible?: boolean; snap?: boolean; asset_id?: string };
 export type Aura = { radius: number; color: string };
-export type Token = { id: string; name: string; x: number; y: number; hidden: boolean; image?: string; ownerAccountId?: string; currentHp?: number; maxHp?: number; lightRadius?: number; visionRadius?: number; auras?: Aura[] };
+export type Token = { id: string; name: string; x: number; y: number; size?: number; hidden: boolean; image?: string; ownerAccountId?: string; currentHp?: number; maxHp?: number; lightRadius?: number; visionRadius?: number; auras?: Aura[] };
 export type Wall = { id: string; x1: number; y1: number; x2: number; y2: number };
 export type Cell = { x: number; y: number };
-export type AssetPlacement = { id: string; asset_id: string; kind: 'effect' | 'prop'; image: string; x: number; y: number; width: number; height: number };
+export type AssetPlacement = { id: string; asset_id: string; kind: 'effect' | 'prop'; image: string; x: number; y: number; size: number };
 export type Measurement = { id: string; owner: string; kind: 'line' | 'range'; points: [number, number][]; feet: number; radius?: number };
 export type Fog = { id: string; mode: 'reveal' | 'hide'; shape: 'rect' | 'poly'; points: number[][] };
 export type Drawing = { id: string; kind: 'stroke' | 'text'; color: string; width?: number; points?: number[][]; x?: number; y?: number; text?: string };
@@ -28,7 +28,7 @@ export function topFogAt(shapes: Fog[], x: number, y: number) {
 export const clampZoom = (zoom: number) => Math.max(.25, Math.min(4, zoom));
 export function fitView(screenWidth: number, screenHeight: number, map: MapData) { const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * .96; return { scale, x:(screenWidth-map.width*scale)/2, y:(screenHeight-map.height*scale)/2 }; }
 export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, assets: {}, fog: [], drawings: [], walls: [], visibility: [], exploration: [], combat: { round: 0, active: '', entries: [] }, rolls: [], moreRolls: false, lastRoll: null, secret: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {}, measurements: [] });
-const mapDefaults = (map: MapData | null | undefined): MapData | null => map ? { ...map, feetPerGrid: map.feetPerGrid ?? 5 } : null;
+const mapDefaults = (map: MapData | null | undefined): MapData | null => map ? { ...map, feetPerGrid: map.feetPerGrid ?? 5, gridVisible: map.gridVisible ?? true, snap: map.snap ?? true } : null;
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
 	bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -95,6 +95,7 @@ export function applyEvent(state: State, event: Event): boolean {
 		case 'drawing.add': state.drawings = [...state.drawings, p]; break;
 		case 'drawing.remove': state.drawings = state.drawings.filter((d) => d.id !== p.id); break;
 		case 'map.set': state.map = mapDefaults(p); state.drawings = []; state.walls = []; state.exploration = []; state.visibility = []; state.measurements = []; break;
+		case 'map.settings': state.map = mapDefaults(p); break;
 		case 'combat.set': state.combat = p; state.combatError = ''; break;
 		default: state.needsSync = true; return false;
 	}

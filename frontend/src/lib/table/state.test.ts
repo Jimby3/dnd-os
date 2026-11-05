@@ -47,6 +47,23 @@ describe('table state', () => {
 		clearMeasurement(s,'m');
 		expect(s.measurements).toEqual([]);
 	});
+	it('applies grid settings and accepted sizes, then recovers a missed revision', () => {
+		const s = emptyState();
+		applySnapshot(s, { rev: 1, map: { url:'/map', width:100, height:100, grid:10 } as any, tokens: { t: { id:'t', name:'Hero', x:15, y:15, hidden:false } } });
+		expect(s.map).toMatchObject({ gridVisible:true, snap:true });
+		expect(applyEvent(s, { type:'map.settings', rev:2, payload:{ ...s.map, gridVisible:false, snap:false } })).toBe(true);
+		expect(applyEvent(s, { type:'token.update', rev:3, payload:{ id:'t', size:2, x:20, y:20 } })).toBe(true);
+		expect(s.tokens.t).toMatchObject({ size:2, x:20, y:20 });
+		expect(applyEvent(s, { type:'asset.add', rev:4, payload:{ id:'p', kind:'prop', size:2, x:40, y:40 } })).toBe(true);
+		expect(applyEvent(s, { type:'asset.update', rev:5, payload:{ id:'p', size:3, x:45, y:45 } })).toBe(true);
+		expect(s.assets.p).toMatchObject({ size:3, x:45 });
+		expect(applyEvent(s, { type:'map.settings', rev:7, payload:{ grid:20 } })).toBe(false);
+		applySnapshot(s, { rev:7, map:{ url:'/map', width:100, height:100, grid:20, feetPerGrid:5, gridVisible:true, snap:true }, tokens:{ t:{ id:'t', name:'Hero', x:25, y:25, size:2, hidden:false } }, assets:{ p:{ id:'p', asset_id:'a', kind:'prop', image:'/a', x:40, y:40, size:3 } } });
+		expect(s.needsSync).toBe(false);
+		expect(s.map).toMatchObject({ grid:20, gridVisible:true, snap:true });
+		expect(s.tokens.t.size).toBe(2);
+		expect(s.assets.p.size).toBe(3);
+	});
 	it('labels, hit-tests, and clamps table view values', () => {
 		const shapes = [{ id:'a',mode:'reveal' as const,shape:'rect' as const,points:[[0,0],[20,20]] }, { id:'b',mode:'hide' as const,shape:'poly' as const,points:[[0,0],[20,0],[20,20],[0,20]] }];
 		expect(fogLabel(shapes[0], 2)).toBe('Reveal rect 3'); expect(topFogAt(shapes, 10, 10)).toBe('b'); expect(topFogAt(shapes, 30, 30)).toBeNull();

@@ -24,12 +24,14 @@ type Map struct {
 	Height      float64 `json:"height"`
 	Grid        float64 `json:"grid"`
 	FeetPerGrid float64 `json:"feetPerGrid"`
+	GridVisible bool    `json:"gridVisible"`
+	Snap        bool    `json:"snap"`
 }
 
 // UnmarshalJSON defaults feetPerGrid to 5 for maps saved before the field existed.
 func (m *Map) UnmarshalJSON(data []byte) error {
 	type plain Map
-	v := plain{FeetPerGrid: 5}
+	v := plain{FeetPerGrid: 5, GridVisible: true, Snap: true}
 	if err := json.Unmarshal(data, &v); err != nil {
 		return err
 	}
@@ -42,6 +44,7 @@ type Token struct {
 	Name           string  `json:"name"`
 	X              float64 `json:"x"`
 	Y              float64 `json:"y"`
+	Size           int     `json:"size"`
 	Hidden         bool    `json:"hidden"`
 	Image          string  `json:"image,omitempty"`
 	AssetID        string  `json:"asset_id,omitempty"`
@@ -55,7 +58,7 @@ type Token struct {
 
 func (t *Token) UnmarshalJSON(data []byte) error {
 	type tokenJSON Token
-	value := tokenJSON{Auras: []Aura{}}
+	value := tokenJSON{Auras: []Aura{}, Size: 1}
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
@@ -94,9 +97,33 @@ type AssetPlacement struct {
 	Image   string  `json:"image"`
 	X       float64 `json:"x"`
 	Y       float64 `json:"y"`
-	Width   float64 `json:"width"`
-	Height  float64 `json:"height"`
+	Size    int     `json:"size"`
 }
+
+func (p *AssetPlacement) UnmarshalJSON(data []byte) error {
+	type plain AssetPlacement
+	v := struct {
+		plain
+		Width  float64 `json:"width"`
+		Height float64 `json:"height"`
+	}{plain: plain{Size: 1}}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if _, hasSize := fields["size"]; !hasSize {
+		v.Size = int(math.Ceil(math.Max(v.Width, v.Height)))
+		if v.Size < 1 {
+			v.Size = 1
+		}
+	}
+	*p = AssetPlacement(v.plain)
+	return nil
+}
+
 type Drawing struct {
 	ID     string      `json:"id"`
 	Kind   string      `json:"kind"`
@@ -386,49 +413,53 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 	switch msg.Type {
 	case "asset.add":
 		var p AssetPlacement
-		if decode(&p) != nil || p.ID == "" || p.AssetID == "" || p.Image == "" || (p.Kind != "effect" && p.Kind != "prop") || p.Width < 1 || p.Height < 1 || p.Width > 20 || p.Height > 20 {
+		if decode(&p) != nil || invalidNull(value, "size") || p.ID == "" || p.AssetID == "" || p.Image == "" || (p.Kind != "effect" && p.Kind != "prop") || !validSize(s.Map, p.Size) || !finite(p.X) || !finite(p.Y) {
 			return Event{}, errors.New("invalid asset placement")
 		}
 		if _, ok := s.Assets[p.ID]; ok {
 			return Event{}, errors.New("asset placement already exists")
 		}
-		p.X, p.Y = snapAssetPosition(s, p.X, p.Y)
+		p.X, p.Y = place(s.Map, p.X, p.Y, p.Size)
+		if s.Map == nil {
+			p.X, p.Y = (math.Floor(p.X/70)+.5)*70, (math.Floor(p.Y/70)+.5)*70
+		}
 		s.Assets[p.ID] = p
 		payload = p
 	case "asset.update":
 		var p struct {
-			ID     string   `json:"id"`
-			X      *float64 `json:"x,omitempty"`
-			Y      *float64 `json:"y,omitempty"`
-			Width  *float64 `json:"width,omitempty"`
-			Height *float64 `json:"height,omitempty"`
+			ID   string   `json:"id"`
+			X    *float64 `json:"x,omitempty"`
+			Y    *float64 `json:"y,omitempty"`
+			Size *int     `json:"size,omitempty"`
 		}
-		if decode(&p) != nil || p.ID == "" {
+		if decode(&p) != nil || invalidNull(value, "size") || p.ID == "" {
 			return Event{}, errors.New("invalid asset update")
 		}
 		item, ok := s.Assets[p.ID]
 		if !ok {
 			return Event{}, errors.New("asset placement not found")
 		}
-		if p.Width != nil {
-			if *p.Width < 1 || *p.Width > 20 {
+		if p.Size != nil {
+			if !validSize(s.Map, *p.Size) {
 				return Event{}, errors.New("invalid asset size")
 			}
-			item.Width = *p.Width
-		}
-		if p.Height != nil {
-			if *p.Height < 1 || *p.Height > 20 {
-				return Event{}, errors.New("invalid asset size")
-			}
-			item.Height = *p.Height
+			item.Size = *p.Size
 		}
 		if p.X != nil {
-			item.X, _ = snapAssetPosition(s, *p.X, item.Y)
-			p.X = &item.X
+			item.X = *p.X
 		}
 		if p.Y != nil {
-			_, item.Y = snapAssetPosition(s, item.X, *p.Y)
-			p.Y = &item.Y
+			item.Y = *p.Y
+		}
+		if !finite(item.X) || !finite(item.Y) {
+			return Event{}, errors.New("invalid asset position")
+		}
+		if p.Size != nil || p.X != nil || p.Y != nil {
+			item.X, item.Y = place(s.Map, item.X, item.Y, item.Size)
+			if s.Map == nil {
+				item.X, item.Y = (math.Floor(item.X/70)+.5)*70, (math.Floor(item.Y/70)+.5)*70
+			}
+			p.X, p.Y = &item.X, &item.Y
 		}
 		s.Assets[p.ID] = item
 		payload = p
@@ -451,7 +482,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 	case "token.add":
 		var t Token
-		if decode(&t) != nil || t.ID == "" || t.Name == "" || t.MaxHP < 0 || t.CurrentHP < 0 || t.CurrentHP > t.MaxHP || !validRadius(t.LightRadius) || !validRadius(t.VisionRadius) || !validAuras(t.Auras) {
+		if decode(&t) != nil || invalidNull(value, "size") || t.ID == "" || t.Name == "" || !finite(t.X) || !finite(t.Y) || !validSize(s.Map, t.Size) || t.MaxHP < 0 || t.CurrentHP < 0 || t.CurrentHP > t.MaxHP || !validRadius(t.LightRadius) || !validRadius(t.VisionRadius) || !validAuras(t.Auras) {
 			return Event{}, errors.New("invalid token")
 		}
 		if t.Auras == nil {
@@ -460,6 +491,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if _, ok := s.Tokens[t.ID]; ok {
 			return Event{}, errors.New("token already exists")
 		}
+		t.X, t.Y = place(s.Map, t.X, t.Y, t.Size)
 		s.Tokens[t.ID] = t
 		payload = t
 	case "token.move":
@@ -475,12 +507,15 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if !ok || (role == Player && (t.Hidden || !s.visibleToken(account, t))) {
 			return Event{}, errors.New("token not found")
 		}
-		t.X, t.Y = p.X, p.Y
+		t.X, t.Y = place(s.Map, p.X, p.Y, t.Size)
+		p.X, p.Y = t.X, t.Y
 		s.Tokens[p.ID] = t
 		payload = p
 	case "token.update":
 		var p struct {
 			ID             string   `json:"id"`
+			X              *float64 `json:"x,omitempty"`
+			Y              *float64 `json:"y,omitempty"`
 			Name           *string  `json:"name,omitempty"`
 			Hidden         *bool    `json:"hidden,omitempty"`
 			Image          *string  `json:"image,omitempty"`
@@ -490,8 +525,9 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 			LightRadius    *float64 `json:"lightRadius,omitempty"`
 			VisionRadius   *float64 `json:"visionRadius,omitempty"`
 			Auras          *[]Aura  `json:"auras,omitempty"`
+			Size           *int     `json:"size,omitempty"`
 		}
-		if decode(&p) != nil || p.ID == "" {
+		if decode(&p) != nil || invalidNull(value, "size") || p.ID == "" {
 			return Event{}, errors.New("invalid token update")
 		}
 		t, ok := s.Tokens[p.ID]
@@ -524,6 +560,25 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 		if p.Auras != nil {
 			t.Auras = *p.Auras
+		}
+		if p.X != nil {
+			t.X = *p.X
+		}
+		if p.Y != nil {
+			t.Y = *p.Y
+		}
+		if !finite(t.X) || !finite(t.Y) {
+			return Event{}, errors.New("invalid token position")
+		}
+		if p.Size != nil {
+			if !validSize(s.Map, *p.Size) {
+				return Event{}, errors.New("invalid token size")
+			}
+			t.Size = *p.Size
+		}
+		if p.X != nil || p.Y != nil || p.Size != nil {
+			t.X, t.Y = place(s.Map, t.X, t.Y, t.Size)
+			p.X, p.Y = &t.X, &t.Y
 		}
 		if t.Auras == nil {
 			t.Auras = []Aura{}
@@ -662,6 +717,48 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		s.Drawings = []Drawing{}
 		s.Explored = map[string]map[string]bool{}
 		payload = m
+	case "map.settings":
+		if s.Map == nil {
+			return Event{}, errors.New("map is not set")
+		}
+		var p struct {
+			Grid        *float64 `json:"grid"`
+			GridVisible *bool    `json:"gridVisible"`
+			Snap        *bool    `json:"snap"`
+		}
+		if decode(&p) != nil || (p.Grid == nil && p.GridVisible == nil && p.Snap == nil) {
+			return Event{}, errors.New("invalid map settings")
+		}
+		for key := range value {
+			if key != "grid" && key != "gridVisible" && key != "snap" {
+				return Event{}, errors.New("invalid map settings")
+			}
+		}
+		m := *s.Map
+		if p.Grid != nil {
+			if !finite(*p.Grid) || *p.Grid <= 0 {
+				return Event{}, errors.New("invalid grid size")
+			}
+			m.Grid = *p.Grid
+		}
+		if p.GridVisible != nil {
+			m.GridVisible = *p.GridVisible
+		}
+		if p.Snap != nil {
+			m.Snap = *p.Snap
+		}
+		for _, token := range s.Tokens {
+			if !validSize(&m, token.Size) {
+				return Event{}, errors.New("grid size does not fit tokens")
+			}
+		}
+		for _, asset := range s.Assets {
+			if !validSize(&m, asset.Size) {
+				return Event{}, errors.New("grid size does not fit placements")
+			}
+		}
+		*s.Map = m
+		payload = m
 	default:
 		return Event{}, fmt.Errorf("unknown message type %q", msg.Type)
 	}
@@ -670,7 +767,10 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 	return Event{Rev: s.Rev, Type: msg.Type, Payload: b}, nil
 }
 
-func finite(v float64) bool      { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+func invalidNull(value map[string]json.RawMessage, key string) bool {
+	return string(value[key]) == "null"
+}
 func validRadius(v float64) bool { return finite(v) && v >= 0 }
 func validAuras(auras []Aura) bool {
 	for _, a := range auras {
@@ -691,10 +791,36 @@ func (s State) visibleToken(account string, t Token) bool {
 	return visible[cellKey(int(math.Floor(t.X/visionCell)), int(math.Floor(t.Y/visionCell)))]
 }
 
-func snapAssetPosition(s *State, x, y float64) (float64, float64) {
-	grid := 70.0
-	if s.Map != nil && s.Map.Grid > 0 {
-		grid = s.Map.Grid
+func validSize(m *Map, size int) bool {
+	if size < 1 {
+		return false
 	}
-	return (math.Floor(x/grid) + .5) * grid, (math.Floor(y/grid) + .5) * grid
+	if m == nil {
+		return true
+	}
+	grid := m.Grid
+	if grid <= 0 {
+		grid = 70
+	}
+	return float64(size)*grid <= m.Width && float64(size)*grid <= m.Height
+}
+
+func place(m *Map, x, y float64, size int) (float64, float64) {
+	if m == nil {
+		return x, y
+	}
+	grid := m.Grid
+	if grid <= 0 {
+		grid = 70
+	}
+	axis := func(v, bound float64) float64 {
+		half := float64(size) * grid / 2
+		if m.Snap {
+			index := math.Floor((v-half)/grid + .5)
+			index = math.Max(0, math.Min(index, math.Floor((bound-float64(size)*grid)/grid)))
+			return index*grid + half
+		}
+		return math.Max(half, math.Min(v, bound-half))
+	}
+	return axis(x, m.Width), axis(y, m.Height)
 }

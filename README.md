@@ -46,6 +46,11 @@ bundled sample map or enter a map URL, add preset tokens, and draw fog.
 The DM uses the left tool rail for map, token, and fog controls. The view
 buttons at the lower right zoom or fit the map. Fog undo removes the last
 shape, and the fog list can remove one shape. Players can move visible tokens.
+The DM can show or hide the grid, turn position snapping on or off, and change
+grid spacing without replacing the map. Tokens, props, and spell effects use
+square sizes in grid squares. The DM can resize a selected object in the rail.
+The server keeps each object inside the map and sends its accepted position to
+all viewers. Existing maps start with the grid and snapping on.
 The initiative tracker syncs turns and conditions with players in real time.
 
 ## Apply database migrations

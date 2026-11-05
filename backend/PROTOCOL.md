@@ -27,9 +27,9 @@ Clients send JSON objects with `type` and `payload` fields:
 
 | Type | Payload | Permission |
 | --- | --- | --- |
-| `token.add` | `{id,name,x,y,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image` |
+| `token.add` | `{id,name,x,y,size?,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image` |
 | `token.move` | `{id,x,y}` | DM or player with `token.move`, visible token only |
-| `token.update` | `{id,name,hidden,image,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM |
+| `token.update` | `{id,name?,x?,y?,size?,hidden?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM |
 | `token.remove` | `{id}` | DM |
 | `fog.add` | `{id,mode,shape,points}` | DM |
 | `fog.clear` | `{}` | DM |
@@ -38,9 +38,10 @@ Clients send JSON objects with `type` and `payload` fields:
 | `wall.remove` | `{id}` | DM |
 | `drawing.add` | stroke `{id,kind:"stroke",color,width,points}` or note `{id,kind:"text",color,x,y,text}` | DM or player |
 | `drawing.remove` | `{id}` | DM or player |
-| `map.set` | `{url,width,height,grid,feetPerGrid,asset_id?}` | DM; with `asset_id`, the server checks the asset and sets `url` |
-| `asset.add` | `{id,asset_id,kind,image,x,y,width,height}` | DM; the server checks campaign access and resolves the image URL |
-| `asset.update` | `{id,x?,y?,width?,height?}` | DM |
+| `map.set` | `{url,width,height,grid,feetPerGrid,gridVisible?,snap?,asset_id?}` | DM; with `asset_id`, the server checks the asset and sets `url` |
+| `map.settings` | `{grid?,gridVisible?,snap?}` | DM; changes current map settings without clearing fog or drawings |
+| `asset.add` | `{id,asset_id,kind,image,x,y,size?}` | DM; the server checks campaign access and resolves the image URL |
+| `asset.update` | `{id,x?,y?,size?}` | DM |
 | `asset.remove` | `{id}` | DM |
 | `dice.roll` | `{expression,mode?,hidden?,faces,throws?}` | DM or player with `dice.roll`; `hidden` DM only |
 | `dice.history` | `{before}` (a roll id) | DM or player |
@@ -61,7 +62,7 @@ Invalid or forbidden messages return `{type:"error",for:<message type>,error}`. 
 
 Player changes use `view.set` with visible tokens, current visibility cells, explored cells, walls, and fog shapes. This event uses the same revision as the change.
 
-The server sends `view.set` after token, wall, fog, and map changes. A map change `view.set` also contains `map` and `drawings`. Players receive all other events unchanged. The server never sends tokens outside current visibility.
+The server sends `view.set` after token, wall, fog, and map changes. Map setting changes also send `view.set`. A map replacement `view.set` also contains `drawings`. Players receive all other events unchanged. The server never sends tokens outside current visibility.
 
 Owned tokens provide vision to their owner. Token light provides shared vision. Radii use map grid squares. Walls block dynamic vision and light.
 
@@ -74,6 +75,10 @@ The API requires non-negative radii and max HP. Current HP must be between zero 
 ## Map measurements
 
 `map.set` requires positive `width`, `height`, `grid`, and `feetPerGrid` values. `feetPerGrid` defaults to 5 when an older saved map omits it.
+
+Maps default `gridVisible` and `snap` to true, including older saved maps. `map.settings` accepts any nonempty subset of `grid`, `gridVisible`, and `snap`. It leaves the image, fog, walls, and drawings in place. Grid spacing defaults to 70 pixels if saved spacing is zero. The grid renders only when `gridVisible` is true.
+
+Tokens and placed props or effects use one positive integer `size` in grid squares. Missing sizes default to one. A size must fit within both map dimensions. Old rectangular placements load with the larger dimension as their square size. The server snaps centers to the nearest valid grid position when `snap` is true, using the object's full footprint. A tie goes toward the higher coordinate. When `snap` is false, positions remain free, but sizes still use whole squares. Moves and resizes clamp the full footprint to the map. Changing settings does not move existing objects. Accepted move and resize events contain the server's coordinates.
 
 Clients send `measure.set` with `{kind,points}`. `kind` is `line` or `range`. Each measurement has two map-coordinate points. The server checks map bounds and assigns an ID. It sends `{type:"measure.set",measurement:{id,owner,kind,points,feet,radius?}}` to all room members. This message is temporary and does not change the room revision or saved room state. Errors include `map is not set`, `map scale is invalid`, `invalid measurement`, `invalid measurement kind`, and `measurement point is outside map bounds`.
 

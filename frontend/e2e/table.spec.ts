@@ -6,6 +6,8 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 const email = `task302-${randomUUID()}@example.invalid`;
 const playerEmail = `player-${randomUUID()}@example.invalid`;
 const password = `Task302-${randomUUID()}!`;
+const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
+const forwardedHeaders = { 'x-forwarded-host': testOrigin.host, 'x-forwarded-proto': testOrigin.protocol.slice(0, -1) };
 let campaignId = '';
 
 async function navigate(page: Page, url: string) {
@@ -30,7 +32,7 @@ async function login(page: Page, address: string) {
 	await expect(page.getByLabel('Email')).toHaveValue(address);
 	await page.getByRole('button', { name: 'Log in' }).click();
 	await expect(page.getByRole('alert')).toHaveCount(0);
-	await page.waitForURL('**/');
+	await page.waitForURL('**/', { timeout: 10000 });
 }
 
 test('DM and player share map and token changes, including hidden tokens', async ({ browser }) => {
@@ -39,7 +41,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	const output = execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', email, '--name', 'Task 370 DM', '--campaign', 'Task 370 test'], { input: `${password}\n`, encoding: 'utf8' });
 	campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
-	const dmContext = await browser.newContext();
+	const dmContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
 	const dm = await dmContext.newPage();
 	await login(dm, email);
 	await navigate(dm, `/campaigns/${campaignId}`);
@@ -49,7 +51,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(inviteField).toBeVisible();
 	const invite = await inviteField.inputValue();
 	expect(invite).toBeTruthy();
-	const playerContext: BrowserContext = await browser.newContext();
+	const playerContext: BrowserContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
 	const player = await playerContext.newPage();
 	await navigate(player, invite!);
 	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);

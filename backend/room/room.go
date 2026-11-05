@@ -335,7 +335,7 @@ func (r *Room) snapshot(c *Client) {
 
 // changesView reports whether an event can change what a player sees through fog and walls.
 func changesView(t string) bool {
-	return stringsHas(t, "token.") || stringsHas(t, "wall.") || stringsHas(t, "fog.") || t == "map.set"
+	return stringsHas(t, "token.") || stringsHas(t, "wall.") || stringsHas(t, "fog.") || t == "map.set" || t == "map.settings"
 }
 
 func (r *Room) clearMeasurement(client *Client, clients map[*Client]bool) {
