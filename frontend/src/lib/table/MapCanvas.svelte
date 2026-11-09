@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
 	import { newId, topFogAt, type Pen, type State } from './state';
-	let { pen, room, role, send, tool, measureMode = 'none', canMeasure = false, canMove = true, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, hoveredCombatTokenId, selectFog, members = [] }: { pen: Pen; room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }; measureMode?:'none'|'line'|'range'; canMeasure?:boolean; canMove?:boolean; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; hoveredCombatTokenId:string|null; selectFog:(id:string|null)=>void; members?:{account_id:string;display_name:string;role:string}[] } = $props();
+	let { pen, room, role, send, tool, measureMode = 'none', canMeasure = false, canMove = true, canPointer = true, panTool, selectedId, selectToken, selectFogMode, selectedFogId, hoveredFogId, hoveredCombatTokenId, selectFog, members = [] }: { pen: Pen; room: State; role: 'dm' | 'player'; send: (type: string, payload: unknown) => void; tool: { mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }; measureMode?:'none'|'line'|'range'; canMeasure?:boolean; canMove?:boolean; canPointer?:boolean; panTool:boolean; selectedId: string | null; selectToken: (id: string | null) => void; selectFogMode:boolean; selectedFogId:string|null; hoveredFogId:string|null; hoveredCombatTokenId:string|null; selectFog:(id:string|null)=>void; members?:{account_id:string;display_name:string;role:string}[] } = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
 	let app: Pixi.Application;
@@ -15,6 +15,7 @@
 	let exploredShade: Pixi.Graphics;
 	let wallGraphics: Pixi.Graphics;
 	let measurementsLayer: Pixi.Container;
+	let pointersLayer: Pixi.Container;
 	let tokens: Pixi.Container;
 	let assetLayer: Pixi.Container;
 	const assetViews = new Map<string, Pixi.Sprite>();
@@ -34,6 +35,10 @@
 	let stroke: number[][] | null = null;
 	let measureStart: [number,number] | null = null;
 	let measureLastSent = 0;
+	let pointerLastSent = 0;
+	let pointerActive = false;
+	let onVisibility: EventListener;
+	let onPointerLeave: EventListener;
 	let polygonPoints: number[][] = [];
 	let rename = $state('');
 	let hp=$state(0),maxHp=$state(0),lightRadius=$state(0),visionRadius=$state(0);
@@ -103,6 +108,18 @@
 			label.position.set(b[0]+8,b[1]+8); measurementsLayer.addChild(label);
 		}
 	}
+	function drawPointers() {
+		if (!pointersLayer || !PIXI) return;
+		pointersLayer.removeChildren().forEach((child) => child.destroy({ children: true }));
+		for (const pointer of room.pointers) {
+			const color = Number.parseInt(pointer.color.slice(1), 16);
+			pointersLayer.addChild(new PIXI.Graphics().circle(pointer.x, pointer.y, 6).fill(color).stroke({ color: 0xffffff, width: 2 }));
+			const label = new PIXI.Text({ text: pointer.name, style: { fill: color, fontSize: 16, fontWeight: 'bold', stroke: { color: 0x000000, width: 4 } } });
+			label.position.set(pointer.x + 9, pointer.y + 7);
+			pointersLayer.addChild(label);
+		}
+	}
+	function clearPointer() { if (pointerActive) send('pointer.clear', {}); pointerActive = false; }
 	function clearActiveMeasurement() {
 		if (!measureStart) return;
 		send('measure.clear', {});
@@ -199,10 +216,11 @@
 			if (dead) return instance.destroy(true);
 			app = instance; host.appendChild(instance.canvas); world = new PIXI.Container(); instance.stage.addChild(world);
 			mapLayer = new PIXI.Container(); previewLayer=new PIXI.Container(); assetLayer=new PIXI.Container(); world.addChild(mapLayer,previewLayer);
-			fog = new PIXI.Graphics(); fogPreview = new PIXI.Graphics(); fogHighlight=new PIXI.Graphics();exploredShade=new PIXI.Graphics();wallGraphics=new PIXI.Graphics();tokens = new PIXI.Container(); measurementsLayer=new PIXI.Container(); ink = new PIXI.Container(); world.addChild(assetLayer, tokens, fog, exploredShade, wallGraphics, fogPreview, fogHighlight, ink, measurementsLayer);
+			fog = new PIXI.Graphics(); fogPreview = new PIXI.Graphics(); fogHighlight=new PIXI.Graphics();exploredShade=new PIXI.Graphics();wallGraphics=new PIXI.Graphics();tokens = new PIXI.Container(); measurementsLayer=new PIXI.Container(); pointersLayer=new PIXI.Container(); ink = new PIXI.Container(); world.addChild(assetLayer, tokens, fog, exploredShade, wallGraphics, fogPreview, fogHighlight, ink, measurementsLayer, pointersLayer);
 			instance.stage.eventMode = 'static'; instance.stage.hitArea = instance.screen;
 			instance.stage.on('pointerdown', (e) => { const p=world.toLocal(e.global);if(measureMode!=='none'&&canMeasure){measureStart=[p.x,p.y];measureLastSent=0;return;}if(pen.tool!=='off'&&!panTool&&!spaceDown){if(pen.tool==='stroke')stroke=[[p.x,p.y]];else if(pen.text.trim())send('drawing.add',{id:newId(),kind:'text',color:pen.color,x:p.x,y:p.y,text:pen.text.trim()});return;}if(selectFogMode){selectFog(topFogAt(room.fog,p.x,p.y));return;}if(tool.mode==='move'&&!panTool&&!spaceDown){const asset=role==='dm'&&Object.values(room.assets).find((item)=>Math.abs(item.x-p.x)<(room.map?.grid||70)*item.size/2 && Math.abs(item.y-p.y)<(room.map?.grid||70)*item.size/2);if(asset){draggingAsset={id:asset.id,dx:p.x-asset.x,dy:p.y-asset.y,x:asset.x,y:asset.y};return;}const token=Object.values(room.tokens).find((item)=>Math.abs(item.x-p.x)<(room.map?.grid||70)*(item.size||1)/2 && Math.abs(item.y-p.y)<(room.map?.grid||70)*(item.size||1)/2);if(token){selectToken(token.id);if(canMove)dragging={id:token.id,dx:p.x-token.x,dy:p.y-token.y,x:token.x,y:token.y};return;}}selectToken(null); last = { x: e.global.x, y: e.global.y }; pan = panTool || spaceDown; if (tool.mode !== 'move' && !spaceDown) { fogStart = [p.x,p.y]; last = { x: e.global.x, y: e.global.y }; } });
 			instance.stage.on('globalpointermove', (e) => {
+				if (canPointer && room.map) { const p = world.toLocal(e.global), now = Date.now(); if (p.x < 0 || p.y < 0 || p.x > room.map.width || p.y > room.map.height) clearPointer(); else if (now - pointerLastSent >= 50) { send('pointer.set', { x: p.x, y: p.y }); pointerLastSent = now; pointerActive = true; } }
 				if (stroke) { const p = world.toLocal(e.global), q = stroke[stroke.length - 1]; if (stroke.length < 500 && Math.hypot(p.x - q[0], p.y - q[1]) > 2) { stroke.push([p.x, p.y]); fogPreview.clear(); fogPreview.poly(stroke.flat(), false).stroke({ color: Number.parseInt(pen.color.slice(1), 16), width: pen.width, cap: 'round', join: 'round' }); } return; }
 				if (measureStart) {const now=Date.now();if(now-measureLastSent>=40){const p=world.toLocal(e.global);send('measure.set',{kind:measureMode,points:[measureStart,[p.x,p.y]]});measureLastSent=now;}}
 				else if (fogStart) { last = { x: e.global.x, y: e.global.y }; const p=world.toLocal(e.global); fogPreview.clear(); if(tool.mode==='wall') dashedLine(fogPreview,[fogStart,[p.x,p.y]]); else if(tool.shape==='rect') dashedLine(fogPreview,[[fogStart[0],fogStart[1]],[p.x,fogStart[1]],[p.x,p.y],[fogStart[0],p.y],[fogStart[0],fogStart[1]]]); }
@@ -215,6 +233,10 @@
 			const end = (e: Pixi.FederatedPointerEvent) => { if (stroke) { if (stroke.length > 1) send('drawing.add', { id: newId(), kind: 'stroke', color: pen.color, width: pen.width, points: stroke }); stroke = null; fogPreview.clear(); return; } if(measureStart){clearActiveMeasurement();} else if (draggingAsset) { const asset = room.assets[draggingAsset.id]; if (asset) {const {x,y}=asset;asset.x=draggingAsset.x;asset.y=draggingAsset.y;send('asset.update',{id:asset.id,x,y});redrawAssets();} draggingAsset = null; } else if (dragging) { const token = room.tokens[dragging.id]; if (token) {const {x,y}=token;token.x=dragging.x;token.y=dragging.y;send('token.move',{id:token.id,x,y});} dragging = null; redrawTokens(); } else if (fogStart && tool.mode === 'wall') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.hypot(p.x-fogStart[0],p.y-fogStart[1]) > 5) send('wall.add',{id:newId(),x1:fogStart[0],y1:fogStart[1],x2:p.x,y2:p.y}); } else if (fogStart && (tool.mode === 'reveal'||tool.mode==='hide') && tool.shape === 'rect') { last = { x: e.global.x, y: e.global.y }; const p = world.toLocal(last); if (Math.abs(p.x-fogStart[0])+Math.abs(p.y-fogStart[1]) > 5) send('fog.add', { id: newId(), mode: tool.mode, shape: 'rect', points: [fogStart, [p.x,p.y]] }); } fogStart = null; fogPreview.clear(); pan = false; };
 			instance.stage.on('pointerup', end); instance.stage.on('pointerupoutside', end);
 			window.addEventListener('pointerup', clearActiveMeasurement);
+			onVisibility = () => { if (document.hidden) clearPointer(); };
+			onPointerLeave = () => clearPointer();
+			document.addEventListener('visibilitychange', onVisibility);
+			instance.canvas.addEventListener('pointerleave', onPointerLeave);
 			window.addEventListener('pointercancel', clearActiveMeasurement);
 			const setZoom = (next:number, px=app.screen.width/2, py=app.screen.height/2) => { next=Math.max(.25,Math.min(4,next)); world.position.set(px-(px-world.x)*next/zoom,py-(py-world.y)*next/zoom);world.scale.set(next);zoom=next; };
 			zoomEvent=(e:Event)=>setZoom(zoom*Math.exp((e as CustomEvent<number>).detail*.18));
@@ -228,11 +250,11 @@
 			touchEnd=(e:Event)=>{if((e as TouchEvent).touches.length<2)gesture=null;};instance.canvas.addEventListener('touchmove',touchMove,{passive:false});instance.canvas.addEventListener('touchend',touchEnd);instance.canvas.addEventListener('touchcancel',touchEnd);
 			keydown=(e:Event)=>{const k=e as KeyboardEvent;if(k.code==='Space')spaceDown=true;if(k.key==='Escape'){clearActiveMeasurement();fogStart=null;polygonPoints=[];fogPreview.clear();}if(k.key==='Enter'&&tool.shape==='poly'&&polygonPoints.length>2){send('fog.add',{id:newId(),mode:tool.mode,shape:'poly',points:polygonPoints});polygonPoints=[];fogPreview.clear();}if((k.key==='Delete'||k.key==='Backspace')&&selectedFogId)send('fog.remove',{id:selectedFogId});else if((k.key==='Delete'||k.key==='Backspace')&&selectedId)send('token.remove',{id:selectedId});};keyup=(e:Event)=>{if((e as KeyboardEvent).code==='Space')spaceDown=false;};window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);
 			instance.canvas.addEventListener('wheel', (e) => { e.preventDefault(); const r = instance.canvas.getBoundingClientRect(), px = e.clientX-r.left, py=e.clientY-r.top; setZoom(zoom*Math.exp(-e.deltaY*.001),px,py); }, { passive: false });
-			ready = true; drawFog(); drawInk(); redrawTokens();redrawAssets(); drawMeasurements();
+			ready = true; drawFog(); drawInk(); redrawTokens();redrawAssets(); drawMeasurements(); drawPointers();
 		})();
-		return () => { dead = true; window.removeEventListener('table-zoom',zoomEvent);window.removeEventListener('table-fit',fitEvent);window.removeEventListener('table-map-preview',previewEvent);window.removeEventListener('table-map-preview-clear',clearPreviewEvent);window.removeEventListener('table-center',centerEvent);window.removeEventListener('pointerup',clearActiveMeasurement);window.removeEventListener('pointercancel',clearActiveMeasurement);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);if(app){app.canvas.removeEventListener('touchmove',touchMove);app.canvas.removeEventListener('touchend',touchEnd);app.canvas.removeEventListener('touchcancel',touchEnd);app.destroy(true, { children: true });} };
+		return () => { dead = true; window.removeEventListener('table-zoom',zoomEvent);window.removeEventListener('table-fit',fitEvent);window.removeEventListener('table-map-preview',previewEvent);window.removeEventListener('table-map-preview-clear',clearPreviewEvent);window.removeEventListener('table-center',centerEvent);window.removeEventListener('pointerup',clearActiveMeasurement);document.removeEventListener('visibilitychange',onVisibility);if(app)app.canvas.removeEventListener('pointerleave',onPointerLeave);clearPointer();window.removeEventListener('pointercancel',clearActiveMeasurement);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);if(app){app.canvas.removeEventListener('touchmove',touchMove);app.canvas.removeEventListener('touchend',touchEnd);app.canvas.removeEventListener('touchcancel',touchEnd);app.destroy(true, { children: true });} };
 	});
-	$effect(() => { const hover=hoveredFogId,selected=selectedFogId,combatHover=hoveredCombatTokenId,measurements=room.measurements;if (ready) { const map = room.map; if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}:${map.gridVisible}`) void loadMap(map); drawFog(); drawInk(); redrawTokens();redrawAssets();drawMeasurements();void hover;void selected;void combatHover;void measurements; } });
+	$effect(() => { const hover=hoveredFogId,selected=selectedFogId,combatHover=hoveredCombatTokenId,measurements=room.measurements;if (ready) { const map = room.map; if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}:${map.gridVisible}`) void loadMap(map); drawFog(); drawInk(); redrawTokens();redrawAssets();drawMeasurements();drawPointers();void hover;void selected;void combatHover;void measurements; } });
 	let selectedToken = $derived(selectedId ? room.tokens[selectedId] : undefined);
 	$effect(()=>{if(selectedToken){hp=selectedToken.currentHp??0;maxHp=selectedToken.maxHp??0;lightRadius=selectedToken.lightRadius??0;visionRadius=selectedToken.visionRadius??0;}});
 </script>
@@ -240,6 +262,8 @@
 {#if renderedMap}<span class="sr-only">Map rendered</span>{/if}
 <ul class="sr-only" aria-label="Visible tokens">{#each Object.values(room.tokens) as token}<li data-token-id={token.id}>{token.name} at {Math.round(token.x)}, {Math.round(token.y)}</li>{/each}</ul>
 <ul class="sr-only" aria-label="Placed assets">{#each Object.values(room.assets) as asset}<li data-asset-id={asset.id}>{asset.kind} asset at {Math.round(asset.x)}, {Math.round(asset.y)}</li>{/each}</ul>
+<!-- bare UI for task 322, #360 replaces it -->
+<ul class="sr-only" aria-label="Active pointers" aria-live="polite">{#each room.pointers as pointer}<li>{pointer.name} ({pointer.role}) at {Math.round(pointer.x)}, {Math.round(pointer.y)}</li>{/each}</ul>
 <ul class="sr-only" aria-label="Active measurements" aria-live="polite">{#each room.measurements as measurement}<li>{measurement.owner} measures {measurement.kind}: {measurement.feet.toFixed(1)} feet</li>{/each}</ul>
 {#if role === 'dm' && selectedToken}
 	<div class="token-menu"><b>{selectedToken.name}</b><input aria-label="New token name" bind:value={rename} placeholder={selectedToken.name} /><button onclick={() => { if (selectedId && rename.trim()) send('token.update', { id: selectedId, name: rename.trim() }); rename = ''; }}>Rename</button>

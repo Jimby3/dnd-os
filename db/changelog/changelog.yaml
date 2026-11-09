@@ -17,3 +17,5 @@ databaseChangeLog:
       file: 008_character_sheets.sql
   - include:
       file: 009_encounter_presets.sql
+  - include:
+      file: 009_quests.sql

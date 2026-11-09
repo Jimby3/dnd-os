@@ -19,3 +19,9 @@ func TestPermsValidateRejectsUnknownKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestQuestStatusCapabilityDefaultsToAllowed(t *testing.T) {
+	if !Known[CapQuestStatus] || !(Perms{}).Allowed("player", CapQuestStatus) {
+		t.Fatal("quest.status must be known and allowed by default")
+	}
+}

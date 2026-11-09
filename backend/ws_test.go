@@ -119,3 +119,31 @@ func TestWebSocketRejectsNonMembersBeforeUpgrade(t *testing.T) {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
 }
+
+func TestWebSocketReceivesQuestChangeNotification(t *testing.T) {
+	hub := room.NewHub(&testRoomStore{})
+	h := wsHandler(func(_ context.Context, token string) (Account, error) {
+		if token != "valid" {
+			return Account{}, ErrUnauthorized
+		}
+		return Account{ID: "member"}, nil
+	}, func(context.Context, string, string) (string, error) { return "player", nil }, hub)
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	url := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws?campaign=quest-notify"
+	conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": []string{"session=valid"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(websocket.StatusNormalClosure, "")
+	if _, _, err = conn.Read(ctx); err != nil {
+		t.Fatal(err)
+	}
+	hub.Notify("quest-notify", "quests.changed")
+	_, b, err := conn.Read(ctx)
+	if err != nil || string(b) != `{"type":"quests.changed"}` {
+		t.Fatalf("notification=%s err=%v", b, err)
+	}
+}

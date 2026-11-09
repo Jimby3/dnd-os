@@ -85,6 +85,15 @@ func main() {
 	mux.HandleFunc("PATCH /api/campaigns/{id}/encounters/{encounter}", a.encounter)
 	mux.HandleFunc("DELETE /api/campaigns/{id}/encounters/{encounter}", a.encounter)
 	mux.HandleFunc("POST /api/campaigns/{id}/encounters/{encounter}/load", a.encounter)
+	mux.HandleFunc("GET /api/campaigns/{id}/quests", a.quests)
+	mux.HandleFunc("POST /api/campaigns/{id}/quests", a.quests)
+	mux.HandleFunc("PATCH /api/campaigns/{id}/quests/{quest}", a.quest)
+	mux.HandleFunc("DELETE /api/campaigns/{id}/quests/{quest}", a.quest)
+	mux.HandleFunc("PUT /api/campaigns/{id}/quests/order", a.questOrder)
+	mux.HandleFunc("POST /api/campaigns/{id}/quests/{quest}/objectives", a.objectives)
+	mux.HandleFunc("PATCH /api/campaigns/{id}/quests/{quest}/objectives/{objective}", a.objective)
+	mux.HandleFunc("DELETE /api/campaigns/{id}/quests/{quest}/objectives/{objective}", a.objective)
+	mux.HandleFunc("PUT /api/campaigns/{id}/quests/{quest}/objectives/order", a.objectiveOrder)
 	mux.HandleFunc("GET /api/assets/{asset}/image", a.assetImage)
 	mux.HandleFunc("PUT /api/assets/{asset}/favorite", a.assetFavorite)
 	mux.HandleFunc("DELETE /api/assets/{asset}/favorite", a.assetFavorite)
@@ -217,7 +226,7 @@ func (a *app) getPermissions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "could not load permissions"})
 		return
 	}
-	capabilities := []string{room.CapTokenMove, room.CapDiceRoll, room.CapCombat, room.CapMapMeasure}
+	capabilities := []string{room.CapTokenMove, room.CapDiceRoll, room.CapCombat, room.CapMapMeasure, room.CapMapPointer, room.CapQuestStatus}
 	writeJSON(w, 200, map[string]any{"defaults": perms.Defaults, "overrides": perms.Overrides, "capabilities": capabilities})
 }
 func (a *app) putPermissions(w http.ResponseWriter, r *http.Request) {

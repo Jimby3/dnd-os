@@ -1,4 +1,4 @@
-import { applyEvent, applySnapshot, clearMeasurement, emptyState, receiveError, receiveHistory, receiveMeasurement, receiveRoll, receiveSecret, rejectPending, type State } from './state';
+import { applyEvent, applySnapshot, clearMeasurement, clearPointer, emptyState, receiveError, receiveHistory, receiveMeasurement, receivePointer, receiveRoll, receiveSecret, rejectPending, type State } from './state';
 
 export function connectTable(campaign: string, onChange: (state: State) => void, base = 'ws://127.0.0.1:3111/ws') {
 	const state = emptyState();
@@ -18,6 +18,8 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 			else if (data.type === 'dice.roll') receiveRoll(state, data.roll);
 			else if (data.type === 'measure.set') receiveMeasurement(state, data.measurement);
 			else if (data.type === 'measure.clear') clearMeasurement(state, data.id);
+			else if (data.type === 'pointer.set') receivePointer(state, data.pointer);
+			else if (data.type === 'pointer.clear') clearPointer(state, data.id);
 			else if (data.type === 'dice.secret') receiveSecret(state, data.roller_name);
 			else if (data.type === 'dice.history') receiveHistory(state, data.rolls ?? [], !!data.more);
 			else if (data.type === 'perms') state.perms = data.perms ?? {};

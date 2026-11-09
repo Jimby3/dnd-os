@@ -851,6 +851,26 @@ func expectMessage(t *testing.T, c *Client, kind string) map[string]any {
 	}
 }
 
+func expectMessageTypes(t *testing.T, c *Client, kinds ...string) {
+	t.Helper()
+	want := make(map[string]bool, len(kinds))
+	for _, kind := range kinds {
+		want[kind] = true
+	}
+	for len(want) > 0 {
+		select {
+		case b := <-c.Send:
+			var got map[string]any
+			if err := json.Unmarshal(b, &got); err != nil || !want[got["type"].(string)] {
+				t.Fatalf("unexpected message %s (%v)", b, err)
+			}
+			delete(want, got["type"].(string))
+		case <-time.After(time.Second):
+			t.Fatalf("timeout waiting for messages: %v", want)
+		}
+	}
+}
+
 func TestPlayerMapMeasurePermission(t *testing.T) {
 	state := Empty()
 	state.Map = &Map{URL: "map", Width: 100, Height: 100, Grid: 10, FeetPerGrid: 5}
@@ -1020,4 +1040,93 @@ func TestDiceHistoryPagesAndHidesSecretsFromPlayers(t *testing.T) {
 	if m := recv(t, player); string(m["type"]) != `"error"` {
 		t.Fatalf("missing before accepted: %v", m)
 	}
+}
+
+func TestPointersBroadcastReplayClearPermissionsAndMapChange(t *testing.T) {
+	r, clients := startTestRoom(t, 2)
+	dm, player := clients[0], clients[1]
+	r.Submit(dm, Message{Type: "map.set", Payload: json.RawMessage(`{"url":"map","width":100,"height":80,"grid":10}`)})
+	expectMessage(t, dm, "event")
+	expectMessage(t, player, "event")
+	before := r.state.Rev
+	r.Submit(player, Message{Type: "pointer.set", Payload: json.RawMessage(`{"x":20,"y":30}`)})
+	set := expectMessage(t, dm, "pointer.set")
+	pointer := set["pointer"].(map[string]any)
+	if pointer["name"] != player.DisplayName || pointer["role"] != "player" || pointer["account"] != player.Account || pointer["color"] == dmPointerColor {
+		t.Fatalf("bad player pointer: %#v", pointer)
+	}
+	select {
+	case <-player.Send:
+		t.Fatal("pointer echoed to sender")
+	case <-time.After(50 * time.Millisecond):
+	}
+	id := pointer["id"]
+	r.Submit(player, Message{Type: "pointer.set", Payload: json.RawMessage(`{"x":40,"y":50}`)})
+	updated := expectMessage(t, dm, "pointer.set")["pointer"].(map[string]any)
+	if updated["id"] != id {
+		t.Fatalf("pointer ID changed on update: %v != %v", updated["id"], id)
+	}
+	if r.state.Rev != before {
+		t.Fatal("pointer changed room revision")
+	}
+	late := &Client{Role: Player, Account: "late", DisplayName: "Late", Send: make(chan []byte, 128), Done: make(chan struct{})}
+	r.Join(late)
+	<-late.Send
+	replay := expectMessage(t, late, "pointer.set")["pointer"].(map[string]any)
+	if replay["id"] != id {
+		t.Fatalf("replayed pointer id %v, want %v", replay["id"], id)
+	}
+	perms := Perms{Defaults: map[string]bool{CapMapPointer: false}, Overrides: map[string]map[string]bool{}}
+	r.SetPerms(perms)
+	expectMessage(t, dm, "pointer.clear")
+	expectMessageTypes(t, player, "pointer.clear", "perms")
+	expectMessageTypes(t, late, "pointer.clear", "perms")
+	r.Submit(player, Message{Type: "pointer.set", Payload: json.RawMessage(`{"x":20,"y":30}`)})
+	if got := expectMessage(t, player, "error")["error"]; got != "permission denied: map.pointer" {
+		t.Fatalf("permission error %v", got)
+	}
+	r.SetPerms(Perms{})
+	expectMessage(t, player, "perms")
+	r.Submit(dm, Message{Type: "pointer.set", Payload: json.RawMessage(`{"x":10,"y":10}`)})
+	dmPointer := expectMessage(t, player, "pointer.set")["pointer"].(map[string]any)
+	if dmPointer["role"] != "dm" || dmPointer["color"] != dmPointerColor {
+		t.Fatalf("bad DM pointer: %#v", dmPointer)
+	}
+	r.Submit(dm, Message{Type: "pointer.clear", Payload: json.RawMessage(`{}`)})
+	if got := expectMessage(t, player, "pointer.clear")["id"]; got != dmPointer["id"] {
+		t.Fatalf("clear id %v", got)
+	}
+	select {
+	case <-dm.Send:
+		t.Fatal("clear echoed to sender")
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestPointerConnectionsClearOnLeaveAndMapSet(t *testing.T) {
+	r, clients := startTestRoom(t, 2)
+	dm, first := clients[0], clients[1]
+	r.Submit(dm, Message{Type: "map.set", Payload: json.RawMessage(`{"url":"map","width":100,"height":80,"grid":10}`)})
+	expectMessage(t, dm, "event")
+	expectMessage(t, first, "event")
+	r.Submit(first, Message{Type: "pointer.set", Payload: json.RawMessage(`{"x":20,"y":20}`)})
+	firstPointer := expectMessage(t, dm, "pointer.set")["pointer"].(map[string]any)
+	second := &Client{Role: Player, Account: first.Account, DisplayName: first.DisplayName, Send: make(chan []byte, 128), Done: make(chan struct{})}
+	r.Join(second)
+	<-second.Send
+	secondPointer := expectMessage(t, second, "pointer.set")["pointer"].(map[string]any)
+	r.Submit(second, Message{Type: "pointer.set", Payload: json.RawMessage(`{"x":30,"y":30}`)})
+	secondPointer = expectMessage(t, dm, "pointer.set")["pointer"].(map[string]any)
+	if firstPointer["id"] == secondPointer["id"] || firstPointer["account"] != secondPointer["account"] {
+		t.Fatalf("connection pointers: %#v %#v", firstPointer, secondPointer)
+	}
+	r.Leave(first)
+	if got := expectMessage(t, dm, "pointer.clear")["id"]; got != firstPointer["id"] {
+		t.Fatalf("disconnect clear id %v", got)
+	}
+	r.Submit(dm, Message{Type: "map.set", Payload: json.RawMessage(`{"url":"next","width":100,"height":80,"grid":10}`)})
+	if got := expectMessage(t, dm, "pointer.clear")["id"]; got != secondPointer["id"] {
+		t.Fatalf("map clear id %v", got)
+	}
+	expectMessage(t, dm, "event")
 }
