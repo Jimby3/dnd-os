@@ -40,6 +40,8 @@ Clients send JSON objects with `type` and `payload` fields:
 | `drawing.remove` | `{id}` | DM or player |
 | `map.set` | `{url,width,height,grid,feetPerGrid,gridVisible?,snap?,asset_id?}` | DM; with `asset_id`, the server checks the asset and sets `url` |
 | `map.settings` | `{grid?,gridVisible?,snap?}` | DM; changes current map settings without clearing fog or drawings |
+| `pointer.set` | `{x,y}` | DM or player with `map.pointer`; temporary map coordinates |
+| `pointer.clear` | `{}` | DM or player; clears the sender's pointer |
 | `asset.add` | `{id,asset_id,kind,image,x,y,size?}` | DM; the server checks campaign access and resolves the image URL |
 | `asset.update` | `{id,x?,y?,size?}` | DM |
 | `asset.remove` | `{id}` | DM |
@@ -86,6 +88,12 @@ The server snaps line points to grid-square centers. It counts diagonal steps wi
 
 Clients send `measure.clear` with `{}` when they finish. The server sends `{type:"measure.clear",id}` to all members. A disconnect or map change also clears that connection's measurement. New members receive active measurements after their snapshot. The server rejects an invalid measurement without changing the active measurement.
 
+## Pointers
+
+Clients send `pointer.set` with map coordinates `{x,y}` while the cursor is over the map. The server assigns a stable ID per connection, account name, role, and color. It sends `{type:"pointer.set",pointer:{id,account,name,role,color,x,y}}` to every other room member. It drops updates received less than 40 ms after the last accepted update. Pointers are temporary and do not change the room revision or saved state. All room members see every pointer, including pointers under fog.
+
+Clients send `pointer.clear` with `{}` when the cursor leaves the map or the tab becomes hidden. The server sends `{type:"pointer.clear",id}` to every other room member. A disconnect, map change, or permission change that denies `map.pointer` also clears the pointer. New members receive active pointers after their snapshot. Players need `map.pointer` to set a pointer, and can always clear their own pointer. It is allowed by default. DMs bypass the permission check.
+
 ## Drawings
 
 Snapshots carry `state.drawings`, in creation order. Drawings are in map coordinates, persist with the room, and render above fog. They are not subject to player capabilities. `map.set` clears all drawings in the same revision. Clients treat a missing or null `drawings` as empty.
@@ -93,12 +101,12 @@ Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a5
 
 ## Player permissions
 
-The capability keys are `token.move`, `dice.roll`, `combat`, `map.measure`, and `quest.status`. Missing campaign defaults allow a capability.
+The capability keys are `token.move`, `dice.roll`, `combat`, `map.measure`, `map.pointer`, and `quest.status`. Missing campaign defaults allow a capability.
 Player overrides take precedence over campaign defaults. DMs bypass these checks.
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
 Players cannot use `combat.move`, `combat.clear`, or `combat.turn` `start`, `prev`, or `end`.
 
-DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. The `map.measure` capability allows players to use `measure.set`. Players can always clear their own measurement. It is allowed by default. DMs bypass player permissions.
+DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. The `map.measure` capability allows players to use `measure.set`. Players can always clear their own measurement. The `map.pointer` capability allows players to use `pointer.set`. Players can always clear their own pointer. Both capabilities are allowed by default. DMs bypass player permissions.
 PUT accepts `{defaults:{capability:boolean},overrides:{accountId:{capability:boolean}}}`.
 It returns 400 for unknown capabilities or overrides for non-player accounts. It returns 403 for non-DMs.
 After a change, the server sends each player `{type:"perms",perms:{...}}`.

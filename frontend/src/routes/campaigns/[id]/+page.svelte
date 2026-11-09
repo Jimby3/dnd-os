@@ -41,10 +41,10 @@
 			{#if form?.permissionsSaved}<p role="status">Permissions saved.</p>{/if}
 			<form method="POST" action="?/permissions">
 				<fieldset><legend>Campaign defaults</legend>
-					{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'quest.status'] as capability}<label class="permission-row"><span>{capability}</span><input type="checkbox" name="default:{capability}" checked={data.permissions?.defaults?.[capability] ?? true} /></label>{/each}
+					{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'map.pointer', 'quest.status'] as capability}<label class="permission-row"><span>{capability}</span><input type="checkbox" name="default:{capability}" checked={data.permissions?.defaults?.[capability] ?? true} /></label>{/each}
 				</fieldset>
 				{#each players as player (player.account_id)}<fieldset><legend>{player.display_name}</legend>
-					{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'quest.status'] as capability}<label class="permission-row"><span>{capability}</span><select name="player:{player.account_id}:{capability}"><option value="default">Campaign default</option><option value="allow" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === true}>Allow</option><option value="deny" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === false}>Deny</option></select></label>{/each}
+					{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'map.pointer', 'quest.status'] as capability}<label class="permission-row"><span>{capability}</span><select name="player:{player.account_id}:{capability}"><option value="default">Campaign default</option><option value="allow" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === true}>Allow</option><option value="deny" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === false}>Deny</option></select></label>{/each}
 				</fieldset>{/each}
 				<Button type="submit">Save permissions</Button>
 			</form>

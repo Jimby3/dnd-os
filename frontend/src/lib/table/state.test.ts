@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, applySnapshot, clampZoom, clearMeasurement, emptyState, fitView, fogLabel, moveToken, newId, receiveError, receiveHistory, receiveMeasurement, receiveRoll, receiveSecret, rejectPending, topFogAt } from './state';
+import { applyEvent, applySnapshot, clampZoom, clearMeasurement, clearPointer, emptyState, fitView, fogLabel, moveToken, newId, receiveError, receiveHistory, receiveMeasurement, receivePointer, receiveRoll, receiveSecret, rejectPending, topFogAt } from './state';
 
 describe('table state', () => {
+	it('receives and clears temporary pointers, then clears them on snapshot and map change', () => {
+		const s = emptyState();
+		const pointer = { id:'p1', account:'a', name:'A', role:'player' as const, color:'#30a46c', x:10, y:20 };
+		receivePointer(s, pointer);
+		receivePointer(s, { ...pointer, x:15 });
+		expect(s.pointers).toEqual([{ ...pointer, x:15 }]);
+		clearPointer(s, 'p1');
+		expect(s.pointers).toEqual([]);
+		receivePointer(s, pointer);
+		applySnapshot(s, {});
+		expect(s.pointers).toEqual([]);
+		receivePointer(s, pointer);
+		applyEvent(s, { type:'map.set', rev:1, payload:{ url:'map', width:100, height:100, grid:10 } });
+		expect(s.pointers).toEqual([]);
+	});
 	it('creates unique UUIDs without secure-context-only browser APIs', () => {
 		const first = newId();
 		const second = newId();
