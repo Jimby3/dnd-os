@@ -31,6 +31,9 @@ type Room struct {
 	perms          Perms
 	measurements   map[*Client]Measurement
 	measurementSeq uint64
+	pointers       map[*Client]Pointer
+	pointerSeq     uint64
+	pointerAt      map[*Client]time.Time
 	store          Store
 	requests       chan request
 	done           chan struct{}
@@ -50,7 +53,7 @@ type DiceHistoryStore interface {
 }
 
 func New(id string, state State, store Store) *Room {
-	return &Room{id: id, state: state, store: store, requests: make(chan request, 128), done: make(chan struct{}), measurements: map[*Client]Measurement{}}
+	return &Room{id: id, state: state, store: store, requests: make(chan request, 128), done: make(chan struct{}), measurements: map[*Client]Measurement{}, pointers: map[*Client]Pointer{}, pointerAt: map[*Client]time.Time{}}
 }
 func NewWithRolls(id string, state State, rolls []DiceRoll, perms Perms, store Store) *Room {
 	r := New(id, state, store)
@@ -80,6 +83,9 @@ func (r *Room) Run(ctx context.Context) {
 				r.perms = *req.perms
 				for c := range clients {
 					if c.Role == Player {
+						if !r.perms.Allowed(c.Account, CapMapPointer) {
+							r.clearPointer(c, clients, nil)
+						}
 						r.send(c, map[string]any{"type": "perms", "perms": r.perms.Effective(c.Account)})
 					}
 				}
@@ -88,6 +94,7 @@ func (r *Room) Run(ctx context.Context) {
 			if req.remove {
 				if clients[req.client] {
 					r.clearMeasurement(req.client, clients)
+					r.clearPointer(req.client, clients, nil)
 					delete(clients, req.client)
 					close(req.client.Send)
 					req.client.once.Do(func() { close(req.client.Done) })
@@ -103,6 +110,9 @@ func (r *Room) Run(ctx context.Context) {
 				r.snapshot(req.client)
 				for _, measurement := range r.measurements {
 					r.send(req.client, map[string]any{"type": "measure.set", "measurement": measurement})
+				}
+				for _, pointer := range r.pointers {
+					r.send(req.client, map[string]any{"type": "pointer.set", "pointer": pointer})
 				}
 				continue
 			}
@@ -130,6 +140,41 @@ func (r *Room) Run(ctx context.Context) {
 				for c := range clients {
 					r.send(c, map[string]any{"type": "measure.set", "measurement": measurement})
 				}
+				continue
+			}
+			if req.msg.Type == "pointer.set" {
+				now := time.Now()
+				if pointerRateLimited(r.pointerAt[req.client], now) {
+					continue
+				}
+				id := strconv.FormatUint(r.pointerSeq+1, 10)
+				if active, ok := r.pointers[req.client]; ok {
+					id = active.ID
+				}
+				pointer, err := decodePointer(*req.msg, r.state.Map, id, req.client.Account, req.client.DisplayName, req.client.Role)
+				if err != nil {
+					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
+					continue
+				}
+				if _, active := r.pointers[req.client]; !active {
+					r.pointerSeq++
+				}
+				r.pointers[req.client] = pointer
+				r.pointerAt[req.client] = now
+				for c := range clients {
+					if c != req.client {
+						r.send(c, map[string]any{"type": "pointer.set", "pointer": pointer})
+					}
+				}
+				continue
+			}
+			if req.msg.Type == "pointer.clear" {
+				var payload map[string]json.RawMessage
+				if json.Unmarshal(req.msg.Payload, &payload) != nil || len(payload) != 0 {
+					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": "pointer.clear takes no payload"})
+					continue
+				}
+				r.clearPointer(req.client, clients, req.client)
 				continue
 			}
 			if req.msg.Type == "measure.clear" {
@@ -180,6 +225,9 @@ func (r *Room) Run(ctx context.Context) {
 			if event.Type == "map.set" {
 				for client := range r.measurements {
 					r.clearMeasurement(client, clients)
+				}
+				for client := range r.pointers {
+					r.clearPointer(client, clients, nil)
 				}
 			}
 			dirty = true
@@ -348,6 +396,22 @@ func (r *Room) clearMeasurement(client *Client, clients map[*Client]bool) {
 		r.send(c, map[string]any{"type": "measure.clear", "id": measurement.ID})
 	}
 }
+func (r *Room) clearPointer(client *Client, clients map[*Client]bool, except *Client) {
+	pointer, ok := r.pointers[client]
+	if !ok {
+		return
+	}
+	delete(r.pointers, client)
+	delete(r.pointerAt, client)
+	for c := range clients {
+		if c != except {
+			r.send(c, map[string]any{"type": "pointer.clear", "id": pointer.ID})
+		}
+	}
+}
+func pointerRateLimited(last, now time.Time) bool {
+	return !last.IsZero() && now.Sub(last) < 40*time.Millisecond
+}
 func capabilityFor(messageType string) string {
 	switch {
 	case messageType == CapTokenMove:
@@ -356,6 +420,8 @@ func capabilityFor(messageType string) string {
 		return CapDiceRoll
 	case messageType == "measure.set":
 		return CapMapMeasure
+	case messageType == "pointer.set":
+		return CapMapPointer
 	case stringsHas(messageType, "combat."):
 		return CapCombat
 	default:
