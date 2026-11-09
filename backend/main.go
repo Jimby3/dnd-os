@@ -79,6 +79,12 @@ func main() {
 	mux.HandleFunc("POST /api/campaigns/{id}/invites", a.createInvite)
 	mux.HandleFunc("GET /api/campaigns/{id}/assets", a.assets)
 	mux.HandleFunc("POST /api/campaigns/{id}/assets", a.assets)
+	mux.HandleFunc("GET /api/campaigns/{id}/encounters", a.encounters)
+	mux.HandleFunc("POST /api/campaigns/{id}/encounters", a.encounters)
+	mux.HandleFunc("PUT /api/campaigns/{id}/encounters/{encounter}", a.encounter)
+	mux.HandleFunc("PATCH /api/campaigns/{id}/encounters/{encounter}", a.encounter)
+	mux.HandleFunc("DELETE /api/campaigns/{id}/encounters/{encounter}", a.encounter)
+	mux.HandleFunc("POST /api/campaigns/{id}/encounters/{encounter}/load", a.encounter)
 	mux.HandleFunc("GET /api/campaigns/{id}/quests", a.quests)
 	mux.HandleFunc("POST /api/campaigns/{id}/quests", a.quests)
 	mux.HandleFunc("PATCH /api/campaigns/{id}/quests/{quest}", a.quest)
@@ -96,6 +102,114 @@ func main() {
 	mux.HandleFunc("POST /api/invites/{token}/register", a.registerInvite)
 	mux.HandleFunc("POST /api/invites/{token}/join", a.joinInvite)
 	log.Fatal(http.ListenAndServe(":8080", mux))
+}
+func (a *app) encounterDM(w http.ResponseWriter, r *http.Request) (Account, bool) {
+	u, ok := a.account(w, r)
+	if !ok {
+		return Account{}, false
+	}
+	role, err := a.store.CampaignRole(r.Context(), r.PathValue("id"), u.ID)
+	if err != nil || role != string(RoleDM) {
+		writeJSON(w, 403, map[string]string{"error": "DM membership required"})
+		return Account{}, false
+	}
+	return u, true
+}
+func encounterStatus(err error) int {
+	switch {
+	case errors.Is(err, ErrEncounterName):
+		return http.StatusBadRequest
+	case errors.Is(err, ErrEncounterNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, ErrEncounterExists):
+		return http.StatusConflict
+	default:
+		return http.StatusInternalServerError
+	}
+}
+func (a *app) encounters(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.encounterDM(w, r); !ok {
+		return
+	}
+	campaignID := r.PathValue("id")
+	if r.Method == http.MethodGet {
+		items, err := a.store.ListEncounters(r.Context(), campaignID)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": "could not list encounter presets"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"encounters": items})
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if decode(r, &in) != nil {
+		writeJSON(w, 400, map[string]string{"error": "invalid request"})
+		return
+	}
+	rm, err := a.hub.Get(r.Context(), campaignID)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not load live room"})
+		return
+	}
+	value, err := rm.Encounter(r.Context(), "create", "", in.Name)
+	if err != nil {
+		writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 201, value)
+}
+func (a *app) encounter(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.encounterDM(w, r); !ok {
+		return
+	}
+	campaignID, id := r.PathValue("id"), r.PathValue("encounter")
+	switch r.Method {
+	case http.MethodPut:
+		rm, err := a.hub.Get(r.Context(), campaignID)
+		if err == nil {
+			_, err = rm.Encounter(r.Context(), "overwrite", id, "")
+		}
+		if err != nil {
+			writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	case http.MethodPatch:
+		var in struct {
+			Name string `json:"name"`
+		}
+		if decode(r, &in) != nil {
+			writeJSON(w, 400, map[string]string{"error": "invalid request"})
+			return
+		}
+		err := a.store.RenameEncounter(r.Context(), campaignID, id, in.Name)
+		if err != nil {
+			writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	case http.MethodDelete:
+		err := a.store.DeleteEncounter(r.Context(), campaignID, id)
+		if err != nil {
+			writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	case http.MethodPost:
+		rm, err := a.hub.Get(r.Context(), campaignID)
+		if err == nil {
+			_, err = rm.Encounter(r.Context(), "load", id, "")
+		}
+		if err != nil {
+			writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	default:
+		writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+	}
 }
 func (a *app) getPermissions(w http.ResponseWriter, r *http.Request) {
 	u, ok := a.account(w, r)
