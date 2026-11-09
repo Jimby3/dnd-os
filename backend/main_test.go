@@ -128,3 +128,100 @@ func TestPermissionRESTRejectsPlayerAndUnknownCapability(t *testing.T) {
 		t.Fatalf("measure capability rejected by PUT: status=%d body=%s", got.Code, got.Body.String())
 	}
 }
+
+func TestEncounterAPIProvidesDMOnlyPresetActions(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	dm, campaign, err := store.CreateOwner(ctx, "encounter-api-"+suffix+"@example.invalid", "DM", "password123", "Encounters")
+	if err != nil {
+		t.Fatal(err)
+	}
+	player, err := store.CreateAccount(ctx, "encounter-player-"+suffix+"@example.invalid", "Player")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.AddMembership(ctx, campaign.ID, player.ID, RolePlayer); err != nil {
+		t.Fatal(err)
+	}
+	dmSession, err := store.CreateSession(ctx, dm.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	playerSession, err := store.CreateSession(ctx, player.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var assetID string
+	if err = store.pool.QueryRow(ctx, `SELECT id::text FROM assets WHERE name='Goblin' AND visibility='builtin'`).Scan(&assetID); err != nil {
+		t.Fatal(err)
+	}
+	state := room.Empty()
+	state.Assets["placement"] = room.AssetPlacement{ID: "placement", AssetID: assetID, Kind: "token", Image: "/api/assets/" + assetID + "/image?campaign=" + campaign.ID}
+	if err = store.SaveRoom(ctx, campaign.ID, state); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.pool.Exec(ctx, `UPDATE assets SET deleted_at=now() WHERE id=$1`, assetID); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{store: store, hub: room.NewHub(store)}
+	request := func(method, session, body, id string, handler http.HandlerFunc) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/api/campaigns/"+campaign.ID+"/encounters", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+session)
+		req.SetPathValue("id", campaign.ID)
+		req.SetPathValue("encounter", id)
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+		return rec
+	}
+	if got := request(http.MethodGet, playerSession, "", "", a.encounters); got.Code != 403 {
+		t.Fatalf("player list status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request(http.MethodPost, playerSession, `{"name":"Denied"}`, "", a.encounters); got.Code != 403 {
+		t.Fatalf("player create status=%d body=%s", got.Code, got.Body.String())
+	}
+	created := request(http.MethodPost, dmSession, `{"name":"First"}`, "", a.encounters)
+	if created.Code != 201 {
+		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
+	}
+	var preset room.Encounter
+	if err = json.Unmarshal(created.Body.Bytes(), &preset); err != nil {
+		t.Fatal(err)
+	}
+	if got := request(http.MethodPost, dmSession, `{"name":"First"}`, "", a.encounters); got.Code != 409 {
+		t.Fatalf("duplicate status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request(http.MethodGet, dmSession, "", "", a.encounters); got.Code != 200 || !strings.Contains(got.Body.String(), preset.ID) {
+		t.Fatalf("list status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request(http.MethodPut, dmSession, "", preset.ID, a.encounter); got.Code != 200 {
+		t.Fatalf("overwrite status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request(http.MethodPatch, dmSession, `{"name":"Renamed"}`, preset.ID, a.encounter); got.Code != 200 {
+		t.Fatalf("rename status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request(http.MethodPost, dmSession, "", preset.ID, a.encounter); got.Code != 200 {
+		t.Fatalf("load status=%d body=%s", got.Code, got.Body.String())
+	}
+	imageRequest := httptest.NewRequest(http.MethodGet, "/api/assets/"+assetID+"/image?campaign="+campaign.ID, nil)
+	imageRequest.Header.Set("Authorization", "Bearer "+dmSession)
+	imageRequest.SetPathValue("asset", assetID)
+	imageResponse := httptest.NewRecorder()
+	a.assetImage(imageResponse, imageRequest)
+	if imageResponse.Code != http.StatusTemporaryRedirect || imageResponse.Header().Get("Location") != "/tokens/goblin.svg" {
+		t.Fatalf("placed asset image after load status=%d location=%s body=%s", imageResponse.Code, imageResponse.Header().Get("Location"), imageResponse.Body.String())
+	}
+	if got := request(http.MethodDelete, dmSession, "", preset.ID, a.encounter); got.Code != 200 {
+		t.Fatalf("delete status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request(http.MethodDelete, dmSession, "", preset.ID, a.encounter); got.Code != 404 {
+		t.Fatalf("unknown delete status=%d body=%s", got.Code, got.Body.String())
+	}
+}

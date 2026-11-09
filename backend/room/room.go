@@ -19,10 +19,30 @@ type Client struct {
 	once        sync.Once
 }
 type request struct {
-	client *Client
-	msg    *Message
-	perms  *Perms
-	remove bool
+	client    *Client
+	msg       *Message
+	perms     *Perms
+	encounter *encounterRequest
+	remove    bool
+}
+type EncounterStore interface {
+	CreateEncounter(context.Context, string, string, State) (Encounter, error)
+	OverwriteEncounter(context.Context, string, string, State) error
+	LoadEncounter(context.Context, string, string) (State, error)
+}
+type Encounter struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+type encounterRequest struct {
+	action, id, name string
+	result           chan encounterResult
+}
+type encounterResult struct {
+	value any
+	err   error
 }
 type Room struct {
 	id             string
@@ -76,6 +96,10 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			return
 		case req := <-r.requests:
+			if req.encounter != nil {
+				r.handleEncounter(req.encounter, clients)
+				continue
+			}
 			if req.perms != nil {
 				r.perms = *req.perms
 				for c := range clients {
@@ -216,6 +240,77 @@ func (r *Room) Run(ctx context.Context) {
 		}
 	}
 }
+func (r *Room) Encounter(ctx context.Context, action, id, name string) (any, error) {
+	req := &encounterRequest{action: action, id: id, name: name, result: make(chan encounterResult, 1)}
+	select {
+	case r.requests <- request{encounter: req}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-r.done:
+		return nil, errors.New("room is closed")
+	}
+	select {
+	case result := <-req.result:
+		return result.value, result.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-r.done:
+		return nil, errors.New("room is closed")
+	}
+}
+
+func (r *Room) handleEncounter(req *encounterRequest, clients map[*Client]bool) {
+	store, ok := r.store.(EncounterStore)
+	if !ok {
+		req.result <- encounterResult{err: errors.New("encounter storage is unavailable")}
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	switch req.action {
+	case "create":
+		state := presetState(r.state)
+		value, err := store.CreateEncounter(ctx, r.id, req.name, state)
+		req.result <- encounterResult{value, err}
+	case "overwrite":
+		state := presetState(r.state)
+		err := store.OverwriteEncounter(ctx, r.id, req.id, state)
+		req.result <- encounterResult{err: err}
+	case "load":
+		state, err := store.LoadEncounter(ctx, r.id, req.id)
+		if err != nil {
+			req.result <- encounterResult{err: err}
+			return
+		}
+		state.Rev = r.state.Rev + 1
+		state.Visibility = nil
+		state.Exploration = nil
+		previous := r.state
+		r.state = state
+		if err = r.save(); err != nil {
+			r.state = previous
+			req.result <- encounterResult{err: err}
+			return
+		}
+		for client := range r.measurements {
+			r.clearMeasurement(client, clients)
+		}
+		for client := range clients {
+			r.snapshot(client)
+		}
+		req.result <- encounterResult{}
+	default:
+		req.result <- encounterResult{err: errors.New("unknown encounter action")}
+	}
+}
+
+func presetState(state State) State {
+	state.Rev = 0
+	state.Visibility = nil
+	state.Exploration = nil
+	return state
+}
+
 func stringsHas(s, p string) bool { return len(s) >= len(p) && s[:len(p)] == p }
 func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
 	errorReply := func(message string) {

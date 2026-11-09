@@ -75,6 +75,74 @@ func TestStoreOperationsAndConstraints(t *testing.T) {
 	}
 }
 
+func TestEncounterPresetsPersistAndStayCampaignScoped(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	owner, campaign, err := store.CreateOwner(ctx, "encounter-"+suffix+"@example.invalid", "DM", "password123", "Encounters")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.CreateCampaign(ctx, "Other", owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := room.Empty()
+	state.Rev = 17
+	state.Explored[owner.ID] = map[string]bool{"1:2": true}
+	preset, err := store.CreateEncounter(ctx, campaign.ID, "  Ambush  ", state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preset.Name != "Ambush" {
+		t.Fatalf("name=%q", preset.Name)
+	}
+	if _, err = store.CreateEncounter(ctx, campaign.ID, "Ambush", state); !errors.Is(err, ErrEncounterExists) {
+		t.Fatalf("duplicate error=%v", err)
+	}
+	if _, err = store.CreateEncounter(ctx, campaign.ID, "  ", state); !errors.Is(err, ErrEncounterName) {
+		t.Fatalf("empty name error=%v", err)
+	}
+	if _, err = store.LoadEncounter(ctx, other.ID, preset.ID); !errors.Is(err, ErrEncounterNotFound) {
+		t.Fatalf("cross-campaign load error=%v", err)
+	}
+	updated := room.Empty()
+	updated.Rev = 19
+	updated.Tokens["saved"] = room.Token{ID: "saved"}
+	if err = store.OverwriteEncounter(ctx, campaign.ID, preset.ID, updated); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.RenameEncounter(ctx, campaign.ID, preset.ID, "Boss fight"); err != nil {
+		t.Fatal(err)
+	}
+	items, err := store.ListEncounters(ctx, campaign.ID)
+	if err != nil || len(items) != 1 || items[0].Name != "Boss fight" {
+		t.Fatalf("list=%+v err=%v", items, err)
+	}
+	store.Close()
+	store, err = NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	loaded, err := store.LoadEncounter(ctx, campaign.ID, preset.ID)
+	if err != nil || loaded.Rev != 19 || loaded.Tokens["saved"].ID != "saved" {
+		t.Fatalf("restart load=%+v err=%v", loaded, err)
+	}
+	if err = store.DeleteEncounter(ctx, campaign.ID, preset.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.LoadEncounter(ctx, campaign.ID, preset.ID); !errors.Is(err, ErrEncounterNotFound) {
+		t.Fatalf("deleted preset error=%v", err)
+	}
+}
+
 func TestDiceRollsPersistAndStayScopedToCampaign(t *testing.T) {
 	if os.Getenv("PGHOST") == "" {
 		t.Skip("set PGHOST and related PG* variables to a migrated test database")

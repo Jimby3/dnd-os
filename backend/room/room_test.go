@@ -16,6 +16,65 @@ type memoryStore struct {
 	state State
 }
 
+type encounterMemoryStore struct {
+	mu            sync.Mutex
+	state         State
+	presets       map[string]State
+	sequence      int
+	failSave      bool
+	createStarted chan struct{}
+	releaseCreate chan struct{}
+}
+
+func cloneState(t State) State {
+	b, _ := json.Marshal(t)
+	var out State
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+func (m *encounterMemoryStore) SaveRoom(_ context.Context, _ string, state State) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failSave {
+		return errors.New("save failed")
+	}
+	m.state = cloneState(state)
+	return nil
+}
+func (m *encounterMemoryStore) CreateEncounter(_ context.Context, _ string, name string, state State) (Encounter, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.createStarted != nil {
+		close(m.createStarted)
+		<-m.releaseCreate
+	}
+	m.sequence++
+	id := fmt.Sprint(m.sequence)
+	if m.presets == nil {
+		m.presets = map[string]State{}
+	}
+	m.presets[id] = cloneState(state)
+	return Encounter{ID: id, Name: name}, nil
+}
+func (m *encounterMemoryStore) OverwriteEncounter(_ context.Context, _ string, id string, state State) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.presets[id]; !ok {
+		return errors.New("missing preset")
+	}
+	m.presets[id] = cloneState(state)
+	return nil
+}
+func (m *encounterMemoryStore) LoadEncounter(_ context.Context, _ string, id string) (State, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	state, ok := m.presets[id]
+	if !ok {
+		return State{}, errors.New("missing preset")
+	}
+	return cloneState(state), nil
+}
+
 type diceMemoryStore struct {
 	mu    sync.Mutex
 	rolls []DiceRoll
@@ -88,6 +147,156 @@ func startTestRoom(t *testing.T, clients int) (*Room, []*Client) {
 		<-list[i].Send
 	}
 	return r, list
+}
+
+func TestEncounterLoadReplacesPersistentStateOnceAndFiltersSnapshots(t *testing.T) {
+	old := Empty()
+	old.Rev = 4
+	old.Tokens["old"] = Token{ID: "old", Name: "Old"}
+	want := Empty()
+	want.Rev = 70
+	want.Map = &Map{URL: "/map.jpg", Width: 100, Height: 100, Grid: 10, FeetPerGrid: 5}
+	want.Tokens["visible"] = Token{ID: "visible", Name: "Visible"}
+	want.Tokens["hidden"] = Token{ID: "hidden", Name: "Hidden", Hidden: true}
+	want.Fog = []Fog{{ID: "fog", Mode: "hide", Shape: "rect"}}
+	want.Drawings = []Drawing{{ID: "drawing", Kind: "text", Text: "Keep"}}
+	want.Walls = []Wall{{ID: "wall", X1: 1, Y1: 2, X2: 3, Y2: 4}}
+	want.Combat = Combat{Entries: []Entry{{ID: "secret", Name: "Secret", Hidden: true}, {ID: "public", Name: "Public"}}}
+	want.Assets["asset"] = AssetPlacement{ID: "asset", AssetID: "library", Kind: "prop", Image: "/asset.png"}
+	want.Explored = map[string]map[string]bool{"player": {"1:2": true}, "other": {"3:4": true}}
+	store := &encounterMemoryStore{presets: map[string]State{"saved": want}}
+	perms := Perms{Defaults: map[string]bool{CapCombat: false}, Overrides: map[string]map[string]bool{}}
+	r := NewWithRolls("campaign", old, []DiceRoll{{ID: "existing-roll"}}, perms, store)
+	ctx, cancel := context.WithCancel(context.Background())
+	go r.Run(ctx)
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	player := &Client{Role: Player, Account: "player", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	r.Join(dm)
+	r.Join(player)
+	<-dm.Send
+	<-player.Send
+	if _, err := r.Encounter(context.Background(), "load", "saved", ""); err != nil {
+		t.Fatal(err)
+	}
+	var dmSnapshot, playerSnapshot struct {
+		Type  string          `json:"type"`
+		State State           `json:"state"`
+		Rolls []DiceRoll      `json:"rolls"`
+		Perms map[string]bool `json:"perms"`
+	}
+	if err := json.Unmarshal(<-dm.Send, &dmSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(<-player.Send, &playerSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	if dmSnapshot.State.Rev != 5 {
+		t.Fatalf("load revision=%d want 5", dmSnapshot.State.Rev)
+	}
+	if dmSnapshot.State.Map.URL != "/map.jpg" || len(dmSnapshot.State.Fog) != 1 || len(dmSnapshot.State.Drawings) != 1 || len(dmSnapshot.State.Walls) != 1 || len(dmSnapshot.State.Assets) != 1 || len(dmSnapshot.State.Explored) != 2 {
+		t.Fatalf("persistent state was not restored: %+v", dmSnapshot.State)
+	}
+	if _, ok := dmSnapshot.State.Tokens["hidden"]; !ok {
+		t.Fatal("DM snapshot lost hidden token")
+	}
+	if _, ok := playerSnapshot.State.Tokens["hidden"]; ok {
+		t.Fatal("player snapshot exposed hidden token")
+	}
+	if len(playerSnapshot.State.Combat.Entries) != 1 || playerSnapshot.State.Combat.Entries[0].ID != "public" {
+		t.Fatalf("player combat leaked hidden entry: %+v", playerSnapshot.State.Combat)
+	}
+	if playerSnapshot.State.Explored != nil || len(playerSnapshot.State.Exploration) != 1 || playerSnapshot.State.Exploration[0].X != 1 {
+		t.Fatalf("player exploration was not account-filtered: %+v", playerSnapshot.State)
+	}
+	if len(dmSnapshot.Rolls) != 1 || len(playerSnapshot.Rolls) != 1 || playerSnapshot.Perms[CapCombat] {
+		t.Fatalf("load changed dice history or permissions: DM rolls=%v player rolls=%v perms=%v", dmSnapshot.Rolls, playerSnapshot.Rolls, playerSnapshot.Perms)
+	}
+	store.mu.Lock()
+	saved := store.state
+	store.mu.Unlock()
+	if saved.Rev != 5 || saved.Tokens["old"].ID != "" || saved.Assets["asset"].Image != "/asset.png" {
+		t.Fatalf("loaded live state not saved: %+v", saved)
+	}
+	cancel()
+	<-r.done
+}
+
+func TestFailedEncounterLoadKeepsLiveStateAndSendsNoSnapshot(t *testing.T) {
+	state := Empty()
+	state.Rev = 3
+	state.Tokens["live"] = Token{ID: "live"}
+	store := &encounterMemoryStore{presets: map[string]State{"saved": Empty()}, failSave: true}
+	r := New("campaign", state, store)
+	ctx, cancel := context.WithCancel(context.Background())
+	go r.Run(ctx)
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	r.Join(dm)
+	<-dm.Send
+	if _, err := r.Encounter(context.Background(), "load", "saved", ""); err == nil {
+		t.Fatal("load succeeded when live save failed")
+	}
+	if _, err := r.Encounter(context.Background(), "create", "", "after failure"); err != nil {
+		t.Fatal(err)
+	}
+	store.mu.Lock()
+	captured := store.presets["1"]
+	store.mu.Unlock()
+	if captured.Rev != 0 || captured.Tokens["live"].ID != "live" {
+		t.Fatalf("failed load changed live state: %+v", captured)
+	}
+	select {
+	case message := <-dm.Send:
+		t.Fatalf("failed load sent client update: %s", message)
+	default:
+	}
+	cancel()
+	<-r.done
+}
+
+func TestEncounterCaptureSerializesWithSimultaneousRoomChange(t *testing.T) {
+	store := &encounterMemoryStore{createStarted: make(chan struct{}), releaseCreate: make(chan struct{})}
+	state := Empty()
+	state.Rev = 8
+	state.Visibility = []Cell{{X: 3, Y: 4}}
+	state.Exploration = []Cell{{X: 5, Y: 6}}
+	r := New("campaign", state, store)
+	ctx, cancel := context.WithCancel(context.Background())
+	go r.Run(ctx)
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	r.Join(dm)
+	<-dm.Send
+	created := make(chan error, 1)
+	go func() { _, err := r.Encounter(context.Background(), "create", "", "Before change"); created <- err }()
+	<-store.createStarted
+	if !r.Submit(dm, Message{Type: "drawing.add", Payload: json.RawMessage(`{"id":"draw","kind":"text","color":"#f5f5f5","x":1,"y":2,"text":"serialized"}`)}) {
+		t.Fatal("room change submit failed")
+	}
+	close(store.releaseCreate)
+	if err := <-created; err != nil {
+		t.Fatal(err)
+	}
+	store.mu.Lock()
+	initial := store.presets["1"]
+	store.mu.Unlock()
+	if initial.Rev != 0 || initial.Visibility != nil || initial.Exploration != nil {
+		t.Fatalf("preset retained room-only data: %+v", initial)
+	}
+	select {
+	case <-dm.Send:
+	case <-time.After(time.Second):
+		t.Fatal("room change event timeout")
+	}
+	if _, err := r.Encounter(context.Background(), "overwrite", "1", ""); err != nil {
+		t.Fatal(err)
+	}
+	store.mu.Lock()
+	captured := store.presets["1"]
+	store.mu.Unlock()
+	if len(captured.Drawings) != 1 || captured.Drawings[0].Text != "serialized" {
+		t.Fatalf("overwrite missed queued room change: %+v", captured.Drawings)
+	}
+	cancel()
+	<-r.done
 }
 
 func TestCombatBroadcastUsesSameRevisionAndFilteredView(t *testing.T) {

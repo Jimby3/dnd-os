@@ -1,5 +1,19 @@
 # WebSocket room protocol
 
+## Encounter presets
+
+All encounter endpoints require a session bearer token and campaign DM membership. Players cannot list or manage presets.
+
+`GET /api/campaigns/{id}/encounters` returns `{encounters:[{id,name,created_at,updated_at}]}`.
+
+`POST /api/campaigns/{id}/encounters` accepts `{name}` and saves the current persistent room state. It returns the new preset with status 201.
+
+`PUT /api/campaigns/{id}/encounters/{encounter}` overwrites the preset from the current live room. `PATCH` accepts `{name}` to rename it. `DELETE` removes it.
+
+`POST /api/campaigns/{id}/encounters/{encounter}/load` replaces and autosaves the live persistent room state. It preserves dice history and campaign permissions. The server sends role-filtered snapshots to connected clients. The previous live room has no recovery copy.
+
+Names must contain 1 to 100 characters after trimming. A duplicate name in one campaign returns 409. Invalid names return 400. Unknown presets return 404. Non-DMs return 403.
+
 ## Asset API
 
 All asset endpoints require a session bearer token. Campaign asset search requires campaign membership.

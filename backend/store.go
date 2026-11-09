@@ -9,6 +9,7 @@ import (
 
 	"dnd-os/backend/room"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -17,6 +18,136 @@ type Store struct {
 }
 
 var ErrInvalidPermissionOverride = errors.New("permission override account is not a player in this campaign")
+var ErrEncounterNotFound = errors.New("encounter preset not found")
+var ErrEncounterName = errors.New("encounter name must contain 1 to 100 characters")
+var ErrEncounterExists = errors.New("an encounter with this name already exists")
+
+type EncounterPreset = room.Encounter
+
+func validEncounterName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 100 {
+		return "", ErrEncounterName
+	}
+	return name, nil
+}
+
+func encounterError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "encounter_presets_campaign_id_name_key" {
+		return ErrEncounterExists
+	}
+	return err
+}
+
+func (s *Store) ListEncounters(ctx context.Context, campaignID string) ([]EncounterPreset, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id::text,name,created_at,updated_at FROM encounter_presets WHERE campaign_id=$1 ORDER BY created_at,id`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EncounterPreset{}
+	for rows.Next() {
+		var item EncounterPreset
+		if err := rows.Scan(&item.ID, &item.Name, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) CreateEncounter(ctx context.Context, campaignID, name string, state room.State) (EncounterPreset, error) {
+	name, err := validEncounterName(name)
+	if err != nil {
+		return EncounterPreset{}, err
+	}
+	data, err := json.Marshal(state)
+	if err != nil {
+		return EncounterPreset{}, err
+	}
+	var item EncounterPreset
+	err = s.pool.QueryRow(ctx, `INSERT INTO encounter_presets(campaign_id,name,state) VALUES($1,$2,$3) RETURNING id::text,name,created_at,updated_at`, campaignID, name, data).Scan(&item.ID, &item.Name, &item.CreatedAt, &item.UpdatedAt)
+	return item, encounterError(err)
+}
+
+func (s *Store) OverwriteEncounter(ctx context.Context, campaignID, id string, state room.State) error {
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE encounter_presets SET state=$3,updated_at=now() WHERE campaign_id=$1 AND id=$2`, campaignID, id, data)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrEncounterNotFound
+	}
+	return nil
+}
+
+func (s *Store) RenameEncounter(ctx context.Context, campaignID, id, name string) error {
+	name, err := validEncounterName(name)
+	if err != nil {
+		return err
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE encounter_presets SET name=$3,updated_at=now() WHERE campaign_id=$1 AND id=$2`, campaignID, id, name)
+	if err != nil {
+		return encounterError(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrEncounterNotFound
+	}
+	return nil
+}
+
+func (s *Store) DeleteEncounter(ctx context.Context, campaignID, id string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM encounter_presets WHERE campaign_id=$1 AND id=$2`, campaignID, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrEncounterNotFound
+	}
+	return nil
+}
+
+func (s *Store) LoadEncounter(ctx context.Context, campaignID, id string) (room.State, error) {
+	var data []byte
+	err := s.pool.QueryRow(ctx, `SELECT state FROM encounter_presets WHERE campaign_id=$1 AND id=$2`, campaignID, id).Scan(&data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return room.State{}, ErrEncounterNotFound
+	}
+	if err != nil {
+		return room.State{}, err
+	}
+	var state room.State
+	if err = json.Unmarshal(data, &state); err != nil {
+		return room.State{}, err
+	}
+	if state.Tokens == nil {
+		state.Tokens = map[string]room.Token{}
+	}
+	if state.Fog == nil {
+		state.Fog = []room.Fog{}
+	}
+	if state.Drawings == nil {
+		state.Drawings = []room.Drawing{}
+	}
+	if state.Walls == nil {
+		state.Walls = []room.Wall{}
+	}
+	if state.Explored == nil {
+		state.Explored = map[string]map[string]bool{}
+	}
+	if state.Assets == nil {
+		state.Assets = map[string]room.AssetPlacement{}
+	}
+	return state, nil
+}
 
 type Account struct {
 	ID          string    `json:"id"`
