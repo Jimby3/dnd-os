@@ -1,4 +1,4 @@
-import { applyEvent, applySnapshot, clearMeasurement, clearPointer, emptyState, receiveError, receiveHistory, receiveMeasurement, receivePointer, receiveRoll, receiveSecret, rejectPending, type State } from './state';
+import { applyEvent, applySnapshot, clearMeasurement, clearPointer, emptyState, receiveChatHistory, receiveChatMessage, receiveError, receiveHistory, receiveMeasurement, receivePointer, receiveRoll, receiveSecret, rejectPending, type State } from './state';
 
 export function connectTable(campaign: string, onChange: (state: State) => void, base = 'ws://127.0.0.1:3111/ws') {
 	const state = emptyState();
@@ -14,7 +14,7 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 		socket.onopen = () => { delay = 1000; while (outgoing.length) socket?.send(outgoing.shift()!); };
 		socket.onmessage = (message) => {
 			const data = JSON.parse(message.data);
-			if (data.type === 'snapshot') applySnapshot(state, { ...(data.state ?? data), rolls: data.rolls ?? [], moreRolls: data.more_rolls ?? false, perms: data.perms ?? {} });
+			if (data.type === 'snapshot') applySnapshot(state, { ...(data.state ?? data), rolls: data.rolls ?? [], moreRolls: data.more_rolls ?? false, messages: data.messages ?? [], moreMessages: data.more_messages ?? false, perms: data.perms ?? {} });
 			else if (data.type === 'dice.roll') receiveRoll(state, data.roll);
 			else if (data.type === 'measure.set') receiveMeasurement(state, data.measurement);
 			else if (data.type === 'measure.clear') clearMeasurement(state, data.id);
@@ -22,6 +22,8 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 			else if (data.type === 'pointer.clear') clearPointer(state, data.id);
 			else if (data.type === 'dice.secret') receiveSecret(state, data.roller_name);
 			else if (data.type === 'dice.history') receiveHistory(state, data.rolls ?? [], !!data.more);
+			else if (data.type === 'chat.message') receiveChatMessage(state, data.message);
+			else if (data.type === 'chat.history') receiveChatHistory(state, data.messages ?? [], !!data.more);
 			else if (data.type === 'perms') state.perms = data.perms ?? {};
 			else if (data.type === 'event') {
 				if (!applyEvent(state, { ...data.change, rev: data.rev })) send('sync', {});
@@ -35,6 +37,7 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 	};
 	const send = (type: string, payload: unknown) => {
 		if (type === 'dice.roll') state.rollError = '';
+		if (type.startsWith('chat.')) state.chatError = '';
 		const data = JSON.stringify({ type, payload });
 		if (socket?.readyState === WebSocket.OPEN) socket.send(data);
 		else outgoing.push(data);

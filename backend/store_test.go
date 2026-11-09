@@ -132,6 +132,74 @@ func TestDiceRollsPersistAndStayScopedToCampaign(t *testing.T) {
 	}
 }
 
+func TestChatMessagesFilterPageAndValidateMembers(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	dm, campaign, err := store.CreateOwner(ctx, "chat-dm-"+suffix+"@example.invalid", "DM", "chat-password", "Chat campaign")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := store.CreateAccount(ctx, "chat-a-"+suffix+"@example.invalid", "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := store.CreateAccount(ctx, "chat-b-"+suffix+"@example.invalid", "B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := store.CreateAccount(ctx, "chat-c-"+suffix+"@example.invalid", "C")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range []string{a.ID, b.ID, c.ID} {
+		if err := store.AddMembership(ctx, campaign.ID, member, RolePlayer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	private, err := store.SaveChatMessage(ctx, campaign.ID, room.ChatMessage{SenderAccountID: a.ID, SenderName: "A", Text: "private", To: []string{b.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.pool.QueryRow(ctx, `UPDATE chat_messages SET created_at='2026-01-01T00:00:00Z' WHERE id=$1 RETURNING created_at`, private.ID).Scan(&private.CreatedAt); err != nil {
+		t.Fatal(err)
+	}
+	group, err := store.SaveChatMessage(ctx, campaign.ID, room.ChatMessage{SenderAccountID: dm.ID, SenderName: "DM", Text: "group"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SaveChatMessage(ctx, campaign.ID, room.ChatMessage{SenderAccountID: a.ID, SenderName: "A", Text: "bad", To: []string{c.ID, "00000000-0000-0000-0000-000000000001"}}); err == nil {
+		t.Fatal("accepted a non-member recipient")
+	}
+	for _, account := range []string{a.ID, b.ID} {
+		messages, err := store.LoadRecentChatMessages(ctx, campaign.ID, account, 50)
+		if err != nil || len(messages) != 2 {
+			t.Fatalf("recent for %s: %+v %v", account, messages, err)
+		}
+	}
+	for _, account := range []string{c.ID, dm.ID} {
+		messages, err := store.LoadRecentChatMessages(ctx, campaign.ID, account, 50)
+		if err != nil || len(messages) != 1 || messages[0].ID != group.ID {
+			t.Fatalf("private message leaked to non-recipient: %+v %v", messages, err)
+		}
+	}
+	older, err := store.LoadChatHistory(ctx, campaign.ID, a.ID, group.ID, 50)
+	if err != nil || len(older) != 1 || older[0].ID != private.ID {
+		t.Fatalf("sender history: %+v %v", older, err)
+	}
+	older, err = store.LoadChatHistory(ctx, campaign.ID, c.ID, group.ID, 50)
+	if err != nil || len(older) != 0 {
+		t.Fatalf("non-recipient history: %+v %v", older, err)
+	}
+}
+
 func TestCampaignPermissionsPersistAndValidateMembers(t *testing.T) {
 	if os.Getenv("PGHOST") == "" {
 		t.Skip("set PGHOST and related PG* variables to a migrated test database")

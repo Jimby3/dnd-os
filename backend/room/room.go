@@ -29,6 +29,7 @@ type Room struct {
 	id             string
 	state          State
 	rolls          []DiceRoll
+	chatMessages   []ChatMessage
 	perms          Perms
 	measurements   map[*Client]Measurement
 	measurementSeq uint64
@@ -125,6 +126,17 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			if req.client.Role == Player {
 				capability := capabilityFor(req.msg.Type)
+				if req.msg.Type == "chat.send" {
+					_, to, err := DecodeChatSend(*req.msg, req.client.Account)
+					if err != nil {
+						r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
+						continue
+					}
+					capability = CapChat
+					if len(to) > 0 {
+						capability = CapChatPrivate
+					}
+				}
 				if capability != "" && !r.perms.Allowed(req.client.Account, capability) {
 					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": "permission denied: " + capability})
 					continue
@@ -199,6 +211,14 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			if req.msg.Type == "dice.history" {
 				r.history(req.client, *req.msg)
+				continue
+			}
+			if req.msg.Type == "chat.send" {
+				r.chat(req.client, *req.msg, clients)
+				continue
+			}
+			if req.msg.Type == "chat.history" {
+				r.chatHistory(req.client, *req.msg)
 				continue
 			}
 			if req.msg.Type == "sync" {
@@ -378,14 +398,114 @@ func (r *Room) history(client *Client, msg Message) {
 	}
 	r.send(client, map[string]any{"type": "dice.history", "rolls": rolls, "more": more})
 }
+
+func (r *Room) chat(client *Client, msg Message, clients map[*Client]bool) {
+	errorReply := func(message string) {
+		r.send(client, map[string]any{"type": "error", "for": msg.Type, "error": message})
+	}
+	text, to, err := DecodeChatSend(msg, client.Account)
+	if err != nil {
+		errorReply(err.Error())
+		return
+	}
+	if client.Account == "" || strings.TrimSpace(client.DisplayName) == "" {
+		errorReply("chat sender identity is unavailable")
+		return
+	}
+	store, ok := r.store.(ChatStore)
+	if !ok {
+		errorReply("chat storage is unavailable")
+		return
+	}
+	message := ChatMessage{SenderAccountID: client.Account, SenderName: client.DisplayName, Text: text, To: to}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	saved, err := store.SaveChatMessage(ctx, r.id, message)
+	cancel()
+	if err != nil {
+		errorReply("could not save chat message")
+		return
+	}
+	r.chatMessages = append(r.chatMessages, saved)
+	if len(r.chatMessages) > historyPage {
+		r.chatMessages = append([]ChatMessage{}, r.chatMessages[len(r.chatMessages)-historyPage:]...)
+	}
+	for c := range clients {
+		if canRead(saved, c.Account) {
+			r.send(c, map[string]any{"type": "chat.message", "message": saved})
+		}
+	}
+}
+
+func (r *Room) chatHistory(client *Client, msg Message) {
+	var payload struct {
+		Before string `json:"before"`
+	}
+	if json.Unmarshal(msg.Payload, &payload) != nil || payload.Before == "" {
+		r.send(client, map[string]any{"type": "error", "for": msg.Type, "error": "chat.history needs before"})
+		return
+	}
+	store, ok := r.store.(ChatStore)
+	if !ok {
+		r.send(client, map[string]any{"type": "error", "for": msg.Type, "error": "chat history is unavailable"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	messages, err := store.LoadChatHistory(ctx, r.id, client.Account, payload.Before, historyPage+1)
+	cancel()
+	if err != nil {
+		r.send(client, map[string]any{"type": "error", "for": msg.Type, "error": "could not load chat history"})
+		return
+	}
+	more := len(messages) > historyPage
+	if more {
+		messages = messages[:historyPage]
+	}
+	for i, j := 0, len(messages)-1; i < j; i, j = i+1, j-1 {
+		messages[i], messages[j] = messages[j], messages[i]
+	}
+	if messages == nil {
+		messages = []ChatMessage{}
+	}
+	r.send(client, map[string]any{"type": "chat.history", "messages": messages, "more": more})
+}
+
 func (r *Room) snapshot(c *Client) {
 	state := r.state.ForAccount(c.Role, c.Account)
-	snapshot := map[string]any{"type": "snapshot", "state": state, "rolls": visibleRolls(r.rolls, c.Role), "more_rolls": len(r.rolls) >= historyPage}
+	messages, moreMessages := r.visibleChat(c.Account)
+	snapshot := map[string]any{"type": "snapshot", "state": state, "rolls": visibleRolls(r.rolls, c.Role), "more_rolls": len(r.rolls) >= historyPage, "messages": messages, "more_messages": moreMessages}
 	if c.Role == Player {
 		snapshot["perms"] = r.perms.Effective(c.Account)
 	}
 	b, _ := json.Marshal(snapshot)
 	r.sendBytes(c, b)
+}
+
+func (r *Room) visibleChat(account string) ([]ChatMessage, bool) {
+	if store, ok := r.store.(ChatStore); ok {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		messages, err := store.LoadRecentChatMessages(ctx, r.id, account, historyPage+1)
+		cancel()
+		if err == nil {
+			more := len(messages) > historyPage
+			if more {
+				messages = messages[:historyPage]
+			}
+			for i, j := 0, len(messages)-1; i < j; i, j = i+1, j-1 {
+				messages[i], messages[j] = messages[j], messages[i]
+			}
+			return messages, more
+		}
+	}
+	visible := make([]ChatMessage, 0, historyPage)
+	for _, message := range r.chatMessages {
+		if canRead(message, account) {
+			visible = append(visible, message)
+		}
+	}
+	if len(visible) > historyPage {
+		visible = visible[len(visible)-historyPage:]
+	}
+	return visible, len(visible) == historyPage
 }
 
 // changesView reports whether an event can change what a player sees through fog and walls.

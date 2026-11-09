@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, applySnapshot, clampZoom, clearMeasurement, clearPointer, emptyState, fitView, fogLabel, moveToken, newId, receiveError, receiveHistory, receiveMeasurement, receivePointer, receiveRoll, receiveSecret, rejectPending, topFogAt } from './state';
+import { applyEvent, applySnapshot, clampZoom, clearMeasurement, clearPointer, emptyState, fitView, fogLabel, moveToken, newId, receiveChatHistory, receiveChatMessage, receiveError, receiveHistory, receiveMeasurement, receivePointer, receiveRoll, receiveSecret, rejectPending, topFogAt } from './state';
 
 describe('table state', () => {
 	it('receives and clears temporary pointers, then clears them on snapshot and map change', () => {
@@ -52,6 +52,18 @@ describe('table state', () => {
 		expect(s.perms).toEqual({ 'token.move': false, 'dice.roll': true });
 		s.perms = { combat: false };
 		expect(s.perms.combat).toBe(false);
+	});
+	it('loads chat snapshots and deduplicates live messages and older pages', () => {
+		const s = emptyState();
+		const first = { id:'1', sender_account_id:'a', sender_name:'A', text:'hello', to:[], created_at:'now' };
+		const older = { ...first, id:'0', text:'older' };
+		applySnapshot(s, { messages:[first], moreMessages:true });
+		receiveChatMessage(s, first);
+		receiveChatHistory(s, [older, first], false);
+		expect(s.messages.map((message) => message.id)).toEqual(['0','1']);
+		expect(s.moreMessages).toBe(false);
+		receiveError(s, { for:'chat.send', error:'denied' });
+		expect(s.chatError).toBe('denied');
 	});
 	it('defaults old map scale and applies transient measurement messages', () => {
 		const s = emptyState();

@@ -22,6 +22,51 @@ type diceMemoryStore struct {
 	fail  bool
 }
 
+type chatMemoryStore struct {
+	mu       sync.Mutex
+	messages []ChatMessage
+	fail     bool
+}
+
+func (m *chatMemoryStore) SaveRoom(context.Context, string, State) error { return nil }
+func (m *chatMemoryStore) SaveChatMessage(_ context.Context, _ string, message ChatMessage) (ChatMessage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.fail {
+		return ChatMessage{}, errors.New("db down")
+	}
+	message.ID = fmt.Sprintf("message-%d", len(m.messages)+1)
+	message.CreatedAt = time.Now().UTC()
+	m.messages = append(m.messages, message)
+	return message, nil
+}
+func (m *chatMemoryStore) LoadRecentChatMessages(_ context.Context, _ string, account string, limit int) ([]ChatMessage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []ChatMessage{}
+	for i := len(m.messages) - 1; i >= 0 && len(out) < limit; i-- {
+		if canRead(m.messages[i], account) {
+			out = append(out, m.messages[i])
+		}
+	}
+	return out, nil
+}
+func (m *chatMemoryStore) LoadChatHistory(_ context.Context, _ string, account, before string, limit int) ([]ChatMessage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []ChatMessage{}
+	found := false
+	for i := len(m.messages) - 1; i >= 0 && len(out) < limit; i-- {
+		if found && canRead(m.messages[i], account) {
+			out = append(out, m.messages[i])
+		}
+		if m.messages[i].ID == before {
+			found = true
+		}
+	}
+	return out, nil
+}
+
 func (m *diceMemoryStore) LoadDiceHistory(_ context.Context, _, before string, includeHidden bool, limit int) ([]DiceRoll, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -469,6 +514,115 @@ func TestPlayerCapabilityDenialsAndLivePermissionPush(t *testing.T) {
 		t.Fatalf("updated permission was not enforced: %v %v", denied, err)
 	}
 	r.Leave(player)
+}
+
+func TestChatPrivateFanoutHistoryAndDMBypass(t *testing.T) {
+	store := &chatMemoryStore{}
+	r := NewWithRolls("campaign", Empty(), nil, Perms{Defaults: map[string]bool{CapChat: true, CapChatPrivate: true}}, store)
+	go r.Run(context.Background())
+	clients := []*Client{
+		{Role: Player, Account: "a", DisplayName: "A", Send: make(chan []byte, 8), Done: make(chan struct{})},
+		{Role: Player, Account: "b", DisplayName: "B", Send: make(chan []byte, 8), Done: make(chan struct{})},
+		{Role: Player, Account: "c", DisplayName: "C", Send: make(chan []byte, 8), Done: make(chan struct{})},
+		{Role: DM, Account: "d", DisplayName: "DM", Send: make(chan []byte, 8), Done: make(chan struct{})},
+	}
+	for _, client := range clients {
+		if !r.Join(client) {
+			t.Fatal("join failed")
+		}
+		recv(t, client)
+	}
+	if !r.Submit(clients[0], Message{Type: "chat.send", Payload: json.RawMessage(`{"text":"secret","to":["b"]}`)}) {
+		t.Fatal("private send failed")
+	}
+	for _, i := range []int{0, 1} {
+		got := recv(t, clients[i])
+		var typ string
+		json.Unmarshal(got["type"], &typ)
+		if typ != "chat.message" {
+			t.Fatalf("participant received %s", typ)
+		}
+	}
+	for _, i := range []int{2, 3} {
+		select {
+		case b := <-clients[i].Send:
+			t.Fatalf("private message leaked to %s: %s", clients[i].Account, b)
+		default:
+		}
+	}
+	if !r.Submit(clients[3], Message{Type: "chat.send", Payload: json.RawMessage(`{"text":"group"}`)}) {
+		t.Fatal("DM group send failed")
+	}
+	for _, client := range clients {
+		got := recv(t, client)
+		var typ string
+		json.Unmarshal(got["type"], &typ)
+		if typ != "chat.message" {
+			t.Fatalf("group message type %s", typ)
+		}
+	}
+	for _, i := range []int{2, 3} {
+		r.snapshot(clients[i])
+		snap := recv(t, clients[i])
+		var messages []ChatMessage
+		json.Unmarshal(snap["messages"], &messages)
+		if len(messages) != 1 || messages[0].Text != "group" {
+			t.Fatalf("unreadable chat in snapshot for %s: %+v", clients[i].Account, messages)
+		}
+	}
+	if !r.Submit(clients[2], Message{Type: "chat.history", Payload: json.RawMessage(`{"before":"message-2"}`)}) {
+		t.Fatal("history request failed")
+	}
+	history := recv(t, clients[2])
+	var older []ChatMessage
+	json.Unmarshal(history["messages"], &older)
+	if len(older) != 0 {
+		t.Fatalf("history leaked private message: %+v", older)
+	}
+	if !r.SetPerms(Perms{Defaults: map[string]bool{CapChat: false, CapChatPrivate: false}}) {
+		t.Fatal("permission update failed")
+	}
+	for _, c := range clients[:3] {
+		recv(t, c)
+	}
+	for _, payload := range []string{`{"text":"group blocked"}`, `{"text":"private blocked","to":["b"]}`} {
+		r.Submit(clients[0], Message{Type: "chat.send", Payload: json.RawMessage(payload)})
+		denial := recv(t, clients[0])
+		var message string
+		json.Unmarshal(denial["error"], &message)
+		if !strings.HasPrefix(message, "permission denied: chat") {
+			t.Fatalf("wrong capability denial: %s", message)
+		}
+	}
+	if !r.Submit(clients[3], Message{Type: "chat.send", Payload: json.RawMessage(`{"text":"DM bypass","to":["b"]}`)}) {
+		t.Fatal("DM send failed")
+	}
+	if got := recv(t, clients[1]); string(got["type"]) != `"chat.message"` {
+		t.Fatalf("DM bypass delivery failed: %v", got)
+	}
+	if got := recv(t, clients[3]); string(got["type"]) != `"chat.message"` {
+		t.Fatalf("DM sender did not receive private message: %v", got)
+	}
+	for _, i := range []int{0, 2} {
+		select {
+		case b := <-clients[i].Send:
+			t.Fatalf("DM private message leaked: %s", b)
+		default:
+		}
+	}
+	if !r.Submit(clients[3], Message{Type: "chat.send", Payload: json.RawMessage(`{"text":"DM group bypass"}`)}) {
+		t.Fatal("DM group send failed")
+	}
+	for _, client := range clients {
+		got := recv(t, client)
+		var message ChatMessage
+		if err := json.Unmarshal(got["message"], &message); err != nil || message.Text != "DM group bypass" {
+			t.Fatalf("DM group bypass delivery: %+v err=%v", message, err)
+		}
+	}
+	for _, client := range clients {
+		r.Leave(client)
+	}
 }
 
 func TestPlayersCannotUseDMOnlyCombatActions(t *testing.T) {

@@ -15,7 +15,8 @@ export type Condition = { label: string; rounds: number };
 export type CombatEntry = { id: string; name: string; init: number; tokenId?: string; hidden: boolean; owner: string; conditions: Condition[] };
 export type Combat = { round: number; active: string; masked?: boolean; entries: CombatEntry[] };
 export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; mode?: '' | 'adv' | 'dis'; kept_index?: number; hidden?: boolean; throws?: { steps: number; seed?: number; bodies: any[] }; created_at: string };
-export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; assets: Record<string, AssetPlacement>; fog: Fog[]; drawings: Drawing[]; walls: Wall[]; visibility: Cell[]; exploration: Cell[]; combat: Combat; rolls: DiceRoll[]; moreRolls: boolean; lastRoll: DiceRoll | null; secret: { id: number; name: string } | null; rollError: string; combatError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean>; measurements: Measurement[]; pointers: Pointer[] };
+export type ChatMessage = { id: string; sender_account_id: string; sender_name: string; text: string; to: string[]; created_at: string };
+export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; assets: Record<string, AssetPlacement>; fog: Fog[]; drawings: Drawing[]; walls: Wall[]; visibility: Cell[]; exploration: Cell[]; combat: Combat; rolls: DiceRoll[]; moreRolls: boolean; messages: ChatMessage[]; moreMessages: boolean; chatError: string; lastRoll: DiceRoll | null; secret: { id: number; name: string } | null; rollError: string; combatError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean>; measurements: Measurement[]; pointers: Pointer[] };
 export type Event = { type: string; rev: number; payload: any };
 export function fogLabel(fog: Fog, index: number) { return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`; }
 export function topFogAt(shapes: Fog[], x: number, y: number) {
@@ -28,7 +29,7 @@ export function topFogAt(shapes: Fog[], x: number, y: number) {
 }
 export const clampZoom = (zoom: number) => Math.max(.25, Math.min(4, zoom));
 export function fitView(screenWidth: number, screenHeight: number, map: MapData) { const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * .96; return { scale, x:(screenWidth-map.width*scale)/2, y:(screenHeight-map.height*scale)/2 }; }
-export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, assets: {}, fog: [], drawings: [], walls: [], visibility: [], exploration: [], combat: { round: 0, active: '', entries: [] }, rolls: [], moreRolls: false, lastRoll: null, secret: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {}, measurements: [], pointers: [] });
+export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, assets: {}, fog: [], drawings: [], walls: [], visibility: [], exploration: [], combat: { round: 0, active: '', entries: [] }, rolls: [], moreRolls: false, messages: [], moreMessages: false, chatError: '', lastRoll: null, secret: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {}, measurements: [], pointers: [] });
 const mapDefaults = (map: MapData | null | undefined): MapData | null => map ? { ...map, feetPerGrid: map.feetPerGrid ?? 5, gridVisible: map.gridVisible ?? true, snap: map.snap ?? true } : null;
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -50,6 +51,9 @@ export function applySnapshot(state: State, snapshot: Partial<State>) {
 	state.combat = snapshot.combat ?? { round: 0, active: '', entries: [] };
 	state.rolls = snapshot.rolls ?? [];
 	state.moreRolls = snapshot.moreRolls ?? false;
+	state.messages = snapshot.messages ?? [];
+	state.moreMessages = snapshot.moreMessages ?? false;
+	state.chatError = '';
 	state.lastRoll = null;
 	state.secret = null;
 	state.rollError = '';
@@ -68,6 +72,7 @@ export function receiveRoll(state: State, roll: DiceRoll) {
 export function receiveError(state: State, error: { for?: string; error?: string }) {
 	if (error.for?.startsWith('combat.')) state.combatError = error.error ?? 'The combat action failed.';
 	else if (error.for?.startsWith('dice.')) state.rollError = error.error ?? 'The roll failed.';
+	else if (error.for?.startsWith('chat.')) state.chatError = error.error ?? 'The chat action failed.';
 }
 let secretCount = 0;
 export function receiveSecret(state: State, name: string) { state.secret = { id: ++secretCount, name }; }
@@ -76,6 +81,16 @@ export function receiveHistory(state: State, older: DiceRoll[], more: boolean) {
 	const have = new Set(state.rolls.map((r) => r.id));
 	state.rolls = [...older.filter((r) => !have.has(r.id)), ...state.rolls].slice(-MAX_ROLLS);
 	state.moreRolls = more;
+}
+export function receiveChatMessage(state: State, message: ChatMessage) {
+	if (!state.messages.some((item) => item.id === message.id)) state.messages = [...state.messages, message];
+	state.chatError = '';
+}
+export function receiveChatHistory(state: State, older: ChatMessage[], more: boolean) {
+	const have = new Set(state.messages.map((message) => message.id));
+	state.messages = [...older.filter((message) => !have.has(message.id)), ...state.messages];
+	state.moreMessages = more;
+	state.chatError = '';
 }
 export function applyEvent(state: State, event: Event): boolean {
 	if (event.rev !== state.rev + 1) { state.needsSync = true; return false; }

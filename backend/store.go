@@ -186,6 +186,92 @@ func (s *Store) LoadDiceHistory(ctx context.Context, campaignID, before string, 
 	return scanDiceRolls(rows)
 }
 
+func (s *Store) SaveChatMessage(ctx context.Context, campaignID string, message room.ChatMessage) (room.ChatMessage, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return room.ChatMessage{}, err
+	}
+	defer tx.Rollback(ctx)
+	if len(message.To) > 0 {
+		rows, err := tx.Query(ctx, `SELECT account_id::text FROM campaign_memberships WHERE campaign_id=$1 AND account_id=ANY($2::uuid[]) FOR SHARE`, campaignID, message.To)
+		if err != nil {
+			return room.ChatMessage{}, err
+		}
+		members := map[string]bool{}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return room.ChatMessage{}, err
+			}
+			members[id] = true
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return room.ChatMessage{}, err
+		}
+		rows.Close()
+		if len(members) != len(message.To) {
+			return room.ChatMessage{}, errors.New("chat recipient is not a campaign member")
+		}
+	}
+	err = tx.QueryRow(ctx, `INSERT INTO chat_messages (campaign_id,sender_account_id,sender_name,text) VALUES ($1,$2,$3,$4) RETURNING id::text,created_at`, campaignID, message.SenderAccountID, message.SenderName, message.Text).Scan(&message.ID, &message.CreatedAt)
+	if err != nil {
+		return room.ChatMessage{}, err
+	}
+	for _, recipient := range message.To {
+		if _, err := tx.Exec(ctx, `INSERT INTO chat_recipients(message_id,account_id) VALUES($1,$2)`, message.ID, recipient); err != nil {
+			return room.ChatMessage{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return room.ChatMessage{}, err
+	}
+	if message.To == nil {
+		message.To = []string{}
+	}
+	return message, nil
+}
+
+const chatColumns = `m.id::text,m.sender_account_id::text,m.sender_name,m.text,COALESCE(array_agg(r.account_id::text) FILTER (WHERE r.account_id IS NOT NULL),'{}'),m.created_at`
+
+func scanChatMessages(rows pgx.Rows) ([]room.ChatMessage, error) {
+	defer rows.Close()
+	messages := []room.ChatMessage{}
+	for rows.Next() {
+		var message room.ChatMessage
+		if err := rows.Scan(&message.ID, &message.SenderAccountID, &message.SenderName, &message.Text, &message.To, &message.CreatedAt); err != nil {
+			return nil, err
+		}
+		if message.To == nil {
+			message.To = []string{}
+		}
+		messages = append(messages, message)
+	}
+	return messages, rows.Err()
+}
+
+func (s *Store) LoadRecentChatMessages(ctx context.Context, campaignID, accountID string, limit int) ([]room.ChatMessage, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+chatColumns+` FROM chat_messages m LEFT JOIN chat_recipients r ON r.message_id=m.id
+		WHERE m.campaign_id=$1 AND (cardinality(ARRAY(SELECT account_id FROM chat_recipients WHERE message_id=m.id))=0 OR m.sender_account_id::text=$2 OR EXISTS(SELECT 1 FROM chat_recipients cr WHERE cr.message_id=m.id AND cr.account_id::text=$2))
+		GROUP BY m.id ORDER BY m.created_at DESC,m.id DESC LIMIT $3`, campaignID, accountID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return scanChatMessages(rows)
+}
+
+func (s *Store) LoadChatHistory(ctx context.Context, campaignID, accountID, before string, limit int) ([]room.ChatMessage, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+chatColumns+` FROM chat_messages m LEFT JOIN chat_recipients r ON r.message_id=m.id
+		WHERE m.campaign_id=$1 AND (cardinality(ARRAY(SELECT account_id FROM chat_recipients WHERE message_id=m.id))=0 OR m.sender_account_id::text=$2 OR EXISTS(SELECT 1 FROM chat_recipients cr WHERE cr.message_id=m.id AND cr.account_id::text=$2))
+		AND (m.created_at,m.id)<(SELECT created_at,id FROM chat_messages WHERE id=$3 AND campaign_id=$1)
+		GROUP BY m.id ORDER BY m.created_at DESC,m.id DESC LIMIT $4`, campaignID, accountID, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	return scanChatMessages(rows)
+}
+
 func (s *Store) LoadPerms(ctx context.Context, campaignID string) (room.Perms, error) {
 	perms := room.Perms{Defaults: map[string]bool{}, Overrides: map[string]map[string]bool{}}
 	var defaults, overrides []byte

@@ -15,7 +15,7 @@ All asset endpoints require a session bearer token. Campaign asset search requir
 Connect to `GET /ws?campaign=<campaign UUID>` with the `session` cookie from login. The browser origin must appear in `WS_ORIGINS` when that setting is non-empty.
 
 The server sends a snapshot after connection and after each `sync` request.
-Each snapshot contains `state`, `rolls`, and `more_rolls`. Player snapshots also contain `perms`.
+Each snapshot contains `state`, `rolls`, `more_rolls`, `messages`, and `more_messages`. Player snapshots also contain `perms`.
 The `rolls` field contains the latest 50 campaign rolls, oldest first. Players do not receive hidden rolls. `more_rolls` is true when older rolls may exist.
 Players receive only their own effective `perms` map. DM snapshots omit `perms`.
 Player snapshots include visible tokens, current visibility cells, and persistent exploration cells.
@@ -47,6 +47,8 @@ Clients send JSON objects with `type` and `payload` fields:
 | `asset.remove` | `{id}` | DM |
 | `dice.roll` | `{expression,mode?,hidden?,faces,throws?}` | DM or player with `dice.roll`; `hidden` DM only |
 | `dice.history` | `{before}` (a roll id) | DM or player |
+| `chat.send` | `{text,to?}` (`to` is a list of account IDs) | DM; player with `chat` for group or `chat.private` for private |
+| `chat.history` | `{before}` (a message id) | DM or player |
 | `combat.add` | `{id,name,init,tokenId?,hidden?}` | DM or player with `combat` for own entry |
 | `combat.update` | `{id,name?,init?,tokenId?,hidden?}` | DM any; player with `combat` on own entry |
 | `combat.remove` | `{id}` | DM any; player with `combat` on own entry |
@@ -101,7 +103,7 @@ Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a5
 
 ## Player permissions
 
-The capability keys are `token.move`, `dice.roll`, `combat`, `map.measure`, `map.pointer`, and `quest.status`. Missing campaign defaults allow a capability.
+The capability keys are `token.move`, `dice.roll`, `combat`, `map.measure`, `map.pointer`, `quest.status`, `chat`, and `chat.private`. Missing campaign defaults allow a capability.
 Player overrides take precedence over campaign defaults. DMs bypass these checks.
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
 Players cannot use `combat.move`, `combat.clear`, or `combat.turn` `start`, `prev`, or `end`.
@@ -130,3 +132,12 @@ The server computes `total` (the kept die plus the modifier, or the sum plus the
 A DM may set `hidden:true`. Other roles get the error `only the DM can roll privately`. A hidden roll goes only to DM clients. Players receive `{type:"dice.secret",roller_name}`. Hidden rolls are saved with `hidden=true`. Snapshots and history pages leave them out for players.
 
 `dice.history {before}` returns `{type:"dice.history",rolls,more}` to the requester. `rolls` holds up to 50 rolls older than the roll `before`, oldest first. `more` is true when older rolls remain.
+
+
+## Chat
+
+`chat.send {text,to?}` sends plain text to the campaign. The server trims text and accepts 1 to 1000 characters. Missing or empty `to` sends a group message. Group messages need `chat`. Private messages need 1 to 20 distinct current campaign members other than the sender. Private messages need `chat.private`. DMs bypass both capabilities.
+
+The server stores a message before it sends `{type:"chat.message",message:{id,sender_account_id,sender_name,text,to,created_at}}`. Group messages go to all connected campaign members. Private messages go only to connected clients for the sender and listed recipients. DMs do not get access to private messages unless they participate. Offline recipients can load messages after reconnecting.
+
+Snapshots include the latest 50 messages that the account can read, oldest first, in `messages`. `more_messages` reports whether older readable messages exist. `chat.history {before}` returns `{type:"chat.history",messages,more}` with up to 50 older readable messages, oldest first. Chat messages do not change the room revision. A failed save sends an error only to the sender. There is no edit, delete, or server read state.
