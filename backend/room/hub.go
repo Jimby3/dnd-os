@@ -67,3 +67,13 @@ func (h *Hub) SetPerms(id string, perms Perms) {
 		r.SetPerms(perms)
 	}
 }
+
+// Notify sends a data-free event to clients in a loaded room.
+func (h *Hub) Notify(id, eventType string) {
+	h.mu.Lock()
+	r := h.rooms[id]
+	h.mu.Unlock()
+	if r != nil {
+		r.Notify(eventType)
+	}
+}

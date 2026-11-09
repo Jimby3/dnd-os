@@ -23,6 +23,7 @@ type request struct {
 	msg    *Message
 	perms  *Perms
 	remove bool
+	notify string
 }
 type Room struct {
 	id             string
@@ -76,6 +77,12 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			return
 		case req := <-r.requests:
+			if req.notify != "" {
+				for c := range clients {
+					r.send(c, map[string]any{"type": req.notify})
+				}
+				continue
+			}
 			if req.perms != nil {
 				r.perms = *req.perms
 				for c := range clients {
@@ -404,6 +411,13 @@ func (r *Room) Submit(c *Client, m Message) bool {
 		return true
 	case <-r.done:
 		return false
+	}
+}
+
+func (r *Room) Notify(eventType string) {
+	select {
+	case r.requests <- request{notify: eventType}:
+	case <-r.done:
 	}
 }
 func (r *Room) save() error {

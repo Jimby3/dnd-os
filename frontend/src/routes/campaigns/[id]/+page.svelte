@@ -20,7 +20,7 @@
 {#if data.error}
 	<div class="error-page"><p class="eyebrow">{data.status === 403 ? 'Access denied' : 'Campaign unavailable'}</p><h1>{data.status === 403 ? 'You are not a member of this campaign' : 'Campaign not found'}</h1><p class="muted">{data.error}</p><Button href="/">Back to my campaigns</Button></div>
 {:else}
-	<div class="campaign-heading"><div><p class="eyebrow">Campaign</p><h1>{data.campaign.name}</h1><p class="muted">{data.members.length} {data.members.length === 1 ? 'member' : 'members'}</p></div><Button href={`/campaigns/${data.campaign.id}/table`}>Open table</Button></div>
+	<div class="campaign-heading"><div><p class="eyebrow">Campaign</p><h1>{data.campaign.name}</h1><p class="muted">{data.members.length} {data.members.length === 1 ? 'member' : 'members'}</p></div><div><Button href={`/campaigns/${data.campaign.id}/table`}>Open table</Button> <a href={`/campaigns/${data.campaign.id}/quests`}>Quest board</a></div></div>
 	<section><h2>Character sheets</h2><p><a href="/characters?campaign={data.campaign.id}">Create or import a sheet</a></p><ul>{#each data.sheets as sheet}<li><a href="/characters/{sheet.id}">{sheet.data.name}</a></li>{/each}</ul></section>
 	<div class="content-grid">
 		<section aria-labelledby="members-heading"><div class="section-heading"><h2 id="members-heading">Members</h2><span class="count">{data.members.length}</span></div>
@@ -41,10 +41,10 @@
 			{#if form?.permissionsSaved}<p role="status">Permissions saved.</p>{/if}
 			<form method="POST" action="?/permissions">
 				<fieldset><legend>Campaign defaults</legend>
-					{#each ['token.move', 'dice.roll', 'combat', 'map.measure'] as capability}<label class="permission-row"><span>{capability}</span><input type="checkbox" name="default:{capability}" checked={data.permissions?.defaults?.[capability] ?? true} /></label>{/each}
+					{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'quest.status'] as capability}<label class="permission-row"><span>{capability}</span><input type="checkbox" name="default:{capability}" checked={data.permissions?.defaults?.[capability] ?? true} /></label>{/each}
 				</fieldset>
 				{#each players as player (player.account_id)}<fieldset><legend>{player.display_name}</legend>
-					{#each ['token.move', 'dice.roll', 'combat', 'map.measure'] as capability}<label class="permission-row"><span>{capability}</span><select name="player:{player.account_id}:{capability}"><option value="default">Campaign default</option><option value="allow" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === true}>Allow</option><option value="deny" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === false}>Deny</option></select></label>{/each}
+					{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'quest.status'] as capability}<label class="permission-row"><span>{capability}</span><select name="player:{player.account_id}:{capability}"><option value="default">Campaign default</option><option value="allow" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === true}>Allow</option><option value="deny" selected={data.permissions?.overrides?.[player.account_id]?.[capability] === false}>Deny</option></select></label>{/each}
 				</fieldset>{/each}
 				<Button type="submit">Save permissions</Button>
 			</form>

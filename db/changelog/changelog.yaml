@@ -15,3 +15,5 @@ databaseChangeLog:
       file: 007_dice_physics.sql
   - include:
       file: 008_character_sheets.sql
+  - include:
+      file: 009_quests.sql

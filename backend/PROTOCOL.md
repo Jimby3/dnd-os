@@ -93,7 +93,7 @@ Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a5
 
 ## Player permissions
 
-The capability keys are `token.move`, `dice.roll`, `combat`, and `map.measure`. Missing campaign defaults allow a capability.
+The capability keys are `token.move`, `dice.roll`, `combat`, `map.measure`, and `quest.status`. Missing campaign defaults allow a capability.
 Player overrides take precedence over campaign defaults. DMs bypass these checks.
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
 Players cannot use `combat.move`, `combat.clear`, or `combat.turn` `start`, `prev`, or `end`.
@@ -102,6 +102,12 @@ DM members can read or replace all permissions with `GET` and `PUT /api/campaign
 PUT accepts `{defaults:{capability:boolean},overrides:{accountId:{capability:boolean}}}`.
 It returns 400 for unknown capabilities or overrides for non-player accounts. It returns 403 for non-DMs.
 After a change, the server sends each player `{type:"perms",perms:{...}}`.
+
+## Quests
+
+Campaign members read quests with `GET /api/campaigns/{id}/quests`. DMs receive hidden quests and objectives. Players receive only visible quests and objectives. DMs create quests with `POST /api/campaigns/{id}/quests`, update any quest fields with `PATCH /api/campaigns/{id}/quests/{quest}`, delete with `DELETE`, and reorder with `PUT /api/campaigns/{id}/quests/order` using `{ids:[questId,...]}`.
+
+DMs add objectives with `POST /api/campaigns/{id}/quests/{quest}/objectives`, update or delete them at `/objectives/{objective}`, and reorder them with `PUT /objectives/order` using `{ids:[objectiveId,...]}`. Players with `quest.status` may patch only `{status}` on a visible quest and `{done}` on a visible objective. Hidden targets return 404. Every accepted write sends `{type:"quests.changed"}` to clients in an already loaded room; the event contains no quest data, so clients refetch the REST list.
 
 ## Dice
 
