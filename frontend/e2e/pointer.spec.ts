@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { openPanel } from './panels';
 
 const dmEmail = `task322-${randomUUID()}@example.invalid`;
 const playerEmail = `task322-player-${randomUUID()}@example.invalid`;
@@ -93,12 +94,15 @@ test('DM and player share live pointers and permissions can disable player point
 	await player.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await expect(player.getByText('Connected')).toBeVisible();
-	await dm.getByRole('button', { name: 'Map', exact: true }).click();
+	await openPanel(dm, 'Map');
 	await dm.getByRole('button', { name: 'Choose frost-cavern.svg' }).click();
 	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await moveToMap(player, 500, 400);
+	await expect(dm.getByLabel('Active pointers')).toBeEmpty();
+	for (const page of [dm, player]) await page.getByRole('button', { name: 'Pointer', exact: true }).click();
+	await moveToMap(player, 520, 410);
 	await expect(dm.getByLabel('Active pointers')).toContainText('Task 322 Player (player) at');
 	await moveToMap(dm, 600, 450);
 	await expect(player.getByLabel('Active pointers')).toContainText('Task 322 DM (dm) at');

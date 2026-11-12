@@ -1,57 +1,42 @@
 <script lang="ts">
-	import { Map, MousePointer2, Move, Eye, Users, Plus, Trash2, Library, Ruler } from '@lucide/svelte';
+	import { Plus, Trash2 } from '@lucide/svelte';
 	import { newId, fogLabel, type AssetPlacement, type Fog, type MapData, type Token } from './state';
 	import { filterAssets, type LibraryAsset } from './assets';
-	type Tool = 'select' | 'pan' | 'fog' | 'tokens' | 'walls' | 'assets' | 'map' | 'measure';
-	type FogMode = 'reveal' | 'hide';
-	type FogShape = 'rect' | 'poly';
 	let {
 		campaign,
 		send,
-		setTool,
 		map,
 		tokens,
 		fog,
 		walls = [],
+		selectedFogId,
+		selectFog,
+		hoverFog,
+		setSelectFogMode,
 		placements = [],
 		exploration = 0,
 		centerToken,
 		selectedId,
-		lastFogId,
-		selectedFogId,
-		selectFogMode,
-		setSelectFogMode,
-		selectFog,
-		hoverFog,
 		drawings = 0,
-		active,
-		setActiveTool,
-		measureMode = $bindable('none')
+		active = $bindable()
 	}: {
 		campaign: string;
 		send: (type: string, payload: unknown) => void;
-		setTool: (mode: 'move' | 'reveal' | 'hide' | 'wall', shape: 'rect' | 'poly') => void;
 		map: MapData | null;
 		tokens: Token[];
 		fog: Fog[];
-		walls?: { id: string; x1: number; y1: number; x2: number; y2: number }[];
+		walls?: { id: string }[];
+		selectedFogId: string | null;
+		selectFog: (id: string | null) => void;
+		hoverFog: (id: string | null) => void;
+		setSelectFogMode: (active: boolean) => void;
 		placements?: AssetPlacement[];
 		exploration?: number;
 		centerToken: (id: string) => void;
 		selectedId: string | null;
-		lastFogId: string | null;
-		selectedFogId: string | null;
-		selectFogMode: boolean;
-		setSelectFogMode: (active: boolean) => void;
-		selectFog: (id: string | null) => void;
-		hoverFog: (id: string | null) => void;
 		drawings?: number;
-		active: Tool;
-		setActiveTool: (tool: Tool) => void;
-		measureMode?: 'none' | 'line' | 'range';
+		active: string | null;
 	} = $props();
-	let mode = $state<FogMode>('reveal'),
-		shape = $state<FogShape>('rect');
 	let mapURL = $state('/maps/ashen-keep.svg'),
 		mapAsset = $state<{ id: string; url: string } | null>(null),
 		grid = $state(70),
@@ -61,7 +46,6 @@
 		image = $state('/tokens/knight.svg'),
 		notice = $state('');
 	let showConfirm = $state(false);
-	let showClearConfirm = $state(false);
 	let selectedPlacementId = $state<string | null>(null);
 	let selectedToken = $derived(tokens.find((token) => token.id === selectedId));
 	let selectedPlacement = $derived(placements.find((item) => item.id === selectedPlacementId));
@@ -87,15 +71,11 @@
 		file = $state<File | null>(null),
 		uploadName = $state(''),
 		uploadKind = $state<LibraryAsset['kind']>('token');
-	function choose(tool: Tool) {
-		setActiveTool(tool);
-		if (tool !== 'measure') measureMode = 'none';
-		if (tool !== 'map') window.dispatchEvent(new Event('table-map-preview-clear'));
-		else void previewMap();
-		if (tool === 'fog') setTool(mode, shape);
-		else if (tool === 'walls') setTool('wall', 'rect');
-		else setTool('move', 'rect');
-	}
+	// The map preview shows only while the Map panel is open.
+	$effect(() => {
+		if (active === 'map') void previewMap();
+		else window.dispatchEvent(new Event('table-map-preview-clear'));
+	});
 	async function applyMap() {
 		try {
 			const dimensions = await previewMap();
@@ -145,12 +125,6 @@
 			auras: []
 		});
 		tokenName = '';
-	}
-	function draw(modeNext: FogMode, shapeNext: FogShape) {
-		mode = modeNext;
-		shape = shapeNext;
-		setActiveTool('fog');
-		setTool(modeNext, shapeNext);
 	}
 	$effect(() => {
 		if (map && !feetDirty) feetPerGrid = map.feetPerGrid;
@@ -228,7 +202,7 @@
 		if (asset.kind === 'map') {
 			mapURL = asset.image_url;
 			mapAsset = { id: asset.id, url: asset.image_url };
-			choose('map');
+			active = 'map';
 		} else if (asset.kind === 'token') addToken(asset.name, asset.image_url, asset.id);
 		else send('asset.add', { id: newId(), asset_id: asset.id, ...centerCell(), size: 1 });
 	}
@@ -248,71 +222,9 @@
 	}
 </script>
 
-<aside class="rail" aria-label="Dungeon master tools">
-	<nav aria-label="Tools">
-		<button aria-label="Select" aria-pressed={active === 'select'} onclick={() => choose('select')}
-			><MousePointer2 /></button
-		>
-		<button aria-label="Pan" aria-pressed={active === 'pan'} onclick={() => choose('pan')}><Move /></button>
-		<button aria-label="Fog" aria-pressed={active === 'fog'} onclick={() => choose('fog')}><Eye /></button>
-		<button aria-label="Tokens" aria-pressed={active === 'tokens'} onclick={() => choose('tokens')}
-			><Users /></button
-		>
-		<button aria-label="Walls" aria-pressed={active === 'walls'} onclick={() => choose('walls')}
-			><span>▰</span></button
-		>
-		<button aria-label="Measure" aria-pressed={active === 'measure'} onclick={() => choose('measure')}
-			><Ruler /></button
-		>
-		<button aria-label="Asset library" aria-pressed={active === 'assets'} onclick={() => choose('assets')}
-			><Library /></button
-		>
-		<button aria-label="Map" aria-pressed={active === 'map'} onclick={() => choose('map')}><Map /></button>
-	</nav>
-	{#if active === 'measure'}<section aria-label="Measure tools">
-			<h2>Measure</h2>
-			<div class="row">
-				<button
-					aria-pressed={measureMode === 'line'}
-					onclick={() => (measureMode = measureMode === 'line' ? 'none' : 'line')}>Line</button
-				><button
-					aria-pressed={measureMode === 'range'}
-					onclick={() => (measureMode = measureMode === 'range' ? 'none' : 'range')}>Range</button
-				>
-			</div>
-			<small>Drag on the map. Release to clear.</small>
-		</section>{/if}
-	{#if active === 'fog'}<section aria-label="Fog tools">
+<aside class="rail" aria-label="Dungeon master panels" hidden={!active}>
+	{#if active === 'shapes'}<section aria-label="Shapes">
 			<h2>Fog</h2>
-			{#if showClearConfirm}<div class="confirm" role="alertdialog" aria-label="Confirm clear fog">
-					<p>Clear all fog shapes?</p>
-					<button onclick={() => (showClearConfirm = false)}>Cancel</button><button
-						onclick={() => {
-							send('fog.clear', {});
-							showClearConfirm = false;
-						}}>Clear fog</button
-					>
-				</div>{/if}
-			<div class="row">
-				<button aria-pressed={mode === 'reveal'} onclick={() => draw('reveal', shape)}>Reveal</button><button
-					aria-pressed={mode === 'hide'}
-					onclick={() => draw('hide', shape)}>Hide</button
-				>
-			</div>
-			<div class="row">
-				<button aria-pressed={shape === 'rect'} onclick={() => draw(mode, 'rect')}>Rect</button><button
-					aria-pressed={shape === 'poly'}
-					onclick={() => draw(mode, 'poly')}>Polygon</button
-				>
-			</div>
-			<button
-				onclick={() => {
-					if (lastFogId) send('fog.remove', { id: lastFogId });
-				}}>Undo</button
-			><button aria-pressed={selectFogMode} onclick={() => setSelectFogMode(!selectFogMode)}
-				>Select shape</button
-			><button onclick={() => (showClearConfirm = true)}>Clear fog</button>
-			<h3>Shapes</h3>
 			{#each fog as item, i (item.id)}<div
 					class="row"
 					role="group"
@@ -330,7 +242,14 @@
 					><button aria-label="Delete {fogLabel(item, i)}" onclick={() => send('fog.remove', { id: item.id })}
 						><Trash2 size={16} /></button
 					>
-				</div>{/each}
+				</div>{:else}<p class="empty">No fog shapes yet.</p>{/each}
+			<h2>Walls</h2>
+			{#each walls as wall (wall.id)}<div class="row">
+					<span>Wall</span><button
+						aria-label="Remove wall"
+						onclick={() => send('wall.remove', { id: wall.id })}><Trash2 size={16} /></button
+					>
+				</div>{:else}<p class="empty">No walls yet.</p>{/each}
 		</section>{/if}
 	{#if active === 'tokens'}<section aria-label="Tokens">
 			<h2>Tokens</h2>
@@ -357,16 +276,6 @@
 							send('token.update', { id: selectedToken.id, size: e.currentTarget.valueAsNumber })}
 					/></label
 				>{/if}
-		</section>{/if}
-	{#if active === 'walls'}<section aria-label="Walls">
-			<h2>Walls</h2>
-			<p>Drag on the map to draw a blocking wall.</p>
-			{#each walls as wall (wall.id)}<div class="row">
-					<span>Wall</span><button
-						aria-label="Remove wall"
-						onclick={() => send('wall.remove', { id: wall.id })}><Trash2 size={16} /></button
-					>
-				</div>{/each}
 		</section>{/if}
 	{#if active === 'assets'}<section aria-label="Asset library">
 			<h2>Asset library</h2>
@@ -477,20 +386,25 @@
 </aside>
 
 <style>
+	.rail[hidden] {
+		display: none;
+	}
+	/* The rail stretches to the region height so a tall panel scrolls inside it. */
 	.rail {
-		pointer-events: none;
 		display: flex;
+		align-self: stretch;
 		min-height: 0;
-		max-height: 100%;
-		gap: 10px;
 		align-items: flex-start;
+		pointer-events: none;
 		color: var(--ink);
 		font: 14px system-ui;
 	}
 	.rail > * {
 		pointer-events: auto;
 	}
-	.rail nav,
+	.images img {
+		max-width: 100%;
+	}
 	section {
 		display: grid;
 		gap: 6px;
@@ -499,11 +413,6 @@
 		border-radius: 12px;
 		background: var(--paper-raised);
 		box-shadow: var(--shadow);
-	}
-	nav {
-		display: grid;
-		max-height: 100%;
-		overflow: auto;
 	}
 	.rail button {
 		min-width: 44px;
@@ -535,6 +444,10 @@
 	h2,
 	h3 {
 		margin: 4px;
+	}
+	.empty {
+		margin: 0 4px;
+		color: var(--ink-muted);
 	}
 	.row {
 		display: flex;
@@ -583,16 +496,9 @@
 		opacity: 0.7;
 	}
 	@media (max-width: 600px) {
-		.rail {
-			flex-direction: column;
-		}
-		.rail nav {
-			display: grid;
-			grid-template-columns: 44px;
-		}
 		section {
 			width: min(86vw, 340px);
-			max-height: none;
+			max-height: 50vh;
 			min-height: 0;
 		}
 	}

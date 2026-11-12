@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { openPanel } from './panels';
 
 const dmEmail = `task316-${randomUUID()}@example.invalid`;
 const playerEmail = `task316-player-${randomUUID()}@example.invalid`;
@@ -38,11 +39,11 @@ async function login(page: Page, email: string) {
 }
 
 async function measure(page: Page, mode: 'Line' | 'Range', owner: Page, kind: 'line' | 'range') {
-	if (await page.getByRole('button', { name: 'Measure', exact: true }).count())
-		await page.getByRole('button', { name: 'Measure', exact: true }).click();
-	const dmControls = page.getByLabel('Measure tools');
-	const controls = (await dmControls.count()) ? dmControls : page.getByLabel('Measure map');
-	await controls.getByRole('button', { name: mode, exact: true }).click();
+	await page.getByRole('button', { name: 'Measure', exact: true }).click();
+	await page
+		.getByRole('group', { name: 'Measure options' })
+		.getByRole('button', { name: mode, exact: true })
+		.click();
 	const canvas = page.locator('canvas:not(.dice-canvas)');
 	const box = await canvas.boundingBox();
 	expect(box).toBeTruthy();
@@ -55,7 +56,7 @@ async function measure(page: Page, mode: 'Line' | 'Range', owner: Page, kind: 'l
 	await expect(owner.getByLabel('Active measurements')).toContainText(`measures ${kind}: 20.0 feet`);
 	await page.mouse.up();
 	await expect(page.getByLabel('Active measurements')).toBeEmpty();
-	await controls.getByRole('button', { name: mode, exact: true }).click();
+	await page.getByRole('button', { name: 'Move', exact: true }).click();
 }
 
 test('DM and player share line and range measurements with map scale and permission checks', async ({
@@ -104,7 +105,7 @@ test('DM and player share line and range measurements with map scale and permiss
 	await player.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await expect(player.getByText('Connected')).toBeVisible();
-	await dm.getByRole('button', { name: 'Map', exact: true }).click();
+	await openPanel(dm, 'Map');
 	await dm.getByRole('button', { name: 'Choose frost-cavern.svg' }).click();
 	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByLabel('Feet per grid square').fill('10');
@@ -124,9 +125,11 @@ test('DM and player share line and range measurements with map scale and permiss
 		body: JSON.stringify({ defaults: { 'map.measure': false }, overrides: {} })
 	});
 	expect(permission.status).toBe(200);
-	await expect(player.getByLabel('Measure map').getByRole('button', { name: 'Line' })).toBeDisabled();
-	await expect(player.getByLabel('Measure map').getByRole('button', { name: 'Range' })).toBeDisabled();
-	await dm.getByRole('button', { name: 'Map', exact: true }).click();
+	await expect(player.getByRole('button', { name: 'Measure', exact: true })).toHaveAttribute(
+		'aria-disabled',
+		'true'
+	);
+	await openPanel(dm, 'Map');
 	await dm.getByRole('button', { name: 'Choose ashen-keep.svg' }).click();
 	await expect(dm.getByLabel('Feet per grid square')).toHaveValue('10');
 	await dm.getByRole('button', { name: 'Apply map' }).click();

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { openPanel } from './panels';
 
 const email = `task331-${randomUUID()}@example.invalid`;
 const playerEmail = `task331-player-${randomUUID()}@example.invalid`;
@@ -88,14 +89,14 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await player.goto(`/campaigns/${campaignId}/table`);
 	await dm.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
-	await dm.getByRole('button', { name: 'Map', exact: true }).click();
+	await openPanel(dm, 'Map');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await dm.getByLabel('Show grid').uncheck();
 	await dm.getByLabel('Snap positions').uncheck();
 	await dm.getByLabel('Snap positions').check();
 	await dm.getByLabel('Show grid').check();
-	await dm.getByRole('button', { name: 'Tokens', exact: true }).click();
+	await openPanel(dm, 'Tokens');
 	await dm.getByRole('textbox', { name: 'Name', exact: true }).fill('Hero');
 	await dm.getByRole('button', { name: 'Add token' }).click();
 	await dm.getByRole('button', { name: 'Hero', exact: true }).click();
@@ -122,7 +123,7 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at 910, 490', {
 		timeout: 15000
 	});
-	await dm.getByRole('button', { name: 'Asset library' }).click();
+	await openPanel(dm, 'Asset library');
 	const png = Buffer.from(
 		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=',
 		'base64'

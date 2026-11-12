@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import MapCanvas from '#lib/table/MapCanvas.svelte';
 	import Rail from '#lib/table/Rail.svelte';
+	import ToolBar from '#lib/table/ToolBar.svelte';
+	import ToolOptions from '#lib/table/ToolOptions.svelte';
 	import DiceDock from '#lib/table/DiceDock.svelte';
 	import DiceOverlay from '#lib/table/DiceOverlay.svelte';
 	import DrawPanel from '#lib/table/DrawPanel.svelte';
@@ -12,6 +14,8 @@
 	import TopRightTabs from '#lib/table/TopRightTabs.svelte';
 	import TokenMenu from '#lib/table/TokenMenu.svelte';
 	import { createRoom } from '#lib/table/room.svelte.ts';
+	import { History } from '#lib/table/history.svelte.ts';
+	import { defaultChoice, keyToMode, keyToTool, toolEnabled, tools, type ToolId } from '#lib/table/tools.ts';
 	import type { Pen } from '#lib/table/state.ts';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
@@ -19,15 +23,30 @@
 	// svelte-ignore state_referenced_locally
 	const table = createRoom(data.campaign?.id ?? '', data.wsURL);
 	let room = $derived(table.state);
-	let tool = $state<{ mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }>({
-		mode: 'move',
-		shape: 'rect'
-	});
-	let activeTool = $state<'select' | 'pan' | 'fog' | 'tokens' | 'walls' | 'assets' | 'map' | 'measure'>(
-		'select'
-	);
-	let measureMode = $state<'none' | 'line' | 'range'>('none');
+	const history = new History(table.send, () => table.state);
+	const send = history.send;
+	let activeTool = $state<ToolId>('move');
+	let choice = $state(defaultChoice());
+	let panel = $state<string | null>(null);
 	let pen = $state<Pen>({ tool: 'off', color: '#e5484d', width: 4, text: '' });
+	let isDM = $derived(data.role === 'dm');
+	const allowed = (perm: string) => isDM || room.perms[perm] !== false;
+	let tool = $derived<{ mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }>(
+		activeTool === 'fog'
+			? { mode: choice.fogMode as 'reveal' | 'hide', shape: choice.fogShape as 'rect' | 'poly' }
+			: { mode: activeTool === 'walls' ? 'wall' : 'move', shape: 'rect' }
+	);
+	let measureMode = $derived<'none' | 'line' | 'range'>(
+		activeTool === 'measure' && allowed('map.measure') ? (choice.measure as 'line' | 'range') : 'none'
+	);
+	let activePen = $derived<Pen>({
+		...pen,
+		tool: activeTool === 'draw' ? 'stroke' : activeTool === 'text' ? 'text' : 'off'
+	});
+	const setActive = (id: ToolId) => {
+		activeTool = id;
+		if (id !== 'fog') table.selectFogMode = false;
+	};
 	let shownRoll = $state('');
 	let showEncounters = $state(false);
 	// A live roll appears in the dock only after its dice come to rest.
@@ -59,19 +78,28 @@
 			panelOpen = true;
 		}
 	};
-	const setTool = (mode: 'move' | 'reveal' | 'hide' | 'wall', shape: 'rect' | 'poly') => {
-		tool = { mode, shape };
-		if (mode === 'reveal' || mode === 'hide') activeTool = 'fog';
-	};
-	const send = table.send;
 	onMount(() => {
 		if (!data.campaign?.id) return;
 		const key = (e: KeyboardEvent) => {
-			if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-			if (e.key.toLowerCase() === 'r') setTool('reveal', 'rect');
-			if (e.key.toLowerCase() === 'h') setTool('hide', 'rect');
-			if (e.ctrlKey && e.key.toLowerCase() === 'z' && table.lastFogId)
-				send('fog.remove', { id: table.lastFogId });
+			if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]'))
+				return;
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+				e.preventDefault();
+				if (e.shiftKey) history.redo();
+				else history.undo();
+				return;
+			}
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			const next = keyToTool(e.key, data.role);
+			if (next) {
+				if (toolEnabled(next, data.role, room.perms)) setActive(next.id);
+				return;
+			}
+			const mode = keyToMode(
+				tools.find((t) => t.id === activeTool)!,
+				e.key
+			);
+			if (mode) choice[mode.group] = mode.mode;
 		};
 		window.addEventListener('keydown', key);
 		const close = table.connect();
@@ -87,15 +115,15 @@
 	<TableLayout>
 		{#snippet map()}
 			<MapCanvas
-				{pen}
+				pen={activePen}
 				{room}
 				role={data.role}
 				{send}
 				{tool}
 				{measureMode}
-				canMeasure={data.role === 'dm' || room.perms['map.measure'] !== false}
-				canMove={data.role === 'dm' || room.perms['token.move'] !== false}
-				canPointer={data.role === 'dm' || room.perms['map.pointer'] !== false}
+				canMeasure={allowed('map.measure')}
+				canMove={allowed('token.move')}
+				canPointer={activeTool === 'pointer' && allowed('map.pointer')}
 				panTool={activeTool === 'pan'}
 				selectedId={table.selectedId}
 				{selectToken}
@@ -127,50 +155,52 @@
 					onclick={() => window.dispatchEvent(new Event('table-feedback'))}>Feedback</button
 				>
 			</header>
-			{#if data.role === 'dm' && showEncounters}<Encounters
-					campaignId={data.campaign.id}
-				/>{/if}{#if data.role === 'player'}<nav class="measure" aria-label="Measure map">
-					<button
-						class="tool"
-						disabled={room.perms['map.measure'] === false}
-						aria-pressed={measureMode === 'line'}
-						onclick={() => (measureMode = measureMode === 'line' ? 'none' : 'line')}>Line</button
-					><button
-						class="tool"
-						disabled={room.perms['map.measure'] === false}
-						aria-pressed={measureMode === 'range'}
-						onclick={() => (measureMode = measureMode === 'range' ? 'none' : 'range')}>Range</button
-					>
-				</nav>{/if}
+			{#if data.role === 'dm' && showEncounters}<Encounters campaignId={data.campaign.id} />{/if}
+		{/snippet}
+		{#snippet topCenter()}
+			<ToolOptions
+				active={activeTool}
+				bind:choice
+				bind:pen
+				bind:selectFogMode={table.selectFogMode}
+				clearFog={() => send('fog.clear', {})}
+			/>
 		{/snippet}
 		{#snippet rail()}
-			{#if data.role === 'dm'}<Rail
-					bind:measureMode
-					campaign={data.campaign.id}
-					{send}
-					{setTool}
-					active={activeTool}
-					setActiveTool={(active) => (activeTool = active)}
-					map={room.map}
-					tokens={Object.values(room.tokens)}
-					fog={room.fog}
-					drawings={room.drawings.length}
-					walls={room.walls}
-					placements={Object.values(room.assets)}
-					selectedId={table.selectedId}
-					exploration={room.exploration.length}
-					centerToken={(id) => {
-						selectToken(id);
-						const t = room.tokens[id];
-						if (t) window.dispatchEvent(new CustomEvent('table-center', { detail: { x: t.x, y: t.y } }));
-					}}
-					lastFogId={table.lastFogId}
-					selectedFogId={table.selectedFogId}
-					selectFogMode={table.selectFogMode}
-					setSelectFogMode={(active) => (table.selectFogMode = active)}
-					selectFog={(id) => (table.selectedFogId = id)}
-					hoverFog={(id) => (table.hoveredFogId = id)}
-				/>{/if}
+			<div class="rail-row">
+				<ToolBar
+					role={data.role}
+					perms={room.perms}
+					bind:active={() => activeTool, setActive}
+					bind:panel
+					canUndo={history.canUndo}
+					canRedo={history.canRedo}
+					undo={history.undo}
+					redo={history.redo}
+				/>
+				{#if isDM}<Rail
+						bind:active={panel}
+						campaign={data.campaign.id}
+						{send}
+						map={room.map}
+						tokens={Object.values(room.tokens)}
+						fog={room.fog}
+						drawings={room.drawings.length}
+						walls={room.walls}
+						placements={Object.values(room.assets)}
+						selectedId={table.selectedId}
+						exploration={room.exploration.length}
+						selectedFogId={table.selectedFogId}
+						selectFog={(id) => (table.selectedFogId = id)}
+						hoverFog={(id) => (table.hoveredFogId = id)}
+						setSelectFogMode={(on) => (table.selectFogMode = on)}
+						centerToken={(id) => {
+							selectToken(id);
+							const t = room.tokens[id];
+							if (t) window.dispatchEvent(new CustomEvent('table-center', { detail: { x: t.x, y: t.y } }));
+						}}
+					/>{/if}
+			</div>
 		{/snippet}
 		{#snippet topRight()}
 			<TopRightTabs
@@ -196,7 +226,7 @@
 			/>
 		{/snippet}
 		{#snippet bottomCenter()}
-			<DrawPanel bind:pen drawings={room.drawings} {send} />
+			<DrawPanel drawings={room.drawings} {send} />
 		{/snippet}
 		{#snippet bottomRight()}
 			<nav class="view" aria-label="Map view">
@@ -255,8 +285,7 @@
 
 <style>
 	header,
-	.view,
-	.measure {
+	.view {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
@@ -273,6 +302,24 @@
 		color: var(--paper);
 		text-decoration: none;
 	}
+	.rail-row {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-2);
+		/* A definite height lets a tall DM panel scroll inside the rail. */
+		height: 100%;
+		pointer-events: none;
+	}
+	.rail-row > :global(*) {
+		pointer-events: auto;
+	}
+	@media (max-width: 600px) {
+		.rail-row {
+			flex-direction: column-reverse;
+			align-items: stretch;
+			width: 100%;
+		}
+	}
 	/* Shared table tool button. */
 	.tool {
 		min-width: 2.75rem;
@@ -285,10 +332,6 @@
 	}
 	.tool:hover:not(:disabled) {
 		background: var(--paper-deep);
-	}
-	.tool[aria-pressed='true'] {
-		background: var(--accent);
-		color: var(--on-accent);
 	}
 	/* Positioned so it paints above the map canvas. */
 	.empty {

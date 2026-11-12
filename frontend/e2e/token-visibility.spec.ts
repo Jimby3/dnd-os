@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { openPanel } from './panels';
 
 const suffix = randomUUID();
 const dmEmail = `task367-dm-${suffix}@example.invalid`;
@@ -107,10 +108,10 @@ test('DM assigns token vision to one player and server filters the other player'
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await expect(first.getByLabel('Visible tokens')).toBeVisible();
 	await expect(second.getByLabel('Visible tokens')).toBeVisible();
-	await dm.getByRole('button', { name: 'Map', exact: true }).click();
+	await openPanel(dm, 'Map');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
-	await dm.getByRole('button', { name: 'Tokens', exact: true }).click();
+	await openPanel(dm, 'Tokens');
 	await dm.getByLabel('Name', { exact: true }).fill('Warden');
 	await dm.getByRole('button', { name: 'Add token' }).click();
 	await dm.getByRole('button', { name: 'Fit map' }).click();
@@ -126,7 +127,7 @@ test('DM assigns token vision to one player and server filters the other player'
 	await dm.getByLabel('Vision radius (squares)').dispatchEvent('change');
 	await expect(first.getByLabel('Visible tokens').getByText(/Warden at/)).toBeVisible();
 	await expect(second.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
-	await dm.getByRole('button', { name: 'Tokens', exact: true }).click();
+	await openPanel(dm, 'Tokens');
 	await dm.getByLabel('Name', { exact: true }).fill('Goblin');
 	await dm.getByRole('button', { name: 'Add token' }).click();
 	await expect(first.getByLabel('Visible tokens').getByText(/Goblin at/)).toBeVisible();

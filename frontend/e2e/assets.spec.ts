@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { openPanel } from './panels';
 
 const email = `task366-${randomUUID()}@example.invalid`;
 const playerEmail = `task366-player-${randomUUID()}@example.invalid`;
@@ -89,7 +90,7 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 	await player.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await expect(dm.getByLabel('Dungeon master tools')).toBeVisible();
-	await dm.getByRole('button', { name: 'Asset library' }).click();
+	await openPanel(dm, 'Asset library');
 	await dm.getByLabel('Name', { exact: true }).fill(assetName);
 	await dm.locator('input[type=file]').setInputFiles({
 		name: 'bad.svg',
@@ -147,7 +148,7 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 	await expect(dm.getByLabel('Visible tokens').getByText(assetName)).toHaveCount(1);
 	await expect(dm.getByLabel('Placed assets').getByText(/prop asset at/)).toBeVisible();
 	await dm.waitForTimeout(1200);
-	await dm.getByRole('button', { name: 'Asset library' }).click();
+	await openPanel(dm, 'Asset library');
 	await dm.locator('.asset').filter({ hasText: assetName }).getByRole('button', { name: 'Remove' }).click();
 	await expect(dm.locator('.rail').getByRole('status')).toHaveText('Asset removed from search');
 	const imageCheck = await player.evaluate(async (path) => {

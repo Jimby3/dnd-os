@@ -8,6 +8,7 @@
 		map,
 		overlay,
 		topLeft,
+		topCenter,
 		topRight,
 		rail,
 		bottomLeft,
@@ -17,6 +18,7 @@
 		map: Snippet;
 		overlay?: Region;
 		topLeft?: Region;
+		topCenter?: Region;
 		topRight?: Region;
 		rail?: Region;
 		bottomLeft?: Region;
@@ -28,6 +30,7 @@
 <main class="table">
 	<div class="layer map">{@render map()}</div>
 	{#if topLeft}<div class="region top-left">{@render topLeft()}</div>{/if}
+	{#if topCenter}<div class="region top-center">{@render topCenter()}</div>{/if}
 	{#if rail}<div class="region rail">{@render rail()}</div>{/if}
 	{#if topRight}<div class="region top-right">{@render topRight()}</div>{/if}
 	{#if bottomLeft}<div class="region bottom-left">{@render bottomLeft()}</div>{/if}
@@ -42,8 +45,8 @@
 		inset: 0;
 		display: grid;
 		grid-template:
-			'tl . tr' auto
-			'rail . tr' minmax(0, 1fr)
+			'tl tc tr' auto
+			'rail rail tr' minmax(0, 1fr)
 			'bl bc br' auto
 			/ auto minmax(0, 1fr) auto;
 		gap: var(--gutter);
@@ -84,7 +87,8 @@
 		grid-area: tl;
 		align-items: start;
 	}
-	/* Rail drawers and the dice tray open over other regions. */
+	/* Rail drawers and the dice tray open over other regions.
+	   The rail spans the center column, so an open drawer does not widen the left column. */
 	.rail {
 		grid-area: rail;
 		z-index: var(--z-popover);
@@ -92,6 +96,11 @@
 	}
 	.rail > :global(*) {
 		pointer-events: none;
+	}
+	/* Tool options span two rows, so tall options do not push the rail down. */
+	.top-center {
+		grid-area: 1 / 2 / 3 / 3;
+		align-items: center;
 	}
 	.top-right {
 		grid-area: tr;
@@ -117,10 +126,15 @@
 		.table {
 			grid-template:
 				'tl tl tl' auto
-				'rail tr tr' minmax(0, 1fr)
+				'tc tc tc' auto
+				'tr tr tr' minmax(0, 1fr)
+				'rail rail rail' auto
 				'bc bc bc' auto
 				'bl . br' auto
 				/ auto minmax(0, 1fr) auto;
+		}
+		.top-center {
+			grid-area: tc;
 		}
 	}
 </style>
