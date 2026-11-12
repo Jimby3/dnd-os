@@ -221,7 +221,7 @@
 <style>
 	.dice {
 		position: absolute;
-		z-index: var(--z-panel);
+		z-index: var(--z-popover);
 		left: 18px;
 		bottom: 18px;
 		display: grid;
