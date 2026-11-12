@@ -50,7 +50,8 @@
 	.tabs {
 		display: flex;
 		flex-direction: column;
-		width: min(22.5rem, calc(100vw - 2 * var(--gutter)));
+		width: 22.5rem;
+		max-width: 100%;
 		max-height: 100%;
 		min-height: 0;
 		border: 1px solid var(--line-strong);

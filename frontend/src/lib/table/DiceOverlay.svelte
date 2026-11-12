@@ -119,6 +119,7 @@
 		z-index: var(--z-banner);
 		align-self: start;
 		justify-self: center;
+		margin: var(--gutter);
 		pointer-events: auto;
 		display: flex;
 		align-items: center;

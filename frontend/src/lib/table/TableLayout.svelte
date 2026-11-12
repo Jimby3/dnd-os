@@ -58,7 +58,6 @@
 		position: relative;
 		display: grid;
 		margin: calc(-1 * var(--gutter));
-		padding: var(--gutter);
 		min-width: 0;
 		min-height: 0;
 	}
