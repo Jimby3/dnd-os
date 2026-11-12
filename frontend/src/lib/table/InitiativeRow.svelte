@@ -102,7 +102,7 @@
 			>{/if}
 	</div>
 	{#if entry.conditions.length}<div class="chips">
-			{#each entry.conditions as condition, i}<span class="chip"
+			{#each entry.conditions as condition, i (i)}<span class="chip"
 					>{condition.label}{condition.rounds > 0 ? ` · ${condition.rounds}` : ''}{#if editable}<button
 							aria-label="Remove {condition.label} from {entry.name}"
 							onclick={() => removeCondition(i)}>×</button
@@ -124,7 +124,7 @@
 						aria-label="Token for {entry.name}"
 						value={entry.tokenId ?? ''}
 						onchange={(event) => send('combat.update', { id: entry.id, tokenId: event.currentTarget.value })}
-						><option value="">No token</option>{#each tokens as token}<option value={token.id}
+						><option value="">No token</option>{#each tokens as token (token.id)}<option value={token.id}
 								>{token.name}</option
 							>{/each}</select
 					></label
@@ -149,8 +149,9 @@
 				</div>
 			{/if}
 			<div class="condition-grid" aria-label="Add condition">
-				{#each conditions as condition}<button class="secondary" onclick={() => addCondition(condition)}
-						>{condition}</button
+				{#each conditions as condition (condition)}<button
+						class="secondary"
+						onclick={() => addCondition(condition)}>{condition}</button
 					>{/each}
 			</div>
 			<label

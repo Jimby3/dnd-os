@@ -11,7 +11,7 @@
 <section class="draw" aria-label="Drawing tools">
 	<b>Draw</b>
 	<div class="row">
-		{#each ['off', 'stroke', 'text'] as t}<button
+		{#each ['off', 'stroke', 'text'] as t (t)}<button
 				aria-pressed={pen.tool === t}
 				onclick={() => (pen.tool = t as Pen['tool'])}
 				>{t === 'off' ? 'Off' : t === 'stroke' ? 'Stroke' : 'Note'}</button
@@ -19,7 +19,7 @@
 	</div>
 	{#if pen.tool !== 'off'}
 		<div class="row">
-			{#each drawColors as c}<button
+			{#each drawColors as c (c)}<button
 					aria-label="Color {c}"
 					aria-pressed={pen.color === c}
 					style="background:{c}"
@@ -27,7 +27,7 @@
 				></button>{/each}
 		</div>
 		<div class="row">
-			{#each drawWidths as w}<button
+			{#each drawWidths as w (w)}<button
 					aria-label="Width {w}"
 					aria-pressed={pen.width === w}
 					onclick={() => (pen.width = w)}>{w}</button
@@ -35,7 +35,7 @@
 		</div>
 		<input aria-label="Note text" maxlength="200" placeholder="Note text" bind:value={pen.text} />
 	{/if}
-	{#each drawings as d, i}<div class="row">
+	{#each drawings as d, i (d.id)}<div class="row">
 			<span>{d.kind === 'text' ? `Note: ${d.text}` : `Stroke ${i + 1}`}</span><button
 				aria-label="Remove {d.kind} {d.id}"
 				onclick={() => send('drawing.remove', { id: d.id })}>✕</button

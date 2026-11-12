@@ -192,6 +192,8 @@
 	const errorText = async (r: Response, fallback: string) =>
 		(await r.json().catch(() => ({}))).error ?? fallback;
 	async function loadAssets() {
+		// A local query string, not reactive state.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const q = new URLSearchParams();
 		if (search) q.set('name', search);
 		if (kind) q.set('kind', kind);
@@ -311,7 +313,7 @@
 				>Select shape</button
 			><button onclick={() => (showClearConfirm = true)}>Clear fog</button>
 			<h3>Shapes</h3>
-			{#each fog as item, i}<div
+			{#each fog as item, i (item.id)}<div
 					class="row"
 					role="group"
 					aria-label={fogLabel(item, i)}
@@ -333,7 +335,7 @@
 	{#if active === 'tokens'}<section aria-label="Tokens">
 			<h2>Tokens</h2>
 			<div class="images">
-				{#each images as src}<button
+				{#each images as src (src)}<button
 						aria-label="Choose {src.split('/').at(-1)}"
 						aria-pressed={image === src}
 						onclick={() => (image = src)}><img {src} alt="" /></button
@@ -341,7 +343,7 @@
 			</div>
 			<label>Name<input bind:value={tokenName} /></label><button onclick={() => addToken()}
 				><Plus size={16} /> Add token</button
-			>{#each tokens as token}<button
+			>{#each tokens as token (token.id)}<button
 					class="list"
 					aria-pressed={selectedId === token.id}
 					onclick={() => centerToken(token.id)}>{token.name}{token.hidden ? ' (hidden)' : ''}</button
@@ -359,7 +361,7 @@
 	{#if active === 'walls'}<section aria-label="Walls">
 			<h2>Walls</h2>
 			<p>Drag on the map to draw a blocking wall.</p>
-			{#each walls as wall}<div class="row">
+			{#each walls as wall (wall.id)}<div class="row">
 					<span>Wall</span><button
 						aria-label="Remove wall"
 						onclick={() => send('wall.remove', { id: wall.id })}><Trash2 size={16} /></button
@@ -375,7 +377,7 @@
 					><option value="effect">Spell effects</option><option value="prop">Props</option></select
 				></label
 			><label class="check"><input type="checkbox" bind:checked={favoritesOnly} /> Favorites</label
-			>{#each filterAssets(assets, search, kind, favoritesOnly) as asset}<div class="asset">
+			>{#each filterAssets(assets, search, kind, favoritesOnly) as asset (asset.id)}<div class="asset">
 					<img src={asset.image_url} alt="" />
 					<div>
 						<b>{asset.name}</b><small>{asset.kind} · {asset.visibility}</small><button
@@ -400,7 +402,7 @@
 			><label class="check"><input type="checkbox" bind:checked={privateUpload} /> Private to me</label
 			><button onclick={() => void upload()}><Plus size={16} /> Upload</button>
 			<h3>Placed</h3>
-			{#each placements as item}<div class="row">
+			{#each placements as item (item.id)}<div class="row">
 					<button
 						class="list"
 						aria-pressed={selectedPlacementId === item.id}
@@ -450,7 +452,7 @@
 					><button onclick={applyMap}>Change map</button>
 				</div>{/if}
 			<div class="images">
-				{#each maps as src}<button
+				{#each maps as src (src)}<button
 						aria-label="Choose {src.split('/').at(-1)}"
 						aria-pressed={mapURL === src}
 						onclick={() => {

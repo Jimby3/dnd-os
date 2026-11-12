@@ -41,7 +41,9 @@
 		<h2>Character sheets</h2>
 		<p><a href="/characters?campaign={data.campaign.id}">Create or import a sheet</a></p>
 		<ul>
-			{#each data.sheets as sheet}<li><a href="/characters/{sheet.id}">{sheet.data.name}</a></li>{/each}
+			{#each data.sheets as sheet (sheet.id)}<li>
+					<a href="/characters/{sheet.id}">{sheet.data.name}</a>
+				</li>{/each}
 		</ul>
 	</section>
 	<div class="content-grid">
@@ -50,7 +52,7 @@
 				<h2 id="members-heading">Members</h2>
 				<span class="count">{data.members.length}</span>
 			</div>
-			{#each [{ label: 'Dungeon Masters', people: dms }, { label: 'Players', people: players }] as group}
+			{#each [{ label: 'Dungeon Masters', people: dms }, { label: 'Players', people: players }] as group (group.label)}
 				{#if group.people.length}<h3 class="group-title">{group.label}</h3>
 					<ul class="member-list">
 						{#each group.people as member (member.email)}<li>
@@ -98,7 +100,7 @@
 				<form method="POST" action="?/permissions">
 					<fieldset>
 						<legend>Campaign defaults</legend>
-						{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'map.pointer', 'quest.status', 'chat', 'chat.private'] as capability}<label
+						{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'map.pointer', 'quest.status', 'chat', 'chat.private'] as capability (capability)}<label
 								class="permission-row"
 								><span>{capability}</span><input
 									type="checkbox"
@@ -109,7 +111,7 @@
 					</fieldset>
 					{#each players as player (player.account_id)}<fieldset>
 							<legend>{player.display_name}</legend>
-							{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'map.pointer', 'quest.status', 'chat', 'chat.private'] as capability}<label
+							{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'map.pointer', 'quest.status', 'chat', 'chat.private'] as capability (capability)}<label
 									class="permission-row"
 									><span>{capability}</span><select name="player:{player.account_id}:{capability}"
 										><option value="default">Campaign default</option><option

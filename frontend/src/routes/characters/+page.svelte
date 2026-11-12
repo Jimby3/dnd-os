@@ -26,7 +26,7 @@
 		Mapped {form.preview.mapped} PDF fields. Review and correct the sheet before creating it.
 	</p>
 	<ul>
-		{#each form.preview.warnings as warning}<li>{warning}</li>{/each}
+		{#each form.preview.warnings as warning, i (i)}<li>{warning}</li>{/each}
 	</ul>
 {/if}
 <form method="POST" action="?/create">
@@ -36,7 +36,7 @@
 	>
 	<label for="campaign">Campaign</label>
 	<select id="campaign" name="campaign_id"
-		><option value="">Unassigned</option>{#each data.campaigns as item}<option
+		><option value="">Unassigned</option>{#each data.campaigns as item (item.campaign.id)}<option
 				value={item.campaign.id}
 				selected={item.campaign.id === data.campaignID}>{item.campaign.name}</option
 			>{/each}</select
@@ -44,7 +44,7 @@
 	{#if data.members.length}
 		<label for="owner">Sheet owner</label><select id="owner" name="owner_account_id"
 			><option value="">My account</option
-			>{#each data.members.filter((member: { role: string }) => member.role === 'player') as member}<option
+			>{#each data.members.filter((member: { role: string }) => member.role === 'player') as member (member.account_id)}<option
 					value={member.account_id}>{member.display_name}</option
 				>{/each}</select
 		>

@@ -34,7 +34,7 @@
 			<input type="hidden" name="revision" value={data.sheet.revision} />
 			<label for="campaign">Assign to campaign</label>
 			<select id="campaign" name="campaign_id"
-				><option value="">Unassigned</option>{#each data.campaigns as item}<option
+				><option value="">Unassigned</option>{#each data.campaigns as item (item.campaign.id)}<option
 						value={item.campaign.id}
 						selected={item.campaign.id === data.sheet.campaign_id}>{item.campaign.name}</option
 					>{/each}</select

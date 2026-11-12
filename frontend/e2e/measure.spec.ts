@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 const dmEmail = `task316-${randomUUID()}@example.invalid`;
 const playerEmail = `task316-player-${randomUUID()}@example.invalid`;

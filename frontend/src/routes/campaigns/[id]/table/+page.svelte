@@ -8,7 +8,7 @@
 	import Initiative from '../../../../lib/table/Initiative.svelte';
 	import ChatBare from '../../../../lib/table/ChatBare.svelte';
 	import { connectTable } from '../../../../lib/table/socket';
-	import { newId, type Pen, type State, emptyState } from '../../../../lib/table/state';
+	import { type Pen, type State, emptyState } from '../../../../lib/table/state';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
 	let room: State = $state(emptyState());
@@ -47,9 +47,10 @@
 		tool = { mode, shape };
 		if (mode === 'reveal' || mode === 'hide') activeTool = 'fog';
 	};
-	const send = (type: string, payload: any) => {
-		if (type === 'fog.add') lastFogId = payload.id;
-		if (type === 'fog.remove' && payload.id === selectedFogId) selectedFogId = null;
+	const send = (type: string, payload: unknown) => {
+		const id = (payload as { id?: string }).id ?? null;
+		if (type === 'fog.add') lastFogId = id;
+		if (type === 'fog.remove' && id === selectedFogId) selectedFogId = null;
 		if (type === 'fog.clear') selectedFogId = null;
 		api?.send(type, payload);
 	};
@@ -203,7 +204,7 @@
 		</header>
 		{#if data.role === 'dm' && showEncounters}<section class="encounters" aria-label="Encounter presets">
 				<strong>Encounter presets</strong><select aria-label="Saved encounter" bind:value={selectedEncounter}
-					><option value="">Select a preset</option>{#each encounters as encounter}<option
+					><option value="">Select a preset</option>{#each encounters as encounter (encounter.id)}<option
 							value={encounter.id}>{encounter.name}</option
 						>{/each}</select
 				><input

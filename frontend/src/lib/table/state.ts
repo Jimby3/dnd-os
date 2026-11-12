@@ -1,3 +1,4 @@
+import type { Body } from '../dice/throw';
 export type MapData = {
 	url: string;
 	width: number;
@@ -88,7 +89,7 @@ export type DiceRoll = {
 	mode?: '' | 'adv' | 'dis';
 	kept_index?: number;
 	hidden?: boolean;
-	throws?: { steps: number; seed?: number; bodies: any[] };
+	throws?: { steps: number; seed?: number; bodies: Body[] };
 	created_at: string;
 };
 export type ChatMessage = {
@@ -125,6 +126,7 @@ export type State = {
 	measurements: Measurement[];
 	pointers: Pointer[];
 };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- server JSON. applyEvent reads fields per event type.
 export type Event = { type: string; rev: number; payload: any };
 export function fogLabel(fog: Fog, index: number) {
 	return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`;

@@ -18,7 +18,7 @@
 		accountId: string;
 		canGroup: boolean;
 		canPrivate: boolean;
-		send: (type: string, payload: any) => void;
+		send: (type: string, payload: unknown) => void;
 	} = $props();
 	let text = $state('');
 	let to = $state<string[]>([]);

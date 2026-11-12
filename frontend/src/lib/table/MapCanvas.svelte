@@ -56,7 +56,10 @@
 	let pointersLayer: Pixi.Container;
 	let tokens: Pixi.Container;
 	let assetLayer: Pixi.Container;
+	// Pixi object caches, not reactive state.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const assetViews = new Map<string, Pixi.Sprite>();
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const views = new Map<string, Pixi.Container>();
 	let dragging: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
 	let draggingAsset: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
@@ -418,6 +421,8 @@
 			});
 			if (dead) return instance.destroy(true);
 			app = instance;
+			// Pixi owns this canvas. Svelte does not render inside host.
+			// eslint-disable-next-line svelte/no-dom-manipulating
 			host.appendChild(instance.canvas);
 			world = new PIXI.Container();
 			instance.stage.addChild(world);
@@ -847,23 +852,23 @@
 <div bind:this={host} class="canvas" role="application" aria-label="Campaign map"></div>
 {#if renderedMap}<span class="sr-only">Map rendered</span>{/if}
 <ul class="sr-only" aria-label="Visible tokens">
-	{#each Object.values(room.tokens) as token}<li data-token-id={token.id}>
+	{#each Object.values(room.tokens) as token (token.id)}<li data-token-id={token.id}>
 			{token.name} at {Math.round(token.x)}, {Math.round(token.y)}
 		</li>{/each}
 </ul>
 <ul class="sr-only" aria-label="Placed assets">
-	{#each Object.values(room.assets) as asset}<li data-asset-id={asset.id}>
+	{#each Object.values(room.assets) as asset (asset.id)}<li data-asset-id={asset.id}>
 			{asset.kind} asset at {Math.round(asset.x)}, {Math.round(asset.y)}
 		</li>{/each}
 </ul>
 <!-- bare UI for task 322, #360 replaces it -->
 <ul class="sr-only" aria-label="Active pointers" aria-live="polite">
-	{#each room.pointers as pointer}<li>
+	{#each room.pointers as pointer (pointer.id)}<li>
 			{pointer.name} ({pointer.role}) at {Math.round(pointer.x)}, {Math.round(pointer.y)}
 		</li>{/each}
 </ul>
 <ul class="sr-only" aria-label="Active measurements" aria-live="polite">
-	{#each room.measurements as measurement}<li>
+	{#each room.measurements as measurement (measurement.id)}<li>
 			{measurement.owner} measures {measurement.kind}: {measurement.feet.toFixed(1)} feet
 		</li>{/each}
 </ul>
@@ -885,7 +890,7 @@
 				onchange={(e) =>
 					send('token.update', { id: selectedToken.id, ownerAccountId: e.currentTarget.value })}
 				><option value="">Unassigned</option
-				>{#each members.filter((member) => member.role === 'player') as member}<option
+				>{#each members.filter((member) => member.role === 'player') as member (member.account_id)}<option
 						value={member.account_id}>{member.display_name}</option
 					>{/each}</select
 			></label
@@ -931,7 +936,7 @@
 			/></label
 		>
 		<h3>Auras</h3>
-		{#each selectedToken.auras ?? [] as aura, index}<div class="pair">
+		{#each selectedToken.auras ?? [] as aura, index (index)}<div class="pair">
 				<label
 					>Radius<input
 						type="number"

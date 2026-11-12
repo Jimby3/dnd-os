@@ -14,7 +14,6 @@ import {
 	SRGBColorSpace,
 	PerspectiveCamera,
 	PlaneGeometry,
-	Quaternion,
 	Scene,
 	ShadowMaterial,
 	Vector3,

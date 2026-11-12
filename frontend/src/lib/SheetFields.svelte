@@ -1,4 +1,5 @@
 <script lang="ts">
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- sheet JSON fields vary by section and bind to inputs.
 	let { sheet }: { sheet: Record<string, any> } = $props();
 	const abilityNames = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 	const sections = [
@@ -16,7 +17,7 @@
 
 <fieldset>
 	<legend>Identity</legend>
-	{#each [['name', 'Character name'], ['species', 'Species'], ['background', 'Background'], ['classes', 'Class and subclass'], ['alignment', 'Alignment']] as [key, label]}
+	{#each [['name', 'Character name'], ['species', 'Species'], ['background', 'Background'], ['classes', 'Class and subclass'], ['alignment', 'Alignment']] as [key, label] (key)}
 		<label for={key}>{label}</label><input
 			id={key}
 			name={key}
@@ -43,7 +44,7 @@
 </fieldset>
 <fieldset>
 	<legend>Abilities and saves</legend>
-	{#each abilityNames as ability}
+	{#each abilityNames as ability (ability)}
 		<label for={ability}>{ability}</label><input
 			id={ability}
 			name={ability}
@@ -69,12 +70,12 @@
 </fieldset>
 <fieldset>
 	<legend>Combat</legend>
-	{#each [['armor_class', 'Armor class'], ['initiative_bonus', 'Initiative bonus'], ['speed', 'Speed'], ['hit_point_maximum', 'Maximum hit points'], ['hit_points', 'Current hit points'], ['temporary_hit_points', 'Temporary hit points'], ['death_save_successes', 'Death save successes'], ['death_save_failures', 'Death save failures']] as [key, label]}
+	{#each [['armor_class', 'Armor class'], ['initiative_bonus', 'Initiative bonus'], ['speed', 'Speed'], ['hit_point_maximum', 'Maximum hit points'], ['hit_points', 'Current hit points'], ['temporary_hit_points', 'Temporary hit points'], ['death_save_successes', 'Death save successes'], ['death_save_failures', 'Death save failures']] as [key, label] (key)}
 		<label for={key}>{label}</label><input id={key} name={key} type="number" value={sheet[key] ?? 0} />
 	{/each}
 	<label for="hit_dice">Hit dice</label><input id="hit_dice" name="hit_dice" value={sheet.hit_dice ?? ''} />
 </fieldset>
-{#each sections.slice(1) as [key, label, fallback]}
+{#each sections.slice(1) as [key, label, fallback] (key)}
 	<fieldset>
 		<legend>{label}</legend><label for={key}>{label}</label><textarea id={key} name={key} rows="5"
 			>{JSON.stringify(sheet[key] ?? fallback, null, 2)}</textarea

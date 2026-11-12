@@ -45,7 +45,9 @@
 		if (!dm) {
 			try {
 				localStorage.setItem('initiative-name', name.trim());
-			} catch {}
+			} catch {
+				// Storage is blocked. Keep the default name.
+			}
 		}
 		name = '';
 		init = 0;
@@ -74,7 +76,9 @@
 		if (role === 'player') {
 			try {
 				name = localStorage.getItem('initiative-name') ?? '';
-			} catch {}
+			} catch {
+				// Storage is blocked. Keep the default name.
+			}
 		}
 	});
 </script>
@@ -131,7 +135,7 @@
 						onchange={() => {
 							if (!name.trim()) name = tokens.find((token) => token.id === tokenId)?.name ?? '';
 						}}
-						><option value="">No token</option>{#each tokens as token}<option value={token.id}
+						><option value="">No token</option>{#each tokens as token (token.id)}<option value={token.id}
 								>{token.name}</option
 							>{/each}</select
 					></label

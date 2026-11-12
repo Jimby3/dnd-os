@@ -28,7 +28,7 @@ function createOwner(email: string, campaign: string) {
 		],
 		{ input: `${password}\n`, encoding: 'utf8' }
 	);
-	return output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1]!;
+	return output.match(/\(([0-9a-f-]{36})\)\s*$/m)![1];
 }
 async function login(page: Page, email: string) {
 	await page.goto('/login');
