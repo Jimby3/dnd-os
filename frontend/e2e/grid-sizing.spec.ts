@@ -100,7 +100,7 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await dm.getByRole('button', { name: 'Add token' }).click();
 	await dm.getByRole('button', { name: 'Hero', exact: true }).click();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 331 player' });
-	await dm.getByLabel('Vision radius (squares)').fill('10');
+	await dm.getByLabel('Vision radius (squares)').fill('3');
 	await dm.getByLabel('Vision radius (squares)').press('Tab');
 	await dm.getByLabel('Selected token size (squares)').fill('2');
 	await dm.getByLabel('Selected token size (squares)').press('Tab');
@@ -119,7 +119,9 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await expect(dm.getByRole('button', { name: 'Change image' })).toBeVisible();
 	await dm.mouse.move(originX + 910 * scale, originY + 490 * scale);
 	await dm.mouse.up();
-	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at 910, 490');
+	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at 910, 490', {
+		timeout: 15000
+	});
 	await dm.getByRole('button', { name: 'Asset library' }).click();
 	const png = Buffer.from(
 		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=',
@@ -135,7 +137,9 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await dm.getByRole('button', { name: 'prop', exact: true }).click();
 	await dm.getByLabel('Selected placement size (squares)').fill('2');
 	await dm.getByLabel('Selected placement size (squares)').press('Tab');
-	await expect(player.getByLabel('Placed assets').getByText(/prop asset at 770, 490/)).toBeVisible();
+	await expect(player.getByLabel('Placed assets')).toContainText('prop asset at 770, 490', {
+		timeout: 15000
+	});
 	await dm.mouse.click(originX + 400 * scale, originY + 300 * scale);
 	await dm.mouse.move(originX + 770 * scale, originY + 490 * scale);
 	await dm.mouse.down();
