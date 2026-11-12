@@ -14,6 +14,11 @@ describe('parseExpression', () => {
 		expect(parseExpression('2d20kh1')?.mode).toBe('adv');
 		expect(parseExpression('2d20kl1-2')).toEqual({ dice: [20, 20], modifier: -2, mode: 'dis' });
 	});
+	it('re-parses a stored roll for roll again', () => {
+		// History rows store the expression and the mode the server returned.
+		expect(parseExpression('2d20kh1+5', 'adv')).toEqual({ dice: [20, 20], modifier: 5, mode: 'adv' });
+		expect(parseExpression('2d6+1d8-1', '')?.dice).toEqual([6, 6, 8]);
+	});
 	it('rejects what the server rejects', () => {
 		for (const bad of [
 			'',

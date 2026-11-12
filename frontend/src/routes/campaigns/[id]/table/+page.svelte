@@ -192,6 +192,7 @@
 				error={room.rollError}
 				secret={room.secret}
 				role={data.role}
+				accountId={data.accountId}
 				{send}
 			/>
 		{/snippet}

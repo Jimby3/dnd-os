@@ -67,14 +67,23 @@ controls, conditions, and token links. Players see their own editable entries
 when the campaign grants the `combat` permission. The active token has a gold
 ring, and a hovered tracker row highlights its linked token in green.
 
-A round gold dice button sits at the bottom left. It opens a dice tray
-above it. Click a die icon to add it to the pool. Right-click removes one.
-The tray has a modifier box, Reset, and Roll. Advantage shows only for a
-single d20. The DM can roll to "Me" or "Everyone". Clear dice removes the 3D
-dice from the table. Dice roll in
+A round gold dice button sits at the bottom left. It opens a parchment tool
+column beside it. Click a die icon to add one to the pool. The count sits at
+the icon's top right. A − button at its top left removes one, and right-click
+does the same. Below the dice are icon tools: modifier and advantage (a
+flyout), private roll (DM only, an eye), roll history (a flyout), and clear
+dice (removes the 3D dice from the table). A one-line readout, like
+`2d20 + 1d6 + 5`, sits above Roll and Reset. Rolling clears the pool and
+closes the column. Advantage works only with a single d20. The history flyout
+lists rolls newest first with roller, time ago, expression, faces, total, and a
+private marker. The roller's own rows have "Roll again". Older rolls load on
+scroll. On phones the flyouts open as sheets across the table. Dice roll in
 a full-screen canvas with pointer events off. The canvas fades after a few
-seconds, and `prefers-reduced-motion` skips it. The dock shows a live result
-only after the dice rest. Kept dice are highlighted and dropped dice are dimmed.
+seconds, and `prefers-reduced-motion` skips it. When the dice rest, a parchment
+result card shows top center: roller, expression, faces, total, and a Natural 20
+or Natural 1 tag. A crit uses a double border and a fumble a dashed border, so
+color is not the only cue. Click the card to dismiss it. Kept dice are
+highlighted and dropped dice are dimmed.
 Keep the bottom right for the zoom cluster and the top right for initiative.
 
 ## Table layout
@@ -87,7 +96,7 @@ Keep the bottom right for the zoom cluster and the top right for initiative.
 | `topLeft` | Header (back link, status, Encounters, Feedback), encounter presets, player measure tools |
 | `rail` | DM `Rail`. Its drawers open beside it. |
 | `topRight` | `TopRightTabs`: Initiative, Chat (unread badge), and Token (DM, when a token is selected) |
-| `bottomLeft` | `DiceDock`. The tray is a popover above the dice button. |
+| `bottomLeft` | `DiceDock`. The tool column and flyouts are popovers beside the dice button. |
 | `bottomCenter` | `DrawPanel` |
 | `bottomRight` | Zoom controls |
 | `overlay` (front layer) | `DiceOverlay`: dice canvas and roll banner. It ignores pointer events except the banner. |

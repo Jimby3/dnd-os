@@ -89,17 +89,15 @@
 			tabindex="-1"
 			onclick={() => (banner = null)}
 		>
-			<span class="who"
-				>{banner.roller_name}{banner.hidden ? ' (private)' : ''} rolled {banner.expression}</span
-			>
+			<span class="who">{banner.roller_name}{banner.hidden ? ' (private)' : ''}</span>
+			<span class="expr">{banner.expression}</span>
 			<span class="faces"
 				>{#each banner.dice as face, i (i)}<span
 						class={['face', { dropped: !!banner.mode && banner.kept_index !== i }]}>{face}</span
 					>{/each}{#if banner.modifier}<span class="mod">{sign(banner.modifier)}</span>{/if}</span
 			>
 			<span class="total">{banner.total}</span>
-			{#if nat === 20}<span class="tag">Natural 20!</span>{:else if nat === 1}<span class="tag"
-					>Natural 1</span
+			{#if nat === 20}<span class="tag">Natural 20</span>{:else if nat === 1}<span class="tag">Natural 1</span
 				>{/if}
 		</button>
 	{/key}
@@ -115,96 +113,105 @@
 		pointer-events: none;
 		opacity: 0;
 	}
+	/* A parchment result card, top center. Crit and fumble also change the border style, so color is not the only cue. */
 	.banner {
 		z-index: var(--z-banner);
 		align-self: start;
 		justify-self: center;
 		margin: var(--gutter);
 		pointer-events: auto;
-		display: flex;
+		display: grid;
+		grid-template-columns: 1fr auto;
+		grid-template-areas:
+			'who total'
+			'expr total'
+			'faces total'
+			'tag total';
 		align-items: center;
-		gap: 14px;
-		max-width: min(520px, 100%);
+		column-gap: var(--space-4);
+		row-gap: var(--space-1);
+		width: min(22rem, calc(100% - 2 * var(--gutter)));
 		min-height: 0;
-		padding: 10px 18px;
-		border: 1px solid var(--table-accent);
-		border-radius: 999px;
-		background: var(--surface-table-scrim);
-		color: var(--table-ink);
-		box-shadow: var(--table-shadow);
-		font:
-			600 15px system-ui,
-			sans-serif;
+		padding: var(--space-3) var(--space-4);
+		border: 2px solid var(--line-strong);
+		border-radius: var(--radius-lg);
+		background: var(--paper);
+		color: var(--ink);
+		box-shadow: var(--shadow-modal);
+		text-align: start;
 		cursor: pointer;
 	}
 	.banner:hover {
-		background: var(--surface-table-scrim);
-		color: var(--table-ink);
+		background: var(--paper-raised);
+		color: var(--ink);
 	}
 	.who {
-		white-space: nowrap;
+		grid-area: who;
 		overflow: hidden;
+		font-weight: 600;
 		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.expr {
+		grid-area: expr;
+		color: var(--ink-muted);
+		font-size: var(--text-sm);
 	}
 	.faces {
+		grid-area: faces;
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px;
+		gap: var(--space-1);
 		align-items: center;
 	}
 	.face {
 		min-width: 1.8em;
-		padding: 1px 5px;
-		border: 1px solid var(--surface-table-line);
-		border-radius: 5px;
+		padding: 0 var(--space-1);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-sm);
 		text-align: center;
 	}
 	.face.dropped {
-		opacity: 0.45;
+		color: var(--ink-muted);
 		text-decoration: line-through;
 	}
 	.mod {
-		opacity: 0.8;
+		color: var(--ink-muted);
 	}
 	.total {
+		grid-area: total;
 		min-width: 1.6em;
-		font-size: 26px;
-		font-weight: 800;
-		color: var(--table-accent);
+		font:
+			600 var(--text-2xl) 'Cormorant Garamond',
+			Georgia,
+			serif;
+		font-variant-numeric: lining-nums;
 		text-align: center;
 	}
 	.tag {
-		font-weight: 800;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		font-size: 12px;
+		grid-area: tag;
+		font-size: var(--text-sm);
+		font-weight: 700;
 	}
 	.crit {
-		border-color: var(--table-accent-bright);
+		border-style: double;
+		border-color: var(--accent);
 		box-shadow: var(--table-glow);
 	}
-	.crit .tag,
 	.crit .total {
-		color: var(--table-accent-bright);
+		color: var(--accent);
 	}
 	.fumble {
-		border-color: var(--table-danger);
+		border-style: dashed;
+		border-color: var(--danger);
 	}
 	.fumble .tag,
 	.fumble .total {
-		color: var(--table-danger);
+		color: var(--danger);
 	}
 	@media (max-width: 600px) {
 		.banner {
 			align-self: center;
-			gap: 8px;
-			padding: 6px 14px;
-		}
-		.who {
-			max-width: 55vw;
-		}
-		.faces {
-			display: none;
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {
