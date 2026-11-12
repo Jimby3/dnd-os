@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Button from '../ui/Button.svelte';
 	import { buildExpression, parseExpression, RULE, type Mode } from '../dice/parse';
 	import { rollPayload } from '../dice/roller';
 	import type { DiceRoll } from './state';
@@ -9,12 +8,21 @@
 		role: 'dm' | 'player' | string; send: (type: string, payload: unknown) => void;
 	} = $props();
 
-	const dice = [4, 6, 8, 10, 12, 20, 100];
+	const D10 = 'M12 2 21 11 12 22 3 11Z M3 11 12 14 21 11 M12 14V22';
+	const icons: Record<number, string> = {
+		20: 'M12 2 21 7V17L12 22 3 17V7Z M12 7 17 15H7Z M12 2V7 M21 7 17 15 M21 17 17 15 M12 22 17 15 M12 22 7 15 M3 17 7 15 M3 7 7 15',
+		12: 'M12 2 21.5 9 18 20.5H6L2.5 9Z M12 6.5 16.3 9.6 14.6 14.6H9.4L7.7 9.6Z M12 2V6.5 M21.5 9 16.3 9.6 M18 20.5 14.6 14.6 M6 20.5 9.4 14.6 M2.5 9 7.7 9.6',
+		10: D10,
+		8: 'M12 2 20 12 12 22 4 12Z M4 12H20',
+		6: 'M12 3 20 7.5V16.5L12 21 4 16.5V7.5Z M4 7.5 12 12 20 7.5 M12 12V21',
+		4: 'M12 3 21 19H3Z M12 3V19'
+	};
+	const dice = [20, 12, 100, 10, 8, 6, 4];
+	const MAX = 20;
+
 	let open = $state(false);
-	let sides = $state(20);
-	let count = $state(1);
-	let modifier = $state(0);
-	let notation = $state('');
+	let pool = $state<Record<number, number>>({});
+	let modText = $state('');
 	let mode = $state<Mode>('');
 	let hidden = $state(false);
 	let validation = $state('');
@@ -22,28 +30,28 @@
 	let historyOpen = $state(false);
 	let loadingOlder = $state(false);
 
-
-	let expression = $derived(notation.trim() || buildExpression(count, sides, modifier));
-	let parsed = $derived(parseExpression(expression));
-	let canAdv = $derived(!!parsed && parsed.sides === 20 && parsed.count <= 2);
-	let effectiveMode = $derived<Mode>(parsed?.mode || (canAdv ? mode : ''));
+	let modifier = $derived(Number(modText.trim() || 0));
+	let size = $derived(Object.values(pool).reduce((n, c) => n + c, 0));
+	let expression = $derived(buildExpression(pool, Number.isInteger(modifier) ? modifier : 0));
+	let canAdv = $derived(size === 1 && pool[20] === 1);
+	let effectiveMode = $derived<Mode>(canAdv ? mode : '');
 	let latest = $derived(rolls.at(-1));
-	let label = $derived(effectiveMode && parsed ? `${effectiveMode === 'adv' ? 'Advantage' : 'Disadvantage'} ${buildExpression(1, 20, parsed.modifier)}` : expression);
 
 	const sign = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : '');
 	const dropped = (r: DiceRoll, i: number) => !!r.mode && r.kept_index !== i;
 
+	function add(face: number) { if (size < MAX) pool[face] = (pool[face] ?? 0) + 1; validation = ''; }
+	function remove(e: Event, face: number) { e.preventDefault(); if (pool[face]) pool[face]--; }
+	function reset() { pool = {}; modText = ''; mode = ''; validation = ''; }
 	async function roll() {
-		if (busy) return;
-		if (!parseExpression(expression, effectiveMode)) { validation = RULE; return; }
+		if (busy || !size) return;
+		if (!Number.isInteger(modifier) || !parseExpression(expression, effectiveMode)) { validation = RULE; return; }
 		validation = '';
 		busy = true;
-		try { send('dice.roll', await rollPayload(expression, effectiveMode, role === 'dm' && hidden)); }
+		try { send('dice.roll', await rollPayload(expression, effectiveMode, role === 'dm' && hidden)); pool = {}; mode = ''; }
 		catch (e) { validation = e instanceof Error ? e.message : 'The roll failed.'; }
 		finally { busy = false; }
 	}
-	function pick(face: number) { sides = face; notation = ''; if (face !== 20) mode = ''; }
-	function toggleMode(next: Mode) { mode = mode === next ? '' : next; notation = ''; }
 	function loadOlder() {
 		if (!rolls.length || loadingOlder) return;
 		loadingOlder = true;
@@ -53,44 +61,56 @@
 	$effect(() => { void rolls.length; void error; loadingOlder = false; });
 </script>
 
-<aside class="dock" class:open aria-label="Dice roller">
-	<div class="bar">
-		<button class="icon" aria-expanded={open} aria-controls="dice-body" onclick={() => (open = !open)}>{open ? 'Hide dice' : 'Dice'}</button>
-		<div class="quick" role="group" aria-label="Select die">
-			{#each dice as face (face)}<button class="die" class:selected={sides === face && !notation} aria-pressed={sides === face && !notation} onclick={() => pick(face)}>d{face}</button>{/each}
-		</div>
-		<Button onclick={roll} disabled={busy}>{busy ? 'Rolling…' : `Roll ${label}`}</Button>
-		<p class="last" aria-live="off">
-			{#if latest}<b>{latest.total}</b> <span>{latest.expression}</span>{:else}<span>No rolls yet</span>{/if}
-		</p>
-	</div>
+{#snippet icon(face: number)}
+	<svg viewBox="0 0 24 24" aria-hidden="true">
+		{#if face === 100}<path d={D10} transform="translate(-3 1) scale(.85)" /><path d={D10} transform="translate(6 2) scale(.85)" />{:else}<path d={icons[face]} />{/if}
+	</svg>
+{/snippet}
 
+<div class="dice">
 	{#if open}
-		<div id="dice-body" class="body">
-			<div class="controls">
-				<label>Count <input aria-label="Dice count" type="number" min="1" max="20" bind:value={count} oninput={() => (notation = '')} /></label>
-				<label>Modifier <input aria-label="Dice modifier" type="number" min="-100" max="100" bind:value={modifier} oninput={() => (notation = '')} /></label>
-				<label class="notation">Notation <input aria-label="Dice notation" bind:value={notation} placeholder={expression} /></label>
+		<section id="dice-tray" class="tray" aria-label="Roll dice">
+			<header><h2>Roll dice</h2><button class="close" aria-label="Close dice" onclick={() => (open = false)}>×</button></header>
+			<div class="grid" role="group" aria-label="Add dice. Right-click a die to remove one.">
+				{#each dice as face (face)}
+					<button class="die" aria-label="Add d{face}{pool[face] ? `, ${pool[face]} in pool` : ''}" onclick={() => add(face)} oncontextmenu={(e) => remove(e, face)}>
+						{@render icon(face)}<span>d{face}</span>{#if pool[face]}<b class="badge">{pool[face]}</b>{/if}
+					</button>
+				{/each}
 			</div>
-			<div class="modes" role="group" aria-label="Advantage">
-				<button class="secondary" aria-pressed={effectiveMode === 'adv'} disabled={!canAdv} onclick={() => toggleMode('adv')}>Advantage</button>
-				<button class="secondary" aria-pressed={effectiveMode === 'dis'} disabled={!canAdv} onclick={() => toggleMode('dis')}>Disadvantage</button>
-				{#if role === 'dm'}<label class="check"><input type="checkbox" bind:checked={hidden} /> Roll privately</label>{/if}
+			<p class="pool" aria-live="polite">{size ? expression.replaceAll('+', ' + ') : 'Pick dice to roll.'}</p>
+			{#if canAdv}
+				<div class="modes" role="group" aria-label="Advantage">
+					<button class="pill" aria-pressed={mode === 'adv'} onclick={() => (mode = mode === 'adv' ? '' : 'adv')}>Advantage</button>
+					<button class="pill" aria-pressed={mode === 'dis'} onclick={() => (mode = mode === 'dis' ? '' : 'dis')}>Disadvantage</button>
+				</div>
+			{/if}
+			<div class="actions">
+				<input class="mod" aria-label="Modifier" inputmode="numeric" placeholder="+0" bind:value={modText} />
+				<button class="reset" disabled={!size && !modText} onclick={reset}>Reset</button>
+				<button class="roll" disabled={!size || busy} onclick={roll}>{busy ? 'Rolling…' : 'Roll'}</button>
 			</div>
 			{#if validation}<p class="problem" role="alert">{validation}</p>{:else if error}<p class="problem" role="alert">{error}</p>{/if}
 			{#if secret}{#key secret.id}<p class="secret" role="status">{secret.name} rolled in secret.</p>{/key}{/if}
+			<footer>
+				{#if role === 'dm'}
+					<div class="audience" role="group" aria-label="Who sees the roll">
+						<button aria-pressed={hidden} onclick={() => (hidden = true)}>Me</button>
+						<button aria-pressed={!hidden} onclick={() => (hidden = false)}>Everyone</button>
+					</div>
+				{/if}
+				<span class="to">Rolling to {hidden && role === 'dm' ? 'DM only' : 'everyone'}</span>
+				<button class="link" onclick={() => window.dispatchEvent(new Event('dice-clear'))}>Clear dice</button>
+			</footer>
 			<section class="latest" aria-label="Latest roll" aria-live="polite">
 				{#if latest}
-					<p>
-						<b>{latest.roller_name}</b>{#if latest.hidden}{' '}<em>(private)</em>{/if} rolled {latest.expression}:
-						{#each latest.dice as face, i}<span class="face" class:dropped={dropped(latest, i)} class:kept={!!latest.mode && !dropped(latest, i)}>{face}</span>{/each}{latest.modifier ? ` ${sign(latest.modifier)}` : ''} = <b>{latest.total}</b>
-					</p>
+					<p><b>{latest.roller_name}</b>{#if latest.hidden}{' '}<em>(private)</em>{/if} · {latest.expression}
+						{#each latest.dice as face, i}<span class="face" class:dropped={dropped(latest, i)} class:kept={!!latest.mode && !dropped(latest, i)}>{face}</span>{/each}{latest.modifier ? ` ${sign(latest.modifier)}` : ''} = <b class="total">{latest.total}</b></p>
 				{:else}<p>No rolls yet.</p>{/if}
+				<button class="link" aria-expanded={historyOpen} onclick={() => (historyOpen = !historyOpen)}>Recent rolls ({rolls.length})</button>
 			</section>
-			<button class="secondary" aria-expanded={historyOpen} onclick={() => (historyOpen = !historyOpen)}>Recent rolls ({rolls.length})</button>
 			{#if historyOpen}
 				<section class="history" aria-label="Recent campaign rolls">
-					<h2>Recent campaign rolls</h2>
 					{#if rolls.length}
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<ol tabindex="0">
@@ -100,48 +120,61 @@
 							{/each}
 						</ol>
 					{:else}<p>No rolls yet.</p>{/if}
-					{#if moreRolls}<button class="secondary" disabled={loadingOlder} onclick={loadOlder}>{loadingOlder ? 'Loading…' : 'Load older'}</button>{/if}
+					{#if moreRolls}<button class="link" disabled={loadingOlder} onclick={loadOlder}>{loadingOlder ? 'Loading…' : 'Load older'}</button>{/if}
 				</section>
 			{/if}
-		</div>
+		</section>
 	{/if}
-</aside>
+	<button class="fab" aria-label="Dice" aria-expanded={open} aria-controls="dice-tray" onclick={() => (open = !open)}>
+		{@render icon(20)}{#if size && !open}<b class="badge">{size}</b>{/if}
+	</button>
+</div>
 
 <style>
-	.dock { position: absolute; z-index: 4; left: 100px; bottom: 18px; width: min(400px, calc(100vw - 118px)); display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface-table-raised); color: var(--paper); box-shadow: var(--shadow); font-size: var(--text-sm); }
-	.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
-	.quick { display: flex; flex-wrap: wrap; gap: 4px; }
-	button { min-height: 44px; }
-	button.die, button.icon { min-width: 44px; padding: 0.3rem 0.5rem; background: var(--paper); color: var(--ink); border-color: var(--line); }
-	button.die:hover, button.icon:hover { background: var(--paper-deep); color: var(--ink); }
-	button.die[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-	button.secondary { background: transparent; color: var(--paper); border-color: var(--line-strong); }
-	button.secondary:hover { background: var(--paper-deep); color: var(--ink); }
-	button.secondary[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-	button.secondary:disabled { opacity: 0.45; cursor: not-allowed; }
-	.last { margin: 0 0 0 auto; display: flex; gap: 6px; align-items: baseline; }
-	.last b { font-size: var(--text-lg); }
-	.body { display: grid; gap: var(--space-2); max-height: 60vh; overflow: auto; }
-	.controls, .modes { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
-	label { display: grid; gap: 2px; font-weight: 600; }
-	.controls input { width: 5.5rem; min-height: 44px; }
-	.controls .notation input { width: 9rem; }
-	label.check { display: flex; align-items: center; gap: 6px; min-height: 44px; }
-	label.check input { width: 1.25rem; min-height: 0; height: 1.25rem; }
+	.dice { --gold: #d4a52c; --tray: #2a2c2e; --tray-line: #44474b; position: absolute; z-index: 4; left: 100px; bottom: 18px; display: grid; justify-items: start; gap: 10px; color: #eceae4; font-size: var(--text-sm); }
+	button { min-height: 44px; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+	button:disabled { cursor: not-allowed; }
+	svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
+	.badge { position: absolute; top: 2px; right: 6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--gold); color: #1d1a14; font-size: 12px; line-height: 20px; text-align: center; }
+	.fab { position: relative; width: 56px; height: 56px; border-radius: 50%; background: var(--gold); color: #fff; display: grid; place-items: center; box-shadow: var(--shadow); }
+	.fab:hover { filter: brightness(1.08); }
+	.fab svg { width: 30px; height: 30px; stroke-width: 1.6; }
+	.fab .badge { top: -4px; right: -4px; background: #fff; }
+	.tray { position: relative; width: min(340px, calc(100vw - 118px)); max-height: calc(100vh - 120px); overflow: auto; display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--tray-line); border-radius: 10px; background: var(--tray); box-shadow: var(--shadow); }
+	header { display: flex; justify-content: space-between; align-items: center; }
+	h2 { margin: 0; font-size: var(--text-base); font-weight: 600; }
+	.close { min-width: 44px; font-size: 26px; line-height: 1; opacity: 0.8; }
+	.grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; padding: 10px 0; border-block: 1px solid var(--tray-line); }
+	.die { position: relative; width: 70px; padding: 6px 0; display: grid; justify-items: center; gap: 2px; border-radius: 8px; }
+	.die span { font-weight: 700; opacity: 0.85; }
+	.die:hover { background: rgb(255 255 255 / 7%); }
+	.pool { margin: 0; min-height: 1.4em; text-align: center; font-weight: 600; letter-spacing: 0.02em; }
+	.modes { display: flex; gap: 8px; justify-content: center; }
+	.pill { padding: 0 14px; border: 1px solid var(--tray-line); border-radius: 22px; }
+	.pill[aria-pressed='true'] { background: var(--gold); border-color: var(--gold); color: #1d1a14; }
+	.actions { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 8px; }
+	.mod { min-height: 44px; width: 100%; padding: 0 8px; border: 1px solid var(--tray-line); border-radius: 6px; background: #1f2123; color: inherit; font: inherit; text-align: center; }
+	.reset, .roll { border-radius: 6px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+	.reset { background: #3b3e42; }
+	.roll { background: #a8322c; }
+	.reset:disabled, .roll:disabled { opacity: 0.4; }
+	footer { display: flex; align-items: center; gap: 10px; }
+	.audience { display: flex; padding: 3px; border-radius: 8px; background: #1f2123; }
+	.audience button { min-height: 36px; padding: 0 10px; border-radius: 6px; }
+	.audience button[aria-pressed='true'] { background: #4a4e53; }
+	.to { font-style: italic; opacity: 0.7; }
+	.link { margin-left: auto; color: var(--gold); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; }
 	p { margin: 0; }
-	.problem { color: var(--danger); }
-	.secret { padding: 6px 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); }
-	.latest, .history { padding-top: var(--space-2); border-top: 1px solid var(--line); }
-	.face { display: inline-block; min-width: 1.7em; margin: 0 2px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 4px; text-align: center; }
-	.face.kept { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 700; }
+	.problem { color: #ff8a80; }
+	.secret { padding: 6px 10px; border: 1px dashed var(--tray-line); border-radius: 6px; }
+	.latest { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--tray-line); }
+	.latest .link { margin-left: 0; justify-self: start; min-height: 32px; }
+	.total { font-size: var(--text-lg); color: var(--gold); }
+	.face { display: inline-block; min-width: 1.7em; margin: 0 2px; padding: 0 4px; border: 1px solid var(--tray-line); border-radius: 4px; text-align: center; }
+	.face.kept { border-color: var(--gold); background: var(--gold); color: #1d1a14; font-weight: 700; }
 	.face.dropped { opacity: 0.55; text-decoration: line-through; }
-	.history h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
-	.history ol { margin: 0 0 var(--space-2); padding: 0; list-style: none; max-height: 30vh; overflow: auto; }
-	.history li { padding: 4px 0; border-bottom: 1px solid var(--line); }
-	@media (max-width: 600px) {
-		.dock { left: 8px; bottom: 8px; width: calc(100vw - 16px); }
-		.dock:not(.open) .quick { display: none; }
-		.dock.open .bar .quick { order: 5; width: 100%; }
-	}
-	@media (prefers-reduced-motion: no-preference) { .secret { animation: pop 0.25s ease-out; } @keyframes pop { from { transform: scale(0.96); opacity: 0; } } }
+	.history ol { margin: 0; padding: 0; list-style: none; max-height: 30vh; overflow: auto; }
+	.history li { padding: 4px 0; border-bottom: 1px solid var(--tray-line); }
+	@media (max-width: 600px) { .dice { left: 8px; bottom: 8px; } .tray { width: calc(100vw - 16px); } }
+	@media (prefers-reduced-motion: no-preference) { .tray { animation: rise 0.15s ease-out; } @keyframes rise { from { transform: translateY(8px); opacity: 0; } } }
 </style>

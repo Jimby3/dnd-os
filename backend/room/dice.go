@@ -10,7 +10,9 @@ import (
 	"time"
 )
 
-var diceExpression = regexp.MustCompile(`^(?:(\d{1,2})?)d(\d{1,3})(k[hl]1)?([+-]\d{1,3})?$`)
+// A pool is dice terms joined by "+", then an optional keep suffix (single 2d20 only) and one signed modifier.
+var diceExpression = regexp.MustCompile(`^((?:\d{1,2})?d\d{1,3}(?:\+(?:\d{1,2})?d\d{1,3})*)(k[hl]1)?([+-]\d{1,3})?$`)
+var diceTerm = regexp.MustCompile(`^(\d{1,2})?d(\d{1,3})$`)
 
 const maxThrowsBytes = 64 * 1024
 
@@ -34,18 +36,28 @@ type DiceRoll struct {
 func ValidateRoll(expression, mode string, faces []int, throws json.RawMessage) (DiceRoll, error) {
 	matches := diceExpression.FindStringSubmatch(strings.TrimSpace(expression))
 	if matches == nil {
-		return DiceRoll{}, errors.New("use dS or NdS with one optional modifier")
+		return DiceRoll{}, errors.New("use NdS terms joined by + with one optional modifier")
 	}
-	count := 1
-	if matches[1] != "" {
-		count, _ = strconv.Atoi(matches[1])
+	var counts, sides []int
+	total := 0
+	for _, term := range strings.Split(matches[1], "+") {
+		m := diceTerm.FindStringSubmatch(term)
+		count := 1
+		if m[1] != "" {
+			count, _ = strconv.Atoi(m[1])
+		}
+		s, _ := strconv.Atoi(m[2])
+		if count < 1 || s < 2 || s > 100 {
+			return DiceRoll{}, errors.New("dice must be 1 to 20, sides 2 to 100, and modifier -100 to 100")
+		}
+		counts, sides = append(counts, count), append(sides, s)
+		total += count
 	}
-	sides, _ := strconv.Atoi(matches[2])
 	modifier := 0
-	if matches[4] != "" {
-		modifier, _ = strconv.Atoi(matches[4])
+	if matches[3] != "" {
+		modifier, _ = strconv.Atoi(matches[3])
 	}
-	if count < 1 || count > 20 || sides < 2 || sides > 100 || modifier < -100 || modifier > 100 {
+	if total > 20 || modifier < -100 || modifier > 100 {
 		return DiceRoll{}, errors.New("dice must be 1 to 20, sides 2 to 100, and modifier -100 to 100")
 	}
 	switch mode {
@@ -53,9 +65,10 @@ func ValidateRoll(expression, mode string, faces []int, throws json.RawMessage) 
 	default:
 		return DiceRoll{}, errors.New("mode must be adv or dis")
 	}
-	keep := map[string]string{"kh1": "adv", "kl1": "dis"}[matches[3]]
+	single20 := len(sides) == 1 && sides[0] == 20
+	keep := map[string]string{"kh1": "adv", "kl1": "dis"}[matches[2]]
 	if keep != "" {
-		if count != 2 || sides != 20 {
+		if !single20 || counts[0] != 2 {
 			return DiceRoll{}, errors.New("keep highest or lowest works only on 2d20")
 		}
 		if mode != "" && mode != keep {
@@ -64,17 +77,23 @@ func ValidateRoll(expression, mode string, faces []int, throws json.RawMessage) 
 		mode = keep
 	}
 	if mode != "" {
-		if sides != 20 || count > 2 {
+		if !single20 || counts[0] > 2 {
 			return DiceRoll{}, errors.New("advantage and disadvantage need a d20")
 		}
-		count = 2
+		counts[0], total = 2, 2
 	}
-	if len(faces) != count {
-		return DiceRoll{}, fmt.Errorf("expected %d faces, got %d", count, len(faces))
+	if len(faces) != total {
+		return DiceRoll{}, fmt.Errorf("expected %d faces, got %d", total, len(faces))
 	}
-	for _, face := range faces {
-		if face < 1 || face > sides {
-			return DiceRoll{}, errors.New("face out of range")
+	terms := make([]string, len(sides))
+	at := 0
+	for i, s := range sides {
+		terms[i] = fmt.Sprintf("%dd%d", counts[i], s)
+		for range counts[i] {
+			if faces[at] < 1 || faces[at] > s {
+				return DiceRoll{}, errors.New("face out of range")
+			}
+			at++
 		}
 	}
 	if len(throws) > maxThrowsBytes {
@@ -83,7 +102,7 @@ func ValidateRoll(expression, mode string, faces []int, throws json.RawMessage) 
 	if len(throws) > 0 && !json.Valid(throws) {
 		return DiceRoll{}, errors.New("invalid throw data")
 	}
-	normalized := fmt.Sprintf("%dd%d", count, sides)
+	normalized := strings.Join(terms, "+")
 	roll := DiceRoll{Dice: append([]int{}, faces...), Modifier: modifier, Mode: mode, Throws: throws}
 	if mode != "" {
 		normalized += map[string]string{"adv": "kh1", "dis": "kl1"}[mode]

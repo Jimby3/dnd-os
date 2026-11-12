@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { DiceRoll } from './state';
 	// Replays each live roll in a full-screen canvas. `onDone` fires when the dice rest, or at once when nothing is drawn.
 	let { roll, onDone }: { roll: DiceRoll | null; onDone: (id: string) => void } = $props();
@@ -17,12 +17,16 @@
 	}
 	onMount(() => {
 		const resize = () => scene?.fit();
+		const clear = () => player?.stop();
 		window.addEventListener('resize', resize);
-		return () => { token++; window.removeEventListener('resize', resize); player?.stop(); scene?.dispose(); scene = undefined; };
+		window.addEventListener('dice-clear', clear);
+		return () => { token++; window.removeEventListener('resize', resize); window.removeEventListener('dice-clear', clear); player?.stop(); scene?.dispose(); scene = undefined; };
 	});
+	// The page rebuilds `room` on every socket message, so `roll` gets a new proxy each time. Replay only on a new id.
+	let rollId = $derived(roll?.id);
 	$effect(() => {
-		const r = roll;
-		if (!r) return;
+		if (!rollId) return;
+		const r = untrack(() => roll)!;
 		const mine = ++token;
 		const finish = () => { if (mine === token) { say(r); onDone(r.id); } };
 		if (reduced() || failed || !r.throws) { finish(); return; }
