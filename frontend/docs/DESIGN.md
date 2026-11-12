@@ -77,6 +77,16 @@ seconds, and `prefers-reduced-motion` skips it. The dock shows a live result
 only after the dice rest. Kept dice are highlighted and dropped dice are dimmed.
 Keep the bottom right for the zoom cluster and the top right for initiative.
 
+## Table layout
+
+Target state (task 385). Until it lands, do not add new panels with ad hoc positions.
+
+- The table page owns placement. It defines regions: top-left, top-center, top-right, left rail, bottom-left, bottom-center, and bottom-right. Each panel renders into one region.
+- Each region holds one panel, or stacks its panels with a gap. Two panels never share a corner by overlap.
+- Use one z-index scale from `app.css`: map, panels, popovers, dice canvas, banner, modal.
+- Gutters come from tokens: 18px on desktop, 8px on phones.
+- Dice: the dice button is in bottom-left. The roll banner is in top-center. Zoom is in bottom-right. Initiative and chat share top-right as a stack or as tabs.
+
 ## Review
 
 Check at 1280px desktop width and 390px phone width. Confirm clear navigation, readable contrast, useful empty and error states, no horizontal overflow, and correct focus order.

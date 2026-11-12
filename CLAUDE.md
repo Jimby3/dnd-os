@@ -41,6 +41,15 @@ Read `frontend/docs/DESIGN.md` before changing account, campaign, or table UI.
 Global tokens live in `frontend/src/app.css`, and shared components live in
 `frontend/src/lib/ui/`.
 
+UI rules. These override what the current code does:
+
+- Load the `frontend-design` skill and the Svelte skills. Run `svelte-autofixer` on each changed component.
+- Use tokens from `app.css` only. Do not write raw colors, z-index numbers, or pixel offsets in a component. Add a token if one is missing.
+- Table panels go in a named table region (see DESIGN.md "Table layout"). Do not position a panel with `position: absolute` and pixel offsets.
+- The global `button` rule in `app.css` leaks into every button. Use `lib/ui/` components, or reset the rule in the component.
+- Before you merge a UI change, screenshot it in a headless browser at 1400x860 and 390x800. Look at each shot. Check for overlap, clipping, wrapping, and centering.
+- The current table panels (rail, chat, initiative, draw, dice, zoom) break these rules. Do not copy them. Backlog task 385 moves them to regions.
+
 The table uses an ink surface, a DM tool rail, and local zoom controls. Fog
 changes sync through `fog.add`, `fog.remove`, and `fog.clear` messages.
 
