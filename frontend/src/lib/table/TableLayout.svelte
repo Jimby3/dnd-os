@@ -90,6 +90,9 @@
 		z-index: var(--z-popover);
 		align-items: start;
 	}
+	.rail > :global(*) {
+		pointer-events: none;
+	}
 	.top-right {
 		grid-area: tr;
 		align-items: end;
