@@ -45,12 +45,11 @@ UI rules. These override what the current code does:
 
 - Load the `frontend-design` skill and the Svelte skills. Run `svelte-autofixer` on each changed component.
 - Run `npm run lint` and `npm run check` in `frontend/` before each commit. Run `npm run format` to fix formatting. Never write minified CSS or one-line components.
-- `npm run lint` fails when a component adds a raw color, a raw z-index, or a pixel offset. Known debt is in `frontend/style-baseline.json`. When you remove debt, run `node scripts/style-check.mjs --update`. Never raise a baseline count.
+- `npm run lint` fails when a component has a raw color, a raw z-index, or a pixel offset.
 - Use tokens from `app.css` only. Do not write raw colors, z-index numbers, or pixel offsets in a component. Add a token if one is missing.
 - Table panels go in a named table region (see DESIGN.md "Table layout"). Do not position a panel with `position: absolute` and pixel offsets.
 - The global `button` rule in `app.css` leaks into every button. Use `lib/ui/` components, or reset the rule in the component.
 - Before you merge a UI change, screenshot it in a headless browser at 1400x860 and 390x800. Look at each shot. Check for overlap, clipping, wrapping, and centering.
-- The current table panels (rail, chat, initiative, draw, dice, zoom) break these rules. Do not copy them. Backlog task 386 moves them to regions.
 
 The table uses an ink surface, a DM tool rail, and local zoom controls. Fog
 changes sync through `fog.add`, `fog.remove`, and `fog.clear` messages.
