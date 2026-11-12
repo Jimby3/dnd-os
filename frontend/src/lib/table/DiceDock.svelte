@@ -130,7 +130,7 @@
 </div>
 
 <style>
-	.dice { --gold: #d4a52c; --tray: #2a2c2e; --tray-line: #44474b; position: absolute; z-index: 4; left: 100px; bottom: 18px; display: grid; justify-items: start; gap: 10px; color: #eceae4; font-size: var(--text-sm); }
+	.dice { --gold: #d4a52c; --tray: #2a2c2e; --tray-line: #44474b; position: absolute; z-index: 6; left: 100px; bottom: 18px; display: grid; justify-items: start; gap: 10px; color: #eceae4; font-size: var(--text-sm); }
 	button { min-height: 44px; padding: 0; font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; cursor: pointer; }
 	button:hover:not(:disabled) { background: rgb(255 255 255 / 7%); color: inherit; }
 	button:disabled { cursor: not-allowed; }
