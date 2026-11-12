@@ -1017,7 +1017,7 @@
 	}
 	.token-menu {
 		position: absolute;
-		z-index: 4;
+		z-index: var(--z-popover);
 		right: 390px;
 		bottom: 100px;
 		display: grid;
@@ -1027,10 +1027,10 @@
 		max-height: 70vh;
 		overflow: auto;
 		padding: 12px;
-		border: 1px solid #ffffff2a;
+		border: 1px solid var(--surface-table-line);
 		border-radius: 14px;
-		background: #0d0f1ddd;
-		color: #e8eaf6;
+		background: var(--surface-table-scrim);
+		color: var(--table-ink);
 		backdrop-filter: blur(16px);
 		font: 13px system-ui;
 	}
@@ -1039,9 +1039,9 @@
 	.token-menu button {
 		min-width: 0;
 		padding: 7px;
-		border: 1px solid #ffffff28;
+		border: 1px solid var(--surface-table-line);
 		border-radius: 8px;
-		background: #171a2a;
+		background: var(--surface-table);
 		color: inherit;
 	}
 	.token-menu label {
@@ -1061,7 +1061,7 @@
 	}
 	@media (max-width: 800px) {
 		.token-menu {
-			z-index: 6;
+			z-index: var(--z-popover);
 			right: 8px;
 			bottom: 8px;
 		}

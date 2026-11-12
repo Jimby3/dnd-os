@@ -67,7 +67,7 @@
 <style>
 	section {
 		position: absolute;
-		z-index: 3;
+		z-index: var(--z-panel);
 		top: 5rem;
 		right: 1rem;
 		width: min(22rem, calc(100vw - 2rem));

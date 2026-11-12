@@ -478,7 +478,7 @@
 	.rail {
 		pointer-events: none;
 		position: absolute;
-		z-index: 5;
+		z-index: var(--z-panel);
 		left: 14px;
 		top: 70px;
 		display: flex;

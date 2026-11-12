@@ -46,7 +46,7 @@
 <style>
 	.draw {
 		position: absolute;
-		z-index: 3;
+		z-index: var(--z-panel);
 		left: max(518px, calc(50% - 110px));
 		bottom: 18px;
 		display: grid;

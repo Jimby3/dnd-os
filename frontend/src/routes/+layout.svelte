@@ -122,7 +122,7 @@
 <style>
 	.theme-toggle {
 		position: fixed;
-		z-index: 2000;
+		z-index: var(--z-chrome);
 		left: calc(1rem + env(safe-area-inset-left));
 		bottom: calc(1rem + env(safe-area-inset-bottom));
 		border-color: var(--line-strong);
@@ -138,30 +138,30 @@
 	}
 	.feedback-button {
 		position: fixed;
-		z-index: 2000;
+		z-index: var(--z-chrome);
 		right: calc(1rem + env(safe-area-inset-right));
 		bottom: calc(1rem + env(safe-area-inset-bottom));
 		border: 0;
 		border-radius: 999px;
 		padding: 0.7rem 1rem;
-		color: white;
-		background: #5b3b8a;
-		box-shadow: 0 2px 12px #0005;
+		color: var(--on-accent);
+		background: var(--accent);
+		box-shadow: var(--shadow);
 		font: inherit;
 		font-weight: 700;
 		cursor: pointer;
 	}
 	.feedback-dialog {
 		width: min(26rem, calc(100vw - 2rem));
-		border: 1px solid #3d4351;
+		border: 1px solid var(--line-strong);
 		border-radius: 0.75rem;
 		padding: 1rem;
-		color: #f2f4f8;
-		background: #171b24;
-		box-shadow: 0 1.25rem 4rem #0009;
+		color: var(--ink);
+		background: var(--paper-raised);
+		box-shadow: var(--shadow-modal);
 	}
 	.feedback-dialog::backdrop {
-		background: #05070bc9;
+		background: var(--scrim);
 	}
 	form {
 		display: grid;
@@ -179,42 +179,36 @@
 	.close-button {
 		border: 0;
 		background: transparent;
-		color: #c5cad4;
+		color: var(--ink-muted);
 		font-size: 1.5rem;
 		cursor: pointer;
 	}
 	.close-button:hover {
-		background: #2a3040;
-		color: white;
+		background: var(--paper-deep);
+		color: var(--ink);
 	}
 	textarea {
 		box-sizing: border-box;
 		width: 100%;
 		resize: vertical;
-		border: 1px solid #454d5e;
+		border: 1px solid var(--line-strong);
 		border-radius: 0.5rem;
 		padding: 0.7rem;
-		background: #222836;
-		color: #f2f4f8;
+		background: var(--paper);
+		color: var(--ink);
 		font: inherit;
 	}
 	textarea:focus-visible {
-		outline: 2px solid #9b8cff;
-		outline-offset: 2px;
+		outline: none;
+		box-shadow: var(--focus);
 	}
 	.feedback-dialog form > button[type='submit'] {
 		justify-self: end;
-		border-color: #8171f2;
-		background: #7263df;
-		color: white;
-	}
-	.feedback-dialog form > button[type='submit']:hover {
-		background: #8171f2;
 	}
 	p {
 		margin: 0;
 	}
 	.error {
-		color: #ff9d9d;
+		color: var(--danger);
 	}
 </style>

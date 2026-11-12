@@ -1,44 +1,26 @@
 {
 	"src/lib/table/ChatBare.svelte": {
-		"raw-z-index": 1,
 		"pixel-offset": 4
 	},
 	"src/lib/table/DiceDock.svelte": {
-		"raw-color": 18,
-		"raw-z-index": 1,
 		"pixel-offset": 8
 	},
 	"src/lib/table/DiceOverlay.svelte": {
-		"raw-color": 13,
-		"raw-z-index": 2,
 		"pixel-offset": 2
 	},
 	"src/lib/table/DrawPanel.svelte": {
-		"raw-z-index": 1,
 		"pixel-offset": 3
 	},
 	"src/lib/table/Initiative.svelte": {
-		"raw-z-index": 1,
 		"pixel-offset": 3
 	},
 	"src/lib/table/MapCanvas.svelte": {
-		"raw-color": 5,
-		"raw-z-index": 2,
 		"pixel-offset": 4
 	},
 	"src/lib/table/Rail.svelte": {
-		"raw-z-index": 1,
 		"pixel-offset": 4
 	},
-	"src/lib/ui/PageShell.svelte": {
-		"raw-z-index": 1
-	},
-	"src/routes/+layout.svelte": {
-		"raw-color": 17,
-		"raw-z-index": 2
-	},
 	"src/routes/campaigns/[id]/table/+page.svelte": {
-		"raw-z-index": 3,
 		"pixel-offset": 12
 	},
 	"src/routes/invite/[token]/+page.svelte": {

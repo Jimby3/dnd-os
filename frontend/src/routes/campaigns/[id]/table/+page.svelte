@@ -280,7 +280,7 @@
 	.table header,
 	.view {
 		position: absolute;
-		z-index: 2;
+		z-index: var(--z-panel);
 		right: 18px;
 		top: 18px;
 		display: flex;
@@ -297,7 +297,7 @@
 	}
 	.measure {
 		position: absolute;
-		z-index: 2;
+		z-index: var(--z-panel);
 		left: 18px;
 		top: 18px;
 		display: flex;
@@ -317,7 +317,7 @@
 	}
 	.encounters {
 		position: absolute;
-		z-index: 6;
+		z-index: var(--z-popover);
 		right: 18px;
 		top: 82px;
 		display: flex;

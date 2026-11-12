@@ -93,9 +93,8 @@
 				>{banner.roller_name}{banner.hidden ? ' (private)' : ''} rolled {banner.expression}</span
 			>
 			<span class="faces"
-				>{#each banner.dice as face, i}<span
-						class="face"
-						class:dropped={!!banner.mode && banner.kept_index !== i}>{face}</span
+				>{#each banner.dice as face, i (i)}<span
+						class={['face', { dropped: !!banner.mode && banner.kept_index !== i }]}>{face}</span
 					>{/each}{#if banner.modifier}<span class="mod">{sign(banner.modifier)}</span>{/if}</span
 			>
 			<span class="total">{banner.total}</span>
@@ -109,7 +108,7 @@
 <style>
 	.dice-canvas {
 		position: absolute;
-		z-index: 7;
+		z-index: var(--z-dice);
 		inset: 0;
 		width: 100%;
 		height: 100%;
@@ -118,7 +117,7 @@
 	}
 	.banner {
 		position: absolute;
-		z-index: 8;
+		z-index: var(--z-banner);
 		top: 18px;
 		left: 50%;
 		transform: translateX(-50%);
@@ -128,19 +127,19 @@
 		max-width: min(520px, calc(100vw - 32px));
 		min-height: 0;
 		padding: 10px 18px;
-		border: 1px solid #d4a52c;
+		border: 1px solid var(--table-accent);
 		border-radius: 999px;
-		background: rgb(24 25 27 / 92%);
-		color: #eceae4;
-		box-shadow: 0 8px 28px rgb(0 0 0 / 45%);
+		background: var(--surface-table-scrim);
+		color: var(--table-ink);
+		box-shadow: var(--table-shadow);
 		font:
 			600 15px system-ui,
 			sans-serif;
 		cursor: pointer;
 	}
 	.banner:hover {
-		background: rgb(24 25 27 / 92%);
-		color: #eceae4;
+		background: var(--surface-table-scrim);
+		color: var(--table-ink);
 	}
 	.who {
 		white-space: nowrap;
@@ -156,7 +155,7 @@
 	.face {
 		min-width: 1.8em;
 		padding: 1px 5px;
-		border: 1px solid #55585d;
+		border: 1px solid var(--surface-table-line);
 		border-radius: 5px;
 		text-align: center;
 	}
@@ -171,7 +170,7 @@
 		min-width: 1.6em;
 		font-size: 26px;
 		font-weight: 800;
-		color: #d4a52c;
+		color: var(--table-accent);
 		text-align: center;
 	}
 	.tag {
@@ -181,19 +180,19 @@
 		font-size: 12px;
 	}
 	.crit {
-		border-color: #f5d76e;
-		box-shadow: 0 0 24px rgb(245 215 110 / 55%);
+		border-color: var(--table-accent-bright);
+		box-shadow: var(--table-glow);
 	}
 	.crit .tag,
 	.crit .total {
-		color: #f5d76e;
+		color: var(--table-accent-bright);
 	}
 	.fumble {
-		border-color: #d9534f;
+		border-color: var(--table-danger);
 	}
 	.fumble .tag,
 	.fumble .total {
-		color: #ff7b72;
+		color: var(--table-danger);
 	}
 	@media (max-width: 600px) {
 		.banner {

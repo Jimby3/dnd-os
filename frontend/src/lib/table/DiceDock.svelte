@@ -220,17 +220,14 @@
 
 <style>
 	.dice {
-		--gold: #d4a52c;
-		--tray: #2a2c2e;
-		--tray-line: #44474b;
 		position: absolute;
-		z-index: 6;
+		z-index: var(--z-panel);
 		left: 18px;
 		bottom: 18px;
 		display: grid;
 		justify-items: start;
 		gap: 10px;
-		color: #eceae4;
+		color: var(--table-ink);
 		font-size: var(--text-sm);
 	}
 	button {
@@ -244,7 +241,7 @@
 		cursor: pointer;
 	}
 	button:hover:not(:disabled) {
-		background: rgb(255 255 255 / 7%);
+		background: var(--table-hover);
 		color: inherit;
 	}
 	button:disabled {
@@ -266,8 +263,8 @@
 		height: 20px;
 		padding: 0 5px;
 		border-radius: 10px;
-		background: var(--gold);
-		color: #1d1a14;
+		background: var(--table-accent);
+		color: var(--table-on-accent);
 		font-size: 12px;
 		line-height: 20px;
 		text-align: center;
@@ -277,15 +274,15 @@
 		width: 56px;
 		height: 56px;
 		border-radius: 50%;
-		background: var(--gold);
-		color: #fff;
+		background: var(--table-accent);
+		color: var(--table-on-accent);
 		display: grid;
 		place-items: center;
 		box-shadow: var(--shadow);
 	}
 	.fab:hover:not(:disabled) {
-		background: var(--gold);
-		color: #fff;
+		background: var(--table-accent);
+		color: var(--table-on-accent);
 		filter: brightness(1.08);
 	}
 	.fab svg {
@@ -296,7 +293,8 @@
 	.fab .badge {
 		top: -4px;
 		right: -4px;
-		background: #fff;
+		background: var(--table-ink);
+		color: var(--table-on-accent);
 	}
 	.tray {
 		position: relative;
@@ -307,9 +305,9 @@
 		display: grid;
 		gap: 12px;
 		padding: 14px 16px;
-		border: 1px solid var(--tray-line);
+		border: 1px solid var(--surface-table-line);
 		border-radius: 10px;
-		background: var(--tray);
+		background: var(--surface-table-raised);
 		box-shadow: var(--shadow);
 	}
 	header {
@@ -335,7 +333,7 @@
 		justify-content: center;
 		gap: 4px 6px;
 		padding: 10px 0;
-		border-block: 1px solid var(--tray-line);
+		border-block: 1px solid var(--surface-table-line);
 	}
 	.die {
 		position: relative;
@@ -351,7 +349,7 @@
 		opacity: 0.85;
 	}
 	.die:hover {
-		background: rgb(255 255 255 / 7%);
+		background: var(--table-hover);
 	}
 	.pool {
 		margin: 0;
@@ -367,14 +365,14 @@
 	}
 	.pill {
 		padding: 0 14px;
-		border: 1px solid var(--tray-line);
+		border: 1px solid var(--surface-table-line);
 		border-radius: 22px;
 	}
 	.pill[aria-pressed='true'],
 	.pill[aria-pressed='true']:hover {
-		background: var(--gold);
-		border-color: var(--gold);
-		color: #1d1a14;
+		background: var(--table-accent);
+		border-color: var(--table-accent);
+		color: var(--table-on-accent);
 	}
 	.actions {
 		display: grid;
@@ -385,9 +383,9 @@
 		min-height: 44px;
 		width: 100%;
 		padding: 0 8px;
-		border: 1px solid var(--tray-line);
+		border: 1px solid var(--surface-table-line);
 		border-radius: 6px;
-		background: #1f2123;
+		background: var(--surface-table);
 		color: inherit;
 		font: inherit;
 		text-align: center;
@@ -400,11 +398,11 @@
 		text-transform: uppercase;
 	}
 	.reset {
-		background: #3b3e42;
+		background: var(--table-control);
 	}
 	.roll,
 	.roll:hover:not(:disabled) {
-		background: #a8322c;
+		background: var(--table-action);
 	}
 	.roll:hover:not(:disabled) {
 		filter: brightness(1.12);
@@ -422,7 +420,7 @@
 		display: flex;
 		padding: 3px;
 		border-radius: 8px;
-		background: #1f2123;
+		background: var(--surface-table);
 	}
 	.audience button {
 		min-height: 36px;
@@ -430,7 +428,7 @@
 		border-radius: 6px;
 	}
 	.audience button[aria-pressed='true'] {
-		background: #4a4e53;
+		background: var(--table-control-active);
 	}
 	.link:hover:not(:disabled) {
 		background: none;
@@ -439,7 +437,7 @@
 	.link {
 		white-space: nowrap;
 		margin-left: auto;
-		color: var(--gold);
+		color: var(--table-accent);
 		font-weight: 700;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
@@ -449,18 +447,18 @@
 		margin: 0;
 	}
 	.problem {
-		color: #ff8a80;
+		color: var(--table-danger);
 	}
 	.secret {
 		padding: 6px 10px;
-		border: 1px dashed var(--tray-line);
+		border: 1px dashed var(--surface-table-line);
 		border-radius: 6px;
 	}
 	.latest {
 		display: grid;
 		gap: 4px;
 		padding-top: 10px;
-		border-top: 1px solid var(--tray-line);
+		border-top: 1px solid var(--surface-table-line);
 	}
 	.latest .link {
 		margin-left: 0;
@@ -469,21 +467,21 @@
 	}
 	.total {
 		font-size: var(--text-lg);
-		color: var(--gold);
+		color: var(--table-accent);
 	}
 	.face {
 		display: inline-block;
 		min-width: 1.7em;
 		margin: 0 2px;
 		padding: 0 4px;
-		border: 1px solid var(--tray-line);
+		border: 1px solid var(--surface-table-line);
 		border-radius: 4px;
 		text-align: center;
 	}
 	.face.kept {
-		border-color: var(--gold);
-		background: var(--gold);
-		color: #1d1a14;
+		border-color: var(--table-accent);
+		background: var(--table-accent);
+		color: var(--table-on-accent);
 		font-weight: 700;
 	}
 	.face.dropped {
@@ -499,7 +497,7 @@
 	}
 	.history li {
 		padding: 4px 0;
-		border-bottom: 1px solid var(--tray-line);
+		border-bottom: 1px solid var(--surface-table-line);
 	}
 	@media (max-width: 600px) {
 		.dice {

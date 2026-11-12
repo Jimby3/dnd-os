@@ -41,6 +41,34 @@
 	--surface-table: #171916;
 	--surface-table-raised: #24251f;
 	--surface-table-line: #49463d;
+	/* The table is always dark. These do not change with the theme. */
+	--surface-table-scrim: rgb(23 25 22 / 92%);
+	--table-ink: #ece6d8;
+	--table-hover: rgb(255 255 255 / 7%);
+	--table-control: #3a3931;
+	--table-control-active: #514e43;
+	--table-accent: #d4a52c;
+	--table-accent-bright: #f5d76e;
+	--table-on-accent: #1d1a14;
+	--table-action: #a8322c;
+	--table-danger: #ff8a80;
+	--table-shadow: 0 8px 28px rgb(0 0 0 / 45%);
+	--table-glow: 0 0 24px rgb(245 215 110 / 55%);
+	--scrim: rgb(5 7 11 / 79%);
+	--shadow-modal: 0 1.25rem 4rem rgb(0 0 0 / 35%);
+	/* One stacking scale. Higher layers cover lower ones. */
+	--z-panel: 10;
+	--z-popover: 20;
+	--z-dice: 30;
+	--z-banner: 40;
+	--z-chrome: 50;
+	--gutter: 1.125rem;
+}
+
+@media (max-width: 600px) {
+	:root {
+		--gutter: 0.5rem;
+	}
 }
 
 :root[data-theme='dark'] {

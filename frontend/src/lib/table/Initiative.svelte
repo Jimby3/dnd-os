@@ -171,7 +171,7 @@
 <style>
 	.tracker {
 		position: absolute;
-		z-index: 3;
+		z-index: var(--z-panel);
 		right: 18px;
 		top: 70px;
 		width: min(360px, calc(100vw - 36px));

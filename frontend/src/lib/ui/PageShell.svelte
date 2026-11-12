@@ -48,7 +48,7 @@
 	}
 	.menu {
 		position: absolute;
-		z-index: 5;
+		z-index: var(--z-popover);
 		top: calc(100% + 0.65rem);
 		right: 0;
 		display: grid;
