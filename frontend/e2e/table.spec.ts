@@ -27,7 +27,6 @@ async function navigate(page: Page, url: string) {
 }
 
 test.afterAll(() => {
-	if (!campaignId) return;
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
 	execFileSync(
 		'docker',
@@ -43,7 +42,7 @@ test.afterAll(() => {
 			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 		],
 		{
-			input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n`
+			input: `DELETE FROM campaigns WHERE owner_account_id IN (SELECT id FROM accounts WHERE email IN ('${email}','${playerEmail}'));\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n`
 		}
 	);
 });
@@ -59,7 +58,7 @@ async function login(page: Page, address: string) {
 }
 
 test('DM and player share map and token changes, including hidden tokens', async ({ browser }) => {
-	test.setTimeout(360000);
+	test.setTimeout(540000);
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
 	const output = execFileSync(
 		'docker',
@@ -109,27 +108,27 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(player.getByLabel('Dungeon master tools')).toHaveCount(0);
 	await navigate(dm, `/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible({ timeout: 15000 });
-	await dm.getByRole('button', { name: 'Encounters' }).click();
-	await expect(dm.getByRole('region', { name: 'Encounter presets' })).toBeVisible();
-	await expect(player.getByRole('region', { name: 'Encounter presets' })).toHaveCount(0);
+	await dm.getByRole('button', { name: 'Scenes', exact: true }).click();
+	const scenes = dm.getByRole('region', { name: 'Scenes' });
+	await expect(scenes).toBeVisible();
+	await expect(player.getByRole('region', { name: 'Scenes' })).toHaveCount(0);
 	expect(
-		await player.evaluate(async (id) => (await fetch(`/api/campaigns/${id}/encounters`)).status, campaignId)
+		await player.evaluate(async (id) => (await fetch(`/api/campaigns/${id}/scenes`)).status, campaignId)
 	).toBe(403);
-	const presets = dm.getByRole('region', { name: 'Encounter presets' });
-	await presets.getByLabel('Encounter name').fill('Empty table');
-	await presets.getByRole('button', { name: 'Save as new' }).click();
-	await expect(presets.getByLabel('Saved encounter')).toHaveValue(/.+/);
-	await presets.getByRole('button', { name: 'Overwrite' }).click();
-	await presets.getByLabel('Encounter name').fill('Empty preset');
-	await presets.getByRole('button', { name: 'Rename' }).click();
-	await expect(presets.getByLabel('Saved encounter')).toContainText('Empty preset');
-	await presets.getByLabel('Encounter name').fill('Delete me');
-	await presets.getByRole('button', { name: 'Save as new' }).click();
-	await presets.getByLabel('Saved encounter').selectOption({ label: 'Delete me' });
-	await presets.getByRole('button', { name: 'Delete' }).click();
-	await expect(presets.getByLabel('Saved encounter')).not.toContainText('Delete me');
-	await presets.getByLabel('Saved encounter').selectOption({ label: 'Empty preset' });
-	await dm.getByRole('button', { name: 'Encounters' }).click();
+	await scenes.getByLabel('New scene name').fill('Second room');
+	await scenes.getByRole('button', { name: 'New scene' }).click();
+	await expect(scenes.getByRole('button', { name: /Second room/ })).toBeDisabled();
+	await expect(scenes.getByRole('button', { name: /Current table/ })).toBeEnabled();
+	await scenes.getByRole('button', { name: /Current table/ }).click();
+	await expect(scenes.getByRole('button', { name: /Second room/ })).toBeEnabled();
+	await scenes
+		.getByRole('listitem')
+		.filter({ hasText: 'Second room' })
+		.getByRole('button', { name: 'Delete' })
+		.click();
+	await scenes.getByRole('button', { name: 'Delete scene' }).click();
+	await expect(scenes.getByRole('button', { name: /Second room/ })).toHaveCount(0);
+	await dm.getByRole('button', { name: 'Scenes', exact: true }).click();
 	await dm.getByRole('main').getByRole('button', { name: 'Feedback' }).click();
 	await expect(dm.getByRole('dialog', { name: 'Send feedback' })).toBeVisible();
 	await dm.getByRole('button', { name: 'Close feedback' }).click();
@@ -172,11 +171,6 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await openPanel(dm, 'Shapes');
 	await expect(dm.getByRole('button', { name: 'Reveal rect 1', exact: true })).toBeVisible();
 	await expect(player.getByText(/Hero at/)).toBeVisible();
-	await dm.getByRole('button', { name: 'Encounters' }).click();
-	await presets.getByLabel('Encounter name').fill('Hero scene');
-	await presets.getByRole('button', { name: 'Save as new' }).click();
-	await presets.getByLabel('Saved encounter').selectOption({ label: 'Hero scene' });
-	await dm.getByRole('button', { name: 'Encounters' }).click();
 	await dm.getByRole('button', { name: 'Move', exact: true }).click();
 	await dm.mouse.click(mapOriginX + 735 * scale, mapOriginY + 455 * scale);
 	await expect(dm.getByRole('button', { name: 'Change image' })).toBeVisible();
@@ -242,52 +236,106 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByText(/Rogue at (?!735, 455)/)).toBeVisible();
 	// Dice: the roller's physics decides, every client replays and sees the same result.
 	const shots = process.env.DICE_SHOTS;
-	const latest = (page: Page) => page.getByLabel('Latest roll').locator('p');
+	const fab = (page: Page) => page.getByRole('button', { name: 'Dice', exact: true });
+	const openDice = async (page: Page) => {
+		if ((await fab(page).getAttribute('aria-expanded')) !== 'true') await fab(page).click();
+	};
+	const closeDice = async (page: Page) => {
+		if ((await fab(page).getAttribute('aria-expanded')) === 'true') await fab(page).click();
+	};
+	const openFlyout = async (page: Page, name: string) => {
+		await openDice(page);
+		const tool = page.getByRole('button', { name, exact: true });
+		if ((await tool.getAttribute('aria-pressed')) !== 'true') await tool.click();
+	};
+	// The newest history row. Opens the dice column and the history flyout when needed.
+	const latest = async (page: Page) => {
+		await openFlyout(page, 'Roll history');
+		return page.locator('#dice-history li').first();
+	};
+	const result = async (page: Page) => (await latest(page)).locator('.result');
 	const addDie = (page: Page, face: number) =>
 		page.getByRole('button', { name: `Add d${face}`, exact: false });
-	for (const page of [dm, player]) await page.getByRole('button', { name: 'Dice', exact: true }).click();
+	const rollButton = (page: Page) => page.getByRole('button', { name: 'Roll', exact: true });
+	const roll = async (page: Page) => {
+		await rollButton(page).click();
+		await expect(page.locator('#dice-tray')).toHaveCount(0);
+	};
+	const modifier = (page: Page) => page.getByRole('textbox', { name: 'Modifier', exact: true });
+	await openDice(player);
 	await addDie(player, 20).click();
-	await player.getByRole('button', { name: 'Roll', exact: true }).click();
+	await roll(player);
+	// Rolling clears the pool and closes the column.
+	await expect(player.locator('#dice-tray')).toHaveCount(0);
 	await expect(dm.locator('.dice-canvas')).toHaveCSS('opacity', '1', { timeout: 20000 });
-	await expect(latest(player)).toContainText('1d20', { timeout: 20000 });
-	await expect(latest(dm)).toContainText('1d20', { timeout: 20000 });
-	await expect(latest(dm)).toHaveText(await latest(player).innerText());
-	await player.getByRole('button', { name: 'Reset' }).click();
-	await addDie(player, 6).click({ clickCount: 2 });
-	await player.getByLabel('Modifier').fill('3');
-	await player.getByRole('button', { name: 'Roll', exact: true }).click();
-	await expect(latest(dm)).toContainText('2d6+3', { timeout: 20000 });
-	await player.getByRole('button', { name: 'Reset' }).click();
+	await expect(await latest(player)).toContainText('1d20', { timeout: 20000 });
+	await expect(await latest(dm)).toContainText('1d20', { timeout: 20000 });
+	await expect(await result(dm)).toHaveText(await (await result(player)).innerText());
+	await closeDice(dm);
+	await closeDice(player);
+	// The minus button at a die's top left removes one die.
+	await openDice(player);
+	await addDie(player, 6).click({ clickCount: 3 });
+	await player.getByRole('button', { name: 'Remove one d6' }).click();
+	await openFlyout(player, 'Modifier and advantage');
+	await modifier(player).fill('3');
+	await expect(player.locator('.pool')).toHaveText('2d6 + 3');
+	await roll(player);
+	await expect(await latest(dm)).toContainText('2d6+3', { timeout: 20000 });
+	await closeDice(player);
+	await openDice(player);
 	await addDie(player, 8).click();
-	await player.getByLabel('Modifier').fill('-1');
-	await player.getByRole('button', { name: 'Roll', exact: true }).click();
-	await expect(latest(player)).toContainText('1d8-1', { timeout: 20000 });
-	await expect(latest(dm)).toHaveText(await latest(player).innerText());
+	await openFlyout(player, 'Modifier and advantage');
+	await modifier(player).fill('-1');
+	await roll(player);
+	await expect(await latest(player)).toContainText('1d8-1', { timeout: 20000 });
+	await expect(await result(dm)).toHaveText(await (await result(player)).innerText());
 	// Advantage keeps the higher die on both clients.
-	await player.getByRole('button', { name: 'Reset' }).click();
+	await closeDice(player);
+	await openDice(player);
 	await addDie(player, 20).click();
+	await openFlyout(player, 'Modifier and advantage');
 	await player.getByRole('button', { name: 'Advantage', exact: true }).click();
-	await player.getByRole('button', { name: 'Roll', exact: true }).click();
-	await expect(latest(dm)).toContainText('2d20kh1', { timeout: 20000 });
+	await roll(player);
+	await expect(await latest(dm)).toContainText('2d20kh1', { timeout: 20000 });
 	for (const page of [player, dm]) {
-		await expect(latest(page).locator('.face.kept')).toHaveCount(1);
-		await expect(latest(page).locator('.face.dropped')).toHaveCount(1);
-		const kept = Number(await latest(page).locator('.face.kept').innerText()),
-			other = Number(await latest(page).locator('.face.dropped').innerText());
+		const row = await latest(page);
+		await expect(row.locator('.face.kept')).toHaveCount(1);
+		await expect(row.locator('.face.dropped')).toHaveCount(1);
+		const kept = Number(await row.locator('.face.kept').innerText()),
+			other = Number(await row.locator('.face.dropped').innerText());
 		expect(kept).toBeGreaterThanOrEqual(other);
 	}
+	// Roll again repeats the player's own roll. Only the roller sees the button.
+	await expect(dm.getByRole('button', { name: /^Roll again/ })).toHaveCount(0);
+	await expect(player.getByRole('button', { name: /^Roll again/ }).first()).toBeVisible();
+	const diceAxe = await new AxeBuilder({ page: player }).analyze();
+	expect(diceAxe.violations).toEqual([]);
+	await player
+		.getByRole('button', { name: /^Roll again/ })
+		.first()
+		.click();
+	await expect(player.locator('#dice-tray')).toHaveCount(0);
+	await expect(await latest(dm)).toContainText('2d20kh1', { timeout: 20000 });
+	await closeDice(player);
 	// A private DM roll shows its dice to the DM only.
-	await dm.getByRole('button', { name: 'Me', exact: true }).click();
+	await closeDice(dm);
+	await openDice(dm);
+	await dm.getByRole('button', { name: 'Private roll', exact: true }).click();
 	await addDie(dm, 20).click();
-	await dm.getByRole('button', { name: 'Roll', exact: true }).click();
+	await roll(dm);
 	await expect(player.getByText('Task 370 DM rolled in secret.')).toBeVisible({ timeout: 20000 });
-	await expect(dm.getByLabel('Latest roll')).toContainText(/Task 370 DM.*\(private\).*1d20/, {
+	await expect(await latest(dm)).toContainText(/Task 370 DM.*\(private\).*1d20/, {
 		timeout: 20000
 	});
 	await expect(player.getByText(/Task 370 DM.*rolled 1d20/)).toHaveCount(0);
 	await expect(player.locator('.dice-canvas')).toHaveCSS('opacity', '0', { timeout: 20000 });
-	await dm.getByRole('button', { name: 'Everyone', exact: true }).click();
-	await expect(player.getByRole('button', { name: 'Me', exact: true })).toHaveCount(0);
+	await openDice(dm);
+	await dm.getByRole('button', { name: 'Private roll', exact: true }).click();
+	await closeDice(dm);
+	await openDice(player);
+	await expect(player.getByRole('button', { name: 'Private roll' })).toHaveCount(0);
+	await closeDice(player);
 	// History pages through the whole campaign and keeps private rolls from players.
 	// The room caches rolls while someone is connected, so leave first and reload from the database.
 	const [dmUrl, playerUrl] = [dm.url(), player.url()];
@@ -314,29 +362,26 @@ test('DM and player share map and token changes, including hidden tokens', async
 	);
 	await player.goto(playerUrl);
 	await expect(player.getByText('Connected')).toBeVisible({ timeout: 15000 });
-	await player.getByRole('button', { name: 'Dice', exact: true }).click();
-	await expect(latest(player)).toContainText('2d20kh1');
-	await player.getByRole('button', { name: /Recent rolls/ }).click();
+	await expect(await latest(player)).toContainText('2d20kh1');
 	const history = player.getByLabel('Recent campaign rolls');
 	await expect(history.locator('li').first()).toBeVisible();
-	await expect(history.locator('li').filter({ hasText: 'Old Roller' })).toHaveCount(41);
+	await expect(history.locator('li').filter({ hasText: 'Old Roller' })).toHaveCount(40);
 	await history.getByRole('button', { name: 'Load older' }).click();
 	await expect(history.getByRole('button', { name: 'Load older' })).toHaveCount(0);
 	await expect(history.locator('li').filter({ hasText: 'Old Roller' })).toHaveCount(54);
 	await expect(history.getByText('(private)')).toHaveCount(0);
 	await dm.goto(dmUrl);
 	await expect(dm.getByText('Connected')).toBeVisible({ timeout: 15000 });
-	await dm.getByRole('button', { name: 'Dice', exact: true }).click();
-	await dm.getByRole('button', { name: /Recent rolls/ }).click();
+	await openFlyout(dm, 'Roll history');
 	await expect(dm.getByLabel('Recent campaign rolls').getByText('(private)').first()).toBeVisible();
 	await expect(dm.locator('.dice-canvas')).toHaveCSS('opacity', '0');
 	if (shots) {
 		await dm.screenshot({ path: `${shots}/dock-desktop-dm.png` });
 		await player.screenshot({ path: `${shots}/dock-desktop-player.png` });
 	}
-	const diceAxe = await new AxeBuilder({ page: player }).analyze();
-	expect(diceAxe.violations).toEqual([]);
-	for (const page of [dm, player]) await page.getByRole('button', { name: 'Close dice' }).click();
+	const historyAxe = await new AxeBuilder({ page: player }).analyze();
+	expect(historyAxe.violations).toEqual([]);
+	for (const page of [dm, player]) await closeDice(page);
 	await openPanel(dm, 'Tokens');
 	await dm.getByRole('button', { name: 'Rogue', exact: true }).click();
 	await dm.getByRole('button', { name: 'Hide token' }).click();
@@ -487,13 +532,14 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(player.getByRole('alert')).toContainText('permission denied: combat');
 	const axe = await new AxeBuilder({ page: dm }).analyze();
 	expect(axe.violations).toEqual([]);
-	await dm.getByRole('button', { name: 'Encounters' }).click();
-	await presets.getByLabel('Saved encounter').selectOption({ label: 'Hero scene' });
-	await presets.getByRole('button', { name: 'Load' }).click();
+	await openPanel(dm, 'Scenes');
+	await scenes.getByLabel('New scene name').fill('Blank scene');
+	await scenes.getByRole('button', { name: 'New scene' }).click();
+	await expect(dm.getByText(/Rogue at/)).toHaveCount(0);
+	await scenes.getByRole('button', { name: /Current table/ }).click();
 	await expect(dm.getByText('Map loaded')).toBeAttached();
 	await expect(player.getByText('Map loaded')).toBeAttached();
-	await expect(dm.getByText(/Hero at/)).toBeVisible();
-	await expect(player.getByText(/Hero at/)).toBeVisible();
+	await expect(dm.getByText(/Rogue at/)).toBeVisible();
 	await expect(player.getByText(/Rogue at/)).toHaveCount(0);
 	for (const page of [dm, player]) await page.setViewportSize({ width: 1400, height: 860 });
 	await dm.screenshot({ path: test.info().outputPath('table-dm-desktop.png') });

@@ -36,11 +36,12 @@ func CalculateMeasurement(m Map, kind, id, owner string, points [][2]float64) (M
 		result.Feet = result.Radius / m.Grid * m.FeetPerGrid
 		return result, nil
 	}
-	cell := func(v float64) int { return int(math.Floor(v / m.Grid)) }
-	start, end := [2]int{cell(points[0][0]), cell(points[0][1])}, [2]int{cell(points[1][0]), cell(points[1][1])}
-	result.Points = [][2]float64{{(float64(start[0]) + .5) * m.Grid, (float64(start[1]) + .5) * m.Grid}, {(float64(end[0]) + .5) * m.Grid, (float64(end[1]) + .5) * m.Grid}}
+	cell := func(v, offset float64) int { return int(math.Floor((v - offset) / m.Grid)) }
+	start := [2]int{cell(points[0][0], m.GridOffsetX), cell(points[0][1], m.GridOffsetY)}
+	end := [2]int{cell(points[1][0], m.GridOffsetX), cell(points[1][1], m.GridOffsetY)}
+	result.Points = [][2]float64{{m.GridOffsetX + (float64(start[0])+.5)*m.Grid, m.GridOffsetY + (float64(start[1])+.5)*m.Grid}, {m.GridOffsetX + (float64(end[0])+.5)*m.Grid, m.GridOffsetY + (float64(end[1])+.5)*m.Grid}}
 	for _, p := range result.Points {
-		if p[0] > m.Width || p[1] > m.Height {
+		if p[0] < 0 || p[1] < 0 || p[0] > m.Width || p[1] > m.Height {
 			return Measurement{}, errors.New("snapped measurement point is outside map bounds")
 		}
 	}

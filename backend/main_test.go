@@ -129,7 +129,7 @@ func TestPermissionRESTRejectsPlayerAndUnknownCapability(t *testing.T) {
 	}
 }
 
-func TestEncounterAPIProvidesDMOnlyPresetActions(t *testing.T) {
+func TestSceneAPIProvidesDMOnlySceneActions(t *testing.T) {
 	if os.Getenv("PGHOST") == "" {
 		t.Skip("set PGHOST and related PG* variables to a migrated test database")
 	}
@@ -140,11 +140,11 @@ func TestEncounterAPIProvidesDMOnlyPresetActions(t *testing.T) {
 	}
 	defer store.Close()
 	suffix := fmt.Sprint(time.Now().UnixNano())
-	dm, campaign, err := store.CreateOwner(ctx, "encounter-api-"+suffix+"@example.invalid", "DM", "password123", "Encounters")
+	dm, campaign, err := store.CreateOwner(ctx, "scene-api-"+suffix+"@example.invalid", "DM", "password123", "Scenes")
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := store.CreateAccount(ctx, "encounter-player-"+suffix+"@example.invalid", "Player")
+	player, err := store.CreateAccount(ctx, "scene-player-"+suffix+"@example.invalid", "Player")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,42 +173,58 @@ func TestEncounterAPIProvidesDMOnlyPresetActions(t *testing.T) {
 	}
 	a := &app{store: store, hub: room.NewHub(store)}
 	request := func(method, session, body, id string, handler http.HandlerFunc) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "/api/campaigns/"+campaign.ID+"/encounters", strings.NewReader(body))
+		req := httptest.NewRequest(method, "/api/campaigns/"+campaign.ID+"/scenes", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+session)
 		req.SetPathValue("id", campaign.ID)
-		req.SetPathValue("encounter", id)
+		req.SetPathValue("scene", id)
 		rec := httptest.NewRecorder()
 		handler(rec, req)
 		return rec
 	}
-	if got := request(http.MethodGet, playerSession, "", "", a.encounters); got.Code != 403 {
+	if got := request(http.MethodGet, playerSession, "", "", a.scenes); got.Code != 403 {
 		t.Fatalf("player list status=%d body=%s", got.Code, got.Body.String())
 	}
-	if got := request(http.MethodPost, playerSession, `{"name":"Denied"}`, "", a.encounters); got.Code != 403 {
+	if got := request(http.MethodPost, playerSession, `{"name":"Denied"}`, "", a.scenes); got.Code != 403 {
 		t.Fatalf("player create status=%d body=%s", got.Code, got.Body.String())
 	}
-	created := request(http.MethodPost, dmSession, `{"name":"First"}`, "", a.encounters)
+	created := request(http.MethodPost, dmSession, `{"name":"First"}`, "", a.scenes)
 	if created.Code != 201 {
 		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
 	}
-	var preset room.Encounter
-	if err = json.Unmarshal(created.Body.Bytes(), &preset); err != nil {
+	var scene room.Scene
+	if err = json.Unmarshal(created.Body.Bytes(), &scene); err != nil {
 		t.Fatal(err)
 	}
-	if got := request(http.MethodPost, dmSession, `{"name":"First"}`, "", a.encounters); got.Code != 409 {
+	if got := request(http.MethodPost, dmSession, `{"name":"First"}`, "", a.scenes); got.Code != 409 {
 		t.Fatalf("duplicate status=%d body=%s", got.Code, got.Body.String())
 	}
-	if got := request(http.MethodGet, dmSession, "", "", a.encounters); got.Code != 200 || !strings.Contains(got.Body.String(), preset.ID) {
-		t.Fatalf("list status=%d body=%s", got.Code, got.Body.String())
+	list := request(http.MethodGet, dmSession, "", "", a.scenes)
+	var listed struct {
+		Scenes []room.Scene `json:"scenes"`
 	}
-	if got := request(http.MethodPut, dmSession, "", preset.ID, a.encounter); got.Code != 200 {
-		t.Fatalf("overwrite status=%d body=%s", got.Code, got.Body.String())
+	if err = json.Unmarshal(list.Body.Bytes(), &listed); err != nil || list.Code != 200 || len(listed.Scenes) != 2 {
+		t.Fatalf("list status=%d body=%s err=%v", list.Code, list.Body.String(), err)
 	}
-	if got := request(http.MethodPatch, dmSession, `{"name":"Renamed"}`, preset.ID, a.encounter); got.Code != 200 {
+	var live room.Scene
+	for _, item := range listed.Scenes {
+		if item.ID == scene.ID && !item.Active {
+			t.Fatalf("new scene is not active: %+v", item)
+		}
+		if item.ID != scene.ID {
+			live = item
+		}
+	}
+	if got := request(http.MethodPatch, dmSession, `{"name":"Renamed"}`, scene.ID, a.scene); got.Code != 200 {
 		t.Fatalf("rename status=%d body=%s", got.Code, got.Body.String())
 	}
-	if got := request(http.MethodPost, dmSession, "", preset.ID, a.encounter); got.Code != 200 {
-		t.Fatalf("load status=%d body=%s", got.Code, got.Body.String())
+	if got := request(http.MethodDelete, dmSession, "", scene.ID, a.scene); got.Code != 409 {
+		t.Fatalf("delete active status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request(http.MethodPost, playerSession, "", live.ID, a.scene); got.Code != 403 {
+		t.Fatalf("player switch status=%d body=%s", got.Code, got.Body.String())
+	}
+	if got := request(http.MethodPost, dmSession, "", live.ID, a.scene); got.Code != 200 {
+		t.Fatalf("switch status=%d body=%s", got.Code, got.Body.String())
 	}
 	imageRequest := httptest.NewRequest(http.MethodGet, "/api/assets/"+assetID+"/image?campaign="+campaign.ID, nil)
 	imageRequest.Header.Set("Authorization", "Bearer "+dmSession)
@@ -216,12 +232,12 @@ func TestEncounterAPIProvidesDMOnlyPresetActions(t *testing.T) {
 	imageResponse := httptest.NewRecorder()
 	a.assetImage(imageResponse, imageRequest)
 	if imageResponse.Code != http.StatusTemporaryRedirect || imageResponse.Header().Get("Location") != "/tokens/goblin.svg" {
-		t.Fatalf("placed asset image after load status=%d location=%s body=%s", imageResponse.Code, imageResponse.Header().Get("Location"), imageResponse.Body.String())
+		t.Fatalf("placed asset image after switch status=%d location=%s body=%s", imageResponse.Code, imageResponse.Header().Get("Location"), imageResponse.Body.String())
 	}
-	if got := request(http.MethodDelete, dmSession, "", preset.ID, a.encounter); got.Code != 200 {
+	if got := request(http.MethodDelete, dmSession, "", scene.ID, a.scene); got.Code != 200 {
 		t.Fatalf("delete status=%d body=%s", got.Code, got.Body.String())
 	}
-	if got := request(http.MethodDelete, dmSession, "", preset.ID, a.encounter); got.Code != 404 {
+	if got := request(http.MethodDelete, dmSession, "", scene.ID, a.scene); got.Code != 404 {
 		t.Fatalf("unknown delete status=%d body=%s", got.Code, got.Body.String())
 	}
 }

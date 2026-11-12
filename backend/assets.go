@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -22,9 +23,20 @@ type Asset struct {
 	Owner      bool   `json:"-"`
 }
 
-const maxAssetSize = 10 << 20
+const (
+	maxAssetSize    = 10 << 20
+	maxMapAssetSize = 25 << 20
+)
 
-func validAssetSize(size int64) bool { return size > 0 && size <= maxAssetSize }
+// assetLimit returns the largest upload size for an asset kind.
+func assetLimit(kind string) int64 {
+	if kind == "map" {
+		return maxMapAssetSize
+	}
+	return maxAssetSize
+}
+
+func validAssetSize(kind string, size int64) bool { return size > 0 && size <= assetLimit(kind) }
 
 func (s *Store) SearchAssets(ctx context.Context, accountID, name, kind string, isDM bool) ([]Asset, error) {
 	rows, err := s.pool.Query(ctx, `SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false)
@@ -82,7 +94,7 @@ func (a *app) assets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) uploadAsset(w http.ResponseWriter, r *http.Request, account, campaign string) {
-	r.Body = http.MaxBytesReader(w, r.Body, 10<<20+(1<<20))
+	r.Body = http.MaxBytesReader(w, r.Body, maxMapAssetSize+(1<<20))
 	if err := r.ParseMultipartForm(10 << 20); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "invalid or oversized upload"})
 		return
@@ -103,9 +115,9 @@ func (a *app) uploadAsset(w http.ResponseWriter, r *http.Request, account, campa
 	if visibility != "private" {
 		visibility = "shared"
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxAssetSize+1))
-	if err != nil || !validAssetSize(int64(len(data))) {
-		writeJSON(w, 400, map[string]string{"error": "image must be between 1 byte and 10 MiB"})
+	data, err := io.ReadAll(io.LimitReader(file, assetLimit(kind)+1))
+	if err != nil || !validAssetSize(kind, int64(len(data))) {
+		writeJSON(w, 400, map[string]string{"error": fmt.Sprintf("image must be between 1 byte and %d MiB for kind %s", assetLimit(kind)>>20, kind)})
 		return
 	}
 	mimeType := http.DetectContentType(data)

@@ -16,14 +16,13 @@ type memoryStore struct {
 	state State
 }
 
-type encounterMemoryStore struct {
-	mu            sync.Mutex
-	state         State
-	presets       map[string]State
-	sequence      int
-	failSave      bool
-	createStarted chan struct{}
-	releaseCreate chan struct{}
+type sceneMemoryStore struct {
+	mu       sync.Mutex
+	state    State
+	scenes   map[string]State
+	active   string
+	sequence int
+	failSave bool
 }
 
 func cloneState(t State) State {
@@ -32,7 +31,7 @@ func cloneState(t State) State {
 	_ = json.Unmarshal(b, &out)
 	return out
 }
-func (m *encounterMemoryStore) SaveRoom(_ context.Context, _ string, state State) error {
+func (m *sceneMemoryStore) SaveRoom(_ context.Context, _ string, state State) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.failSave {
@@ -41,36 +40,43 @@ func (m *encounterMemoryStore) SaveRoom(_ context.Context, _ string, state State
 	m.state = cloneState(state)
 	return nil
 }
-func (m *encounterMemoryStore) CreateEncounter(_ context.Context, _ string, name string, state State) (Encounter, error) {
+func (m *sceneMemoryStore) ActiveScene(context.Context, string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.createStarted != nil {
-		close(m.createStarted)
-		<-m.releaseCreate
-	}
-	m.sequence++
-	id := fmt.Sprint(m.sequence)
-	if m.presets == nil {
-		m.presets = map[string]State{}
-	}
-	m.presets[id] = cloneState(state)
-	return Encounter{ID: id, Name: name}, nil
+	return m.active, nil
 }
-func (m *encounterMemoryStore) OverwriteEncounter(_ context.Context, _ string, id string, state State) error {
+func (m *sceneMemoryStore) SetActiveScene(_ context.Context, _ string, id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.presets[id]; !ok {
-		return errors.New("missing preset")
-	}
-	m.presets[id] = cloneState(state)
+	m.active = id
 	return nil
 }
-func (m *encounterMemoryStore) LoadEncounter(_ context.Context, _ string, id string) (State, error) {
+func (m *sceneMemoryStore) CreateScene(_ context.Context, _ string, name string, state State) (Scene, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	state, ok := m.presets[id]
+	m.sequence++
+	id := fmt.Sprint(m.sequence)
+	if m.scenes == nil {
+		m.scenes = map[string]State{}
+	}
+	m.scenes[id] = cloneState(state)
+	return Scene{ID: id, Name: name}, nil
+}
+func (m *sceneMemoryStore) SaveScene(_ context.Context, _ string, id string, state State) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.scenes[id]; !ok {
+		return errors.New("missing scene")
+	}
+	m.scenes[id] = cloneState(state)
+	return nil
+}
+func (m *sceneMemoryStore) LoadScene(_ context.Context, _ string, id string) (State, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	state, ok := m.scenes[id]
 	if !ok {
-		return State{}, errors.New("missing preset")
+		return State{}, errors.New("missing scene")
 	}
 	return cloneState(state), nil
 }
@@ -194,7 +200,7 @@ func startTestRoom(t *testing.T, clients int) (*Room, []*Client) {
 	return r, list
 }
 
-func TestEncounterLoadReplacesPersistentStateOnceAndFiltersSnapshots(t *testing.T) {
+func TestSceneSwitchSavesLiveSceneLoadsTargetAndFiltersSnapshots(t *testing.T) {
 	old := Empty()
 	old.Rev = 4
 	old.Tokens["old"] = Token{ID: "old", Name: "Old"}
@@ -209,7 +215,7 @@ func TestEncounterLoadReplacesPersistentStateOnceAndFiltersSnapshots(t *testing.
 	want.Combat = Combat{Entries: []Entry{{ID: "secret", Name: "Secret", Hidden: true}, {ID: "public", Name: "Public"}}}
 	want.Assets["asset"] = AssetPlacement{ID: "asset", AssetID: "library", Kind: "prop", Image: "/asset.png"}
 	want.Explored = map[string]map[string]bool{"player": {"1:2": true}, "other": {"3:4": true}}
-	store := &encounterMemoryStore{presets: map[string]State{"saved": want}}
+	store := &sceneMemoryStore{scenes: map[string]State{"saved": want, "live": Empty()}, active: "live"}
 	perms := Perms{Defaults: map[string]bool{CapCombat: false}, Overrides: map[string]map[string]bool{}}
 	r := NewWithRolls("campaign", old, []DiceRoll{{ID: "existing-roll"}}, perms, store)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -220,7 +226,7 @@ func TestEncounterLoadReplacesPersistentStateOnceAndFiltersSnapshots(t *testing.
 	r.Join(player)
 	<-dm.Send
 	<-player.Send
-	if _, err := r.Encounter(context.Background(), "load", "saved", ""); err != nil {
+	if _, err := r.Scene(context.Background(), "switch", "saved", ""); err != nil {
 		t.Fatal(err)
 	}
 	var dmSnapshot, playerSnapshot struct {
@@ -258,87 +264,120 @@ func TestEncounterLoadReplacesPersistentStateOnceAndFiltersSnapshots(t *testing.
 	}
 	store.mu.Lock()
 	saved := store.state
+	active, live := store.active, store.scenes["live"]
 	store.mu.Unlock()
 	if saved.Rev != 5 || saved.Tokens["old"].ID != "" || saved.Assets["asset"].Image != "/asset.png" {
 		t.Fatalf("loaded live state not saved: %+v", saved)
+	}
+	if active != "saved" || live.Tokens["old"].ID != "old" {
+		t.Fatalf("old scene not saved or active not set: active=%q live=%+v", active, live)
 	}
 	cancel()
 	<-r.done
 }
 
-func TestFailedEncounterLoadKeepsLiveStateAndSendsNoSnapshot(t *testing.T) {
+func TestFailedSceneSwitchKeepsLiveStateAndSendsNoSnapshot(t *testing.T) {
 	state := Empty()
 	state.Rev = 3
 	state.Tokens["live"] = Token{ID: "live"}
-	store := &encounterMemoryStore{presets: map[string]State{"saved": Empty()}, failSave: true}
+	store := &sceneMemoryStore{scenes: map[string]State{"saved": Empty(), "live": Empty()}, active: "live", failSave: true}
 	r := New("campaign", state, store)
 	ctx, cancel := context.WithCancel(context.Background())
 	go r.Run(ctx)
 	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 8), Done: make(chan struct{})}
 	r.Join(dm)
 	<-dm.Send
-	if _, err := r.Encounter(context.Background(), "load", "saved", ""); err == nil {
-		t.Fatal("load succeeded when live save failed")
-	}
-	if _, err := r.Encounter(context.Background(), "create", "", "after failure"); err != nil {
-		t.Fatal(err)
+	if _, err := r.Scene(context.Background(), "switch", "saved", ""); err == nil {
+		t.Fatal("switch succeeded when live save failed")
 	}
 	store.mu.Lock()
-	captured := store.presets["1"]
+	active := store.active
 	store.mu.Unlock()
-	if captured.Rev != 0 || captured.Tokens["live"].ID != "live" {
-		t.Fatalf("failed load changed live state: %+v", captured)
+	if active != "live" {
+		t.Fatalf("failed switch changed active scene to %q", active)
 	}
 	select {
 	case message := <-dm.Send:
-		t.Fatalf("failed load sent client update: %s", message)
+		t.Fatalf("failed switch sent client update: %s", message)
 	default:
 	}
 	cancel()
 	<-r.done
 }
 
-func TestEncounterCaptureSerializesWithSimultaneousRoomChange(t *testing.T) {
-	store := &encounterMemoryStore{createStarted: make(chan struct{}), releaseCreate: make(chan struct{})}
+func TestSceneSwitchRoundTripKeepsTokensFogAndExploration(t *testing.T) {
 	state := Empty()
-	state.Rev = 8
-	state.Visibility = []Cell{{X: 3, Y: 4}}
-	state.Exploration = []Cell{{X: 5, Y: 6}}
+	state.Map = &Map{URL: "/a.png", Width: 100, Height: 100, Grid: 10, FeetPerGrid: 5}
+	state.Tokens["t"] = Token{ID: "t", Name: "Keep"}
+	state.Fog = []Fog{{ID: "f", Mode: "hide", Shape: "rect"}}
+	state.Explored = map[string]map[string]bool{"player": {"1:2": true}}
+	store := &sceneMemoryStore{scenes: map[string]State{"a": Empty(), "b": Empty()}, active: "a"}
 	r := New("campaign", state, store)
 	ctx, cancel := context.WithCancel(context.Background())
 	go r.Run(ctx)
 	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 8), Done: make(chan struct{})}
 	r.Join(dm)
 	<-dm.Send
-	created := make(chan error, 1)
-	go func() { _, err := r.Encounter(context.Background(), "create", "", "Before change"); created <- err }()
-	<-store.createStarted
-	if !r.Submit(dm, Message{Type: "drawing.add", Payload: json.RawMessage(`{"id":"draw","kind":"text","color":"#f5f5f5","x":1,"y":2,"text":"serialized"}`)}) {
-		t.Fatal("room change submit failed")
+	for _, id := range []string{"b", "a"} {
+		if _, err := r.Scene(context.Background(), "switch", id, ""); err != nil {
+			t.Fatal(err)
+		}
+		<-dm.Send
 	}
-	close(store.releaseCreate)
-	if err := <-created; err != nil {
+	var snap struct {
+		State State `json:"state"`
+	}
+	r.Join(dm)
+	if err := json.Unmarshal(<-dm.Send, &snap); err != nil {
 		t.Fatal(err)
 	}
-	store.mu.Lock()
-	initial := store.presets["1"]
-	store.mu.Unlock()
-	if initial.Rev != 0 || initial.Visibility != nil || initial.Exploration != nil {
-		t.Fatalf("preset retained room-only data: %+v", initial)
+	got := snap.State
+	if got.Map == nil || got.Map.URL != "/a.png" || got.Tokens["t"].Name != "Keep" || len(got.Fog) != 1 || !got.Explored["player"]["1:2"] {
+		t.Fatalf("round trip lost scene state: %+v", got)
 	}
-	select {
-	case <-dm.Send:
-	case <-time.After(time.Second):
-		t.Fatal("room change event timeout")
-	}
-	if _, err := r.Encounter(context.Background(), "overwrite", "1", ""); err != nil {
+	cancel()
+	<-r.done
+}
+
+func TestSceneCreateSavesLiveTableAndSwitchesToBlankScene(t *testing.T) {
+	state := Empty()
+	state.Rev = 8
+	state.Map = &Map{URL: "/a.png", Width: 100, Height: 100, Grid: 10, FeetPerGrid: 5}
+	store := &sceneMemoryStore{}
+	r := New("campaign", state, store)
+	ctx, cancel := context.WithCancel(context.Background())
+	go r.Run(ctx)
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 8), Done: make(chan struct{})}
+	r.Join(dm)
+	<-dm.Send
+	value, err := r.Scene(context.Background(), "create", "", "Cave")
+	if err != nil {
 		t.Fatal(err)
 	}
+	scene := value.(Scene)
+	var snap struct {
+		State State `json:"state"`
+	}
+	if err := json.Unmarshal(<-dm.Send, &snap); err != nil {
+		t.Fatal(err)
+	}
+	if snap.State.Map != nil || snap.State.Rev != 9 {
+		t.Fatalf("blank scene not loaded: %+v", snap.State)
+	}
 	store.mu.Lock()
-	captured := store.presets["1"]
+	active, scenes := store.active, store.scenes
 	store.mu.Unlock()
-	if len(captured.Drawings) != 1 || captured.Drawings[0].Text != "serialized" {
-		t.Fatalf("overwrite missed queued room change: %+v", captured.Drawings)
+	if active != scene.ID || len(scenes) != 2 {
+		t.Fatalf("active=%q scenes=%d", active, len(scenes))
+	}
+	kept := false
+	for id, saved := range scenes {
+		if id != scene.ID && saved.Map != nil && saved.Map.URL == "/a.png" {
+			kept = true
+		}
+	}
+	if !kept {
+		t.Fatal("live table was not saved before the switch")
 	}
 	cancel()
 	<-r.done

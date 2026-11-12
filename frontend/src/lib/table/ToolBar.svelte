@@ -5,6 +5,7 @@
 		Crosshair,
 		Eye,
 		Hand,
+		Clapperboard,
 		Layers,
 		Library,
 		Map,
@@ -52,6 +53,7 @@
 		{ id: 'tokens', label: 'Tokens', icon: Users },
 		{ id: 'assets', label: 'Asset library', icon: Library },
 		{ id: 'map', label: 'Map', icon: Map },
+		{ id: 'scenes', label: 'Scenes', icon: Clapperboard },
 		{ id: 'shapes', label: 'Shapes', icon: Layers }
 	];
 	let shown = $derived(visibleTools(role));
