@@ -1,5 +1,5 @@
 import { AmbientLight, CanvasTexture, DirectionalLight, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, ShadowMaterial, Vector3, WebGLRenderer, type BufferGeometry } from 'three';
-import { parseExpression, diceSides } from './parse';
+import { parseExpression } from './parse';
 import { snapTo } from './faces';
 import { bodyKinds, isPhysical, type Kind } from './kinds';
 import { meshGeometry, shapeOf } from './shapes';
@@ -120,7 +120,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
 		const parsed = parseExpression(roll.expression);
 		const throws = roll.throws as Throws | undefined;
 		if (!parsed || !throws?.bodies?.length) { finish(); return { stop() {}, done }; }
-		const sides = diceSides(parsed);
+		const sides = parsed.dice;
 		const physical = sides.map((s, i) => [s, i] as const).filter(([s]) => isPhysical(s));
 		const sim = createWorld(R, throws);
 		let at = 0;

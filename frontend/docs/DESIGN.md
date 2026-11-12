@@ -67,8 +67,11 @@ controls, conditions, and token links. Players see their own editable entries
 when the campaign grants the `combat` permission. The active token has a gold
 ring, and a hovered tracker row highlights its linked token in green.
 
-The dice dock sits at the bottom left. It uses table tokens, 44px targets, and
-the shared `Button`. It is open on desktop and collapsed on phones. Dice roll in
+A round gold dice button sits at the bottom left. It opens a dice tray
+above it. Click a die icon to add it to the pool. Right-click removes one.
+The tray has a modifier box, Reset, and Roll. Advantage shows only for a
+single d20. The DM can roll to "Me" or "Everyone". Clear dice removes the 3D
+dice from the table. Dice roll in
 a full-screen canvas with pointer events off. The canvas fades after a few
 seconds, and `prefers-reduced-motion` skips it. The dock shows a live result
 only after the dice rest. Kept dice are highlighted and dropped dice are dimmed.

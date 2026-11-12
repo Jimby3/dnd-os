@@ -1,4 +1,4 @@
-import { parseExpression, diceSides, RULE, type Mode } from './parse';
+import { parseExpression, RULE, type Mode } from './parse';
 import { isPhysical } from './kinds';
 
 export type RollPayload = { expression: string; mode: Mode; hidden: boolean; faces: number[]; throws?: unknown };
@@ -10,7 +10,7 @@ const randInt = (max: number) => { const limit = Math.floor(0x100000000 / max) *
 export async function rollPayload(expression: string, mode: Mode, hidden: boolean): Promise<RollPayload> {
 	const parsed = parseExpression(expression, mode);
 	if (!parsed) throw new Error(RULE);
-	const sides = diceSides(parsed);
+	const sides = parsed.dice;
 	const physical = sides.filter(isPhysical);
 	let faces = sides.map(() => 0);
 	let throws: unknown;
