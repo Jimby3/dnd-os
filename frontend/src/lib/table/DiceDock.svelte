@@ -140,7 +140,7 @@
 	.fab:hover:not(:disabled) { background: var(--gold); color: #fff; filter: brightness(1.08); }
 	.fab svg { width: 30px; height: 30px; stroke-width: 1.6; }
 	.fab .badge { top: -4px; right: -4px; background: #fff; }
-	.tray { position: relative; width: min(340px, calc(100vw - 118px)); max-height: calc(100vh - 120px); overflow: auto; display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--tray-line); border-radius: 10px; background: var(--tray); box-shadow: var(--shadow); }
+	.tray { position: relative; width: min(340px, calc(100vw - 118px)); max-height: calc(100vh - 120px); overflow: hidden auto; overflow-wrap: anywhere; display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--tray-line); border-radius: 10px; background: var(--tray); box-shadow: var(--shadow); }
 	header { display: flex; justify-content: space-between; align-items: center; }
 	h2 { margin: 0; font: 600 var(--text-base) system-ui, sans-serif; }
 	.close { min-width: 44px; font-size: 26px; line-height: 1; opacity: 0.8; }

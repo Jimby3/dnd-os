@@ -27,7 +27,7 @@ export function makeThrows(sides: number[], seed: number): Throws {
 		const u = [rand(), rand(), rand()];
 		const s1 = Math.sqrt(1 - u[0]), s2 = Math.sqrt(u[0]);
 		const q: Body['q'] = [s1 * Math.sin(2 * Math.PI * u[1]), s1 * Math.cos(2 * Math.PI * u[1]), s2 * Math.sin(2 * Math.PI * u[2]), s2 * Math.cos(2 * Math.PI * u[2])];
-		const speed = 13 + rand() * 9;
+		const speed = 7 + rand() * 4; // slow enough that dice settle mid-table, not against the far wall
 		const v: Body['v'] = [-fromLeft * speed, -2 - rand() * 3, (rand() - 0.5) * 8];
 		const w: Body['w'] = [(rand() - 0.5) * 40, (rand() - 0.5) * 40, (rand() - 0.5) * 40];
 		return { kind, p: [x, y, z], q, v, w };

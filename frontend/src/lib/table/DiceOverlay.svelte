@@ -71,7 +71,7 @@
 
 <style>
 	.dice-canvas { position: absolute; z-index: 7; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
-	.banner { position: absolute; z-index: 8; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); min-height: 0; padding: 10px 18px; border: 1px solid #d4a52c; border-radius: 999px; background: rgb(24 25 27 / 92%); color: #eceae4; box-shadow: 0 8px 28px rgb(0 0 0 / 45%); font: 600 15px system-ui, sans-serif; cursor: pointer; }
+	.banner { position: absolute; z-index: 8; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: min(520px, calc(100vw - 32px)); min-height: 0; padding: 10px 18px; border: 1px solid #d4a52c; border-radius: 999px; background: rgb(24 25 27 / 92%); color: #eceae4; box-shadow: 0 8px 28px rgb(0 0 0 / 45%); font: 600 15px system-ui, sans-serif; cursor: pointer; }
 	.banner:hover { background: rgb(24 25 27 / 92%); color: #eceae4; }
 	.who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.faces { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }

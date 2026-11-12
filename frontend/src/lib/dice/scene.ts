@@ -46,6 +46,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
 	const pmrem = new PMREMGenerator(renderer);
 	scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 	pmrem.dispose();
+	scene.environmentIntensity = 0.35;
 	const camera = new PerspectiveCamera(38, 1, 1, 200);
 	scene.add(new AmbientLight(0xffffff, 0.4));
 	const sun = new DirectionalLight(0xfff4e0, 2.2);
@@ -72,7 +73,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
 		const color = PALETTE[h % PALETTE.length];
 		let m = bodies.get(color);
 		if (!m) {
-			const opts = { color, roughness: 0.18, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08, flatShading: true };
+			const opts = { color, roughness: 0.3, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.15, flatShading: true };
 			m = { body: new MeshPhysicalMaterial(opts), dim: new MeshPhysicalMaterial({ ...opts, transparent: true, opacity: 0.3 }) };
 			bodies.set(color, m);
 		}
