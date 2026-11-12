@@ -1,4 +1,5 @@
-import { AmbientLight, CanvasTexture, DirectionalLight, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, ShadowMaterial, Vector3, WebGLRenderer, type BufferGeometry } from 'three';
+import { ACESFilmicToneMapping, AmbientLight, CanvasTexture, DirectionalLight, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PMREMGenerator, SRGBColorSpace, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, ShadowMaterial, Vector3, WebGLRenderer, type BufferGeometry } from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { parseExpression } from './parse';
 import { snapTo } from './faces';
 import { bodyKinds, isPhysical, type Kind } from './kinds';
@@ -15,13 +16,19 @@ function label(text: string) {
 		const c = document.createElement('canvas');
 		c.width = c.height = 128;
 		const g = c.getContext('2d')!;
-		g.fillStyle = '#1d1a14';
-		g.font = `700 ${text.length > 2 ? 58 : 80}px Georgia, serif`;
+		g.font = `800 ${text.length > 2 ? 56 : 78}px "Trebuchet MS", system-ui, sans-serif`;
 		g.textAlign = 'center';
 		g.textBaseline = 'middle';
+		g.lineJoin = 'round';
+		g.lineWidth = 10;
+		g.strokeStyle = 'rgba(10, 8, 4, 0.75)';
+		g.strokeText(text, 64, 68);
+		g.fillStyle = '#f8e6b0';
 		g.fillText(text, 64, 68);
-		if (text === '6' || text === '9') g.fillRect(50, 112, 28, 7);
+		if (text === '6' || text === '9') { g.strokeRect(48, 110, 32, 7); g.fillRect(48, 110, 32, 7); }
 		tex = new CanvasTexture(c);
+		tex.colorSpace = SRGBColorSpace;
+		tex.anisotropy = 4;
 		labels.set(text, tex);
 	}
 	return tex;
@@ -34,10 +41,14 @@ export async function createScene(canvas: HTMLCanvasElement) {
 	const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
 	renderer.setClearColor(0x000000, 0);
 	renderer.shadowMap.enabled = true;
+	renderer.toneMapping = ACESFilmicToneMapping;
 	const scene = new Scene();
+	const pmrem = new PMREMGenerator(renderer);
+	scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+	pmrem.dispose();
 	const camera = new PerspectiveCamera(38, 1, 1, 200);
-	scene.add(new AmbientLight(0xffffff, 1.5));
-	const sun = new DirectionalLight(0xffffff, 2.4);
+	scene.add(new AmbientLight(0xffffff, 0.4));
+	const sun = new DirectionalLight(0xfff4e0, 2.2);
 	sun.position.set(-8, 30, 10);
 	sun.castShadow = true;
 	sun.shadow.mapSize.set(1024, 1024);
@@ -50,21 +61,39 @@ export async function createScene(canvas: HTMLCanvasElement) {
 
 	const geometries = new Map<Kind, BufferGeometry>();
 	const labelGeo = new PlaneGeometry(1, 1);
-	const bodyMaterial = new MeshStandardMaterial({ color: 0xe9dfc6, roughness: 0.45, metalness: 0.05 });
-	const dimMaterial = new MeshStandardMaterial({ color: 0xe9dfc6, roughness: 0.45, transparent: true, opacity: 0.35 });
+	const edgeGeos = new Map<Kind, EdgesGeometry>();
+	const edgeMaterial = new LineBasicMaterial({ color: 0xd8b25a, transparent: true, opacity: 0.55 });
+	// One gem color per roller, so the table can tell whose dice are whose.
+	const PALETTE = [0x1f4fa8, 0x9b1d2a, 0x1d6b4a, 0x5b2a86, 0xb5651d, 0x1f6f80, 0x2b2b30, 0xa83270];
+	const bodies = new Map<number, { body: MeshPhysicalMaterial; dim: MeshPhysicalMaterial }>();
+	const bodyFor = (who: string) => {
+		let h = 0;
+		for (const ch of who) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+		const color = PALETTE[h % PALETTE.length];
+		let m = bodies.get(color);
+		if (!m) {
+			const opts = { color, roughness: 0.18, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08, flatShading: true };
+			m = { body: new MeshPhysicalMaterial(opts), dim: new MeshPhysicalMaterial({ ...opts, transparent: true, opacity: 0.3 }) };
+			bodies.set(color, m);
+		}
+		return m;
+	};
 	const labelMaterials = new Map<string, MeshStandardMaterial>();
 	const labelMaterial = (text: string) => {
 		let m = labelMaterials.get(text);
 		if (!m) { m = new MeshStandardMaterial({ map: label(text), transparent: true, roughness: 0.6 }); labelMaterials.set(text, m); }
 		return m;
 	};
-	const dieMesh = (kind: Kind, tens: boolean) => {
+	const dieMesh = (kind: Kind, tens: boolean, material: MeshPhysicalMaterial) => {
 		const group = new Group();
 		let geo = geometries.get(kind);
 		if (!geo) geometries.set(kind, (geo = meshGeometry(kind)));
-		const body = new Mesh(geo, bodyMaterial);
+		const body = new Mesh(geo, material);
 		body.castShadow = true;
 		group.add(body);
+		let edges = edgeGeos.get(kind);
+		if (!edges) edgeGeos.set(kind, (edges = new EdgesGeometry(geo, 20)));
+		group.add(new LineSegments(edges, edgeMaterial));
 		const shape = shapeOf(kind);
 		const size = shape.radius * (kind === 20 ? 0.5 : kind === 6 ? 0.8 : 0.58);
 		for (const face of shape.faces) {
@@ -125,9 +154,10 @@ export async function createScene(canvas: HTMLCanvasElement) {
 		const sim = createWorld(R, throws);
 		let at = 0;
 		const meshes: Group[] = [];
+		const look = bodyFor(roll.roller_account_id || roll.roller_name);
 		physical.forEach(([s]) => {
 			bodyKinds(s).forEach((kind, k) => {
-				const { group } = dieMesh(kind, s === 100 && k === 0);
+				const { group } = dieMesh(kind, s === 100 && k === 0, look.body);
 				scene.add(group);
 				meshes[at++] = group;
 			});
@@ -152,7 +182,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
 			// Dim the dropped die of an advantage or disadvantage roll.
 			if (roll.mode && roll.kept_index !== undefined) {
 				const dropped = meshes[1 - roll.kept_index];
-				if (dropped) (dropped.children[0] as Mesh).material = dimMaterial;
+				if (dropped) (dropped.children[0] as Mesh).material = look.dim;
 				renderer.render(scene, camera);
 			}
 			finish();
@@ -174,7 +204,9 @@ export async function createScene(canvas: HTMLCanvasElement) {
 		dispose() {
 			clear();
 			geometries.forEach((g) => g.dispose());
-			labelGeo.dispose(); bodyMaterial.dispose(); dimMaterial.dispose();
+			labelGeo.dispose(); edgeMaterial.dispose(); edgeGeos.forEach((g) => g.dispose());
+			bodies.forEach((m) => { m.body.dispose(); m.dim.dispose(); });
+			scene.environment?.dispose();
 			labelMaterials.forEach((m) => m.dispose());
 			labels.forEach((t) => t.dispose()); labels.clear();
 			floor.geometry.dispose(); (floor.material as ShadowMaterial).dispose();

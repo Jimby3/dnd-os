@@ -48,7 +48,7 @@
 		if (!Number.isInteger(modifier) || !parseExpression(expression, effectiveMode)) { validation = RULE; return; }
 		validation = '';
 		busy = true;
-		try { send('dice.roll', await rollPayload(expression, effectiveMode, role === 'dm' && hidden)); pool = {}; mode = ''; }
+		try { send('dice.roll', await rollPayload(expression, effectiveMode, role === 'dm' && hidden)); }
 		catch (e) { validation = e instanceof Error ? e.message : 'The roll failed.'; }
 		finally { busy = false; }
 	}
@@ -86,7 +86,7 @@
 				</div>
 			{/if}
 			<div class="actions">
-				<input class="mod" aria-label="Modifier" inputmode="numeric" placeholder="+0" bind:value={modText} />
+				<input class="mod" aria-label="Modifier" title="Modifier, like +5 or -2" inputmode="numeric" placeholder="+0" bind:value={modText} onkeydown={(e) => e.key === 'Enter' && roll()} />
 				<button class="reset" disabled={!size && !modText} onclick={reset}>Reset</button>
 				<button class="roll" disabled={!size || busy} onclick={roll}>{busy ? 'Rolling…' : 'Roll'}</button>
 			</div>
@@ -99,7 +99,6 @@
 						<button aria-pressed={!hidden} onclick={() => (hidden = false)}>Everyone</button>
 					</div>
 				{/if}
-				<span class="to">Rolling to {hidden && role === 'dm' ? 'DM only' : 'everyone'}</span>
 				<button class="link" onclick={() => window.dispatchEvent(new Event('dice-clear'))}>Clear dice</button>
 			</footer>
 			<section class="latest" aria-label="Latest roll" aria-live="polite">
@@ -143,7 +142,7 @@
 	.fab .badge { top: -4px; right: -4px; background: #fff; }
 	.tray { position: relative; width: min(340px, calc(100vw - 118px)); max-height: calc(100vh - 120px); overflow: auto; display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--tray-line); border-radius: 10px; background: var(--tray); box-shadow: var(--shadow); }
 	header { display: flex; justify-content: space-between; align-items: center; }
-	h2 { margin: 0; font-size: var(--text-base); font-weight: 600; }
+	h2 { margin: 0; font: 600 var(--text-base) system-ui, sans-serif; }
 	.close { min-width: 44px; font-size: 26px; line-height: 1; opacity: 0.8; }
 	.grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; padding: 10px 0; border-block: 1px solid var(--tray-line); }
 	.die { position: relative; width: 70px; padding: 6px 0; display: grid; justify-items: center; gap: 2px; border-radius: 8px; }
@@ -164,9 +163,8 @@
 	.audience { display: flex; padding: 3px; border-radius: 8px; background: #1f2123; }
 	.audience button { min-height: 36px; padding: 0 10px; border-radius: 6px; }
 	.audience button[aria-pressed='true'] { background: #4a4e53; }
-	.to { font-style: italic; opacity: 0.7; }
 	.link:hover:not(:disabled) { background: none; text-decoration: underline; }
-	.link { margin-left: auto; color: var(--gold); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; }
+	.link { white-space: nowrap; margin-left: auto; color: var(--gold); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; }
 	p { margin: 0; }
 	.problem { color: #ff8a80; }
 	.secret { padding: 6px 10px; border: 1px dashed var(--tray-line); border-radius: 6px; }
