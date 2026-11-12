@@ -103,8 +103,8 @@
 			</footer>
 			<section class="latest" aria-label="Latest roll" aria-live="polite">
 				{#if latest}
-					<p><b>{latest.roller_name}</b>{#if latest.hidden}{' '}<em>(private)</em>{/if} · {latest.expression}
-						{#each latest.dice as face, i}<span class="face" class:dropped={dropped(latest, i)} class:kept={!!latest.mode && !dropped(latest, i)}>{face}</span>{/each}{latest.modifier ? ` ${sign(latest.modifier)}` : ''} = <b class="total">{latest.total}</b></p>
+					<p><b>{latest.roller_name}</b>{#if latest.hidden} <em>(private)</em>{/if} · {latest.expression}
+						{#each latest.dice as face, i (i)}<span class="face" class:dropped={dropped(latest, i)} class:kept={!!latest.mode && !dropped(latest, i)}>{face}</span>{/each}{latest.modifier ? ` ${sign(latest.modifier)}` : ''} = <b class="total">{latest.total}</b></p>
 				{:else}<p>No rolls yet.</p>{/if}
 				<button class="link" aria-expanded={historyOpen} onclick={() => (historyOpen = !historyOpen)}>Recent rolls ({rolls.length})</button>
 			</section>
@@ -114,8 +114,8 @@
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<ol tabindex="0">
 							{#each [...rolls].reverse() as r (r.id)}
-								<li><b>{r.roller_name}</b>{#if r.hidden}{' '}<em>(private)</em>{/if} · {r.expression}
-									{#each r.dice as face, i}<span class="face" class:dropped={dropped(r, i)}>{face}</span>{/each}{r.modifier ? ` ${sign(r.modifier)}` : ''} = <b>{r.total}</b></li>
+								<li><b>{r.roller_name}</b>{#if r.hidden} <em>(private)</em>{/if} · {r.expression}
+									{#each r.dice as face, i (i)}<span class="face" class:dropped={dropped(r, i)}>{face}</span>{/each}{r.modifier ? ` ${sign(r.modifier)}` : ''} = <b>{r.total}</b></li>
 							{/each}
 						</ol>
 					{:else}<p>No rolls yet.</p>{/if}
