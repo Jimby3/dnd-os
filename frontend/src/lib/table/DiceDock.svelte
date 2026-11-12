@@ -130,7 +130,7 @@
 </div>
 
 <style>
-	.dice { --gold: #d4a52c; --tray: #2a2c2e; --tray-line: #44474b; position: absolute; z-index: 6; left: 100px; bottom: 18px; display: grid; justify-items: start; gap: 10px; color: #eceae4; font-size: var(--text-sm); }
+	.dice { --gold: #d4a52c; --tray: #2a2c2e; --tray-line: #44474b; position: absolute; z-index: 6; left: 18px; bottom: 18px; display: grid; justify-items: start; gap: 10px; color: #eceae4; font-size: var(--text-sm); }
 	button { min-height: 44px; padding: 0; font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; cursor: pointer; }
 	button:hover:not(:disabled) { background: rgb(255 255 255 / 7%); color: inherit; }
 	button:disabled { cursor: not-allowed; }
@@ -140,7 +140,7 @@
 	.fab:hover:not(:disabled) { background: var(--gold); color: #fff; filter: brightness(1.08); }
 	.fab svg { width: 30px; height: 30px; stroke-width: 1.6; }
 	.fab .badge { top: -4px; right: -4px; background: #fff; }
-	.tray { position: relative; width: min(340px, calc(100vw - 118px)); max-height: calc(100vh - 120px); overflow: hidden auto; overflow-wrap: anywhere; display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--tray-line); border-radius: 10px; background: var(--tray); box-shadow: var(--shadow); }
+	.tray { position: relative; width: min(340px, calc(100vw - 36px)); max-height: calc(100dvh - 120px); overflow: hidden auto; overflow-wrap: anywhere; display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--tray-line); border-radius: 10px; background: var(--tray); box-shadow: var(--shadow); }
 	header { display: flex; justify-content: space-between; align-items: center; }
 	h2 { margin: 0; font: 600 var(--text-base) system-ui, sans-serif; }
 	.close { min-width: 44px; font-size: 26px; line-height: 1; opacity: 0.8; }
