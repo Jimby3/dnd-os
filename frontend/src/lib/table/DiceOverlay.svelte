@@ -141,9 +141,11 @@
 		text-align: start;
 		cursor: pointer;
 	}
-	.banner:hover {
-		background: var(--paper-raised);
-		color: var(--ink);
+	@media (hover: hover) {
+		.banner:hover {
+			background: var(--paper-raised);
+			color: var(--ink);
+		}
 	}
 	.who {
 		grid-area: who;

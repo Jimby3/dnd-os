@@ -316,9 +316,9 @@
 				>{/if}
 		</section>
 	{/if}
-	{#if secret && secretShown}
-		<p class="secret" role="status">{secret.name} rolled in secret.</p>
-	{/if}
+	<div class="secret-region" role="status">
+		{#if secret && secretShown}<p class="secret">{secret.name} rolled in secret.</p>{/if}
+	</div>
 	<button
 		class="fab"
 		aria-label="Dice"
@@ -382,9 +382,6 @@
 		color: var(--on-accent);
 		box-shadow: var(--shadow);
 	}
-	.fab:hover {
-		background: var(--accent-hover);
-	}
 	.fab svg {
 		width: 2rem;
 		height: 2rem;
@@ -412,9 +409,12 @@
 		border-radius: var(--radius-lg);
 		background: var(--paper);
 		box-shadow: var(--shadow-modal);
+		overscroll-behavior: contain;
 	}
 	.column {
 		inset-inline-start: calc(100% + var(--space-2));
+		max-height: calc(100dvh - 9rem);
+		overflow-y: auto;
 		display: grid;
 		gap: var(--space-2);
 		width: var(--column);
@@ -438,10 +438,6 @@
 		padding-inline: var(--space-4);
 		border-radius: var(--radius-sm);
 		font-weight: 600;
-	}
-	.die:hover,
-	.tool:hover:not(:disabled):not([aria-pressed='true']) {
-		background: var(--paper-deep);
 	}
 	.count {
 		position: absolute;
@@ -467,9 +463,6 @@
 		border-radius: 50%;
 		background: var(--paper-raised);
 		line-height: 1;
-	}
-	.minus:hover {
-		background: var(--paper-deep);
 	}
 	.tools {
 		display: grid;
@@ -510,6 +503,10 @@
 	.hint {
 		color: var(--ink-muted);
 	}
+	/* The live region stays mounted so the note is announced, and adds no grid gap. */
+	.secret-region {
+		display: contents;
+	}
 	.secret {
 		padding: var(--space-1) var(--space-2);
 		border: 1px solid var(--line-strong);
@@ -540,9 +537,6 @@
 		font-size: var(--text-xl);
 		line-height: 1;
 	}
-	.close:hover {
-		background: var(--paper-deep);
-	}
 	.modes {
 		display: flex;
 		flex-wrap: wrap;
@@ -559,12 +553,17 @@
 		border-color: var(--accent);
 		color: var(--on-accent);
 	}
+	/* 16px keeps iOS from zooming the page on focus. */
+	#dice-bonus input {
+		font-size: var(--text-base);
+	}
 	.history ol {
 		display: grid;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 		overflow: auto;
+		overscroll-behavior: contain;
 	}
 	.history li {
 		display: grid;
@@ -645,6 +644,17 @@
 			margin: 0;
 			width: auto;
 			max-height: 60dvh;
+		}
+	}
+	@media (hover: hover) {
+		.fab:hover {
+			background: var(--accent-hover);
+		}
+		.die:hover,
+		.minus:hover,
+		.close:hover,
+		.tool:hover:not(:disabled):not([aria-pressed='true']) {
+			background: var(--paper-deep);
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {
