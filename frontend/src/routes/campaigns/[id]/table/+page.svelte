@@ -116,9 +116,7 @@
 			<header>
 				<a href="/campaigns/{data.campaign.id}/">← {data.campaign.name}</a><span
 					>{table.connected ? 'Connected' : 'Connecting…'}</span
-				>{#if data.role === 'player'}<!-- bare UI for task 325; #362 replaces it --><span
-						>Permissions: {JSON.stringify(room.perms)}</span
-					>{/if}{#if data.role === 'dm'}<button
+				>{#if data.role === 'dm'}<button
 						class="tool"
 						type="button"
 						onclick={() => (showEncounters = !showEncounters)}

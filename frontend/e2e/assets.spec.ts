@@ -6,6 +6,11 @@ const email = `task366-${randomUUID()}@example.invalid`;
 const playerEmail = `task366-player-${randomUUID()}@example.invalid`;
 const password = 'Task366-Test-Password-1!';
 const assetName = `Task 366 token ${randomUUID()}`;
+const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
+const forwardedHeaders = {
+	'x-forwarded-host': testOrigin.host,
+	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
+};
 let campaignId = '';
 
 test.afterAll(() => {
@@ -32,6 +37,7 @@ test.afterAll(() => {
 
 async function login(page: Page, address: string) {
 	await page.goto('/login');
+	await page.waitForLoadState('networkidle');
 	await page.getByLabel('Email').fill(address);
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Log in' }).click();
@@ -64,19 +70,16 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 	);
 	campaignId = result.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
-	const context = await browser.newContext({
-		extraHTTPHeaders: { 'x-forwarded-host': '127.0.0.1:3114', 'x-forwarded-proto': 'http' }
-	});
+	const context = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
 	const dm = await context.newPage();
 	await login(dm, email);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
-	const playerContext = await browser.newContext({
-		extraHTTPHeaders: { 'x-forwarded-host': '127.0.0.1:3114', 'x-forwarded-proto': 'http' }
-	});
+	const playerContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
 	const player = await playerContext.newPage();
 	await player.goto(await dm.getByLabel('Invite link').inputValue());
+	await player.waitForLoadState('networkidle');
 	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);
 	await player.getByLabel('Display name').fill('Task 366 player');
 	await player.getByLabel('Password', { exact: true }).first().fill(password);

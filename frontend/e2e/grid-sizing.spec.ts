@@ -119,7 +119,7 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await expect(dm.getByRole('button', { name: 'Change image' })).toBeVisible();
 	await dm.mouse.move(originX + 910 * scale, originY + 490 * scale);
 	await dm.mouse.up();
-	await expect(player.getByLabel('Visible tokens').getByText(/Hero at 910, 490/)).toBeVisible();
+	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at 910, 490');
 	await dm.getByRole('button', { name: 'Asset library' }).click();
 	const png = Buffer.from(
 		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=',
@@ -141,12 +141,12 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await dm.mouse.down();
 	await dm.mouse.move(originX + 770 * scale, originY + 630 * scale);
 	await dm.mouse.up();
-	await expect(player.getByLabel('Placed assets').getByText(/prop asset at 770, 630/)).toBeVisible();
+	await expect(player.getByLabel('Placed assets')).toContainText('prop asset at 770, 630');
 	await dm.reload();
 	await player.reload();
-	await expect(dm.getByLabel('Visible tokens').getByText(/Hero at 910, 490/)).toBeVisible();
-	await expect(player.getByLabel('Visible tokens').getByText(/Hero at 910, 490/)).toBeVisible();
-	await expect(player.getByLabel('Placed assets').getByText(/prop asset at 770, 630/)).toBeVisible();
+	await expect(dm.getByLabel('Visible tokens')).toContainText('Hero at 910, 490');
+	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at 910, 490');
+	await expect(player.getByLabel('Placed assets')).toContainText('prop asset at 770, 630');
 	await dmContext.close();
 	await playerContext.close();
 });

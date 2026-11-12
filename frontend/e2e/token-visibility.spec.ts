@@ -7,6 +7,11 @@ const dmEmail = `task367-dm-${suffix}@example.invalid`;
 const firstEmail = `task367-player1-${suffix}@example.invalid`;
 const secondEmail = `task367-player2-${suffix}@example.invalid`;
 const password = `Task367-${randomUUID()}!`;
+const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
+const forwardedHeaders = {
+	'x-forwarded-host': testOrigin.host,
+	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
+};
 let campaignId = '';
 
 test.afterAll(() => {
@@ -33,6 +38,7 @@ test.afterAll(() => {
 
 async function login(page: Page, email: string) {
 	await page.goto('/login');
+	await page.waitForLoadState('networkidle');
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Log in' }).click();
@@ -41,6 +47,7 @@ async function login(page: Page, email: string) {
 
 async function joinPlayer(page: Page, invite: string, email: string, name: string) {
 	await page.goto(invite);
+	await page.waitForLoadState('networkidle');
 	await page.getByLabel('Email', { exact: true }).first().fill(email);
 	await page.getByLabel('Display name').fill(name);
 	await page.getByLabel('Password', { exact: true }).first().fill(password);
@@ -75,7 +82,6 @@ test('DM assigns token vision to one player and server filters the other player'
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext();
 	const dm = await dmContext.newPage();
-	const forwardedHeaders = { 'x-forwarded-host': '127.0.0.1:13120', 'x-forwarded-proto': 'http' };
 	await dm.setExtraHTTPHeaders(forwardedHeaders);
 	await login(dm, dmEmail);
 	await dm.goto(`/campaigns/${campaignId}`);

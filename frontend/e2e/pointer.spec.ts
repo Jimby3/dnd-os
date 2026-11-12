@@ -9,7 +9,7 @@ let campaignId = '';
 
 test.afterAll(() => {
 	if (!campaignId) return;
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os-task-322';
+	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
 	execFileSync(
 		'docker',
 		[
@@ -31,6 +31,7 @@ test.afterAll(() => {
 
 async function login(page: Page, email: string) {
 	await page.goto('/login');
+	await page.waitForLoadState('networkidle');
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByLabel('Email').fill(email);
 	await page.getByRole('button', { name: 'Log in' }).click();
@@ -49,7 +50,7 @@ async function moveToMap(page: Page, x: number, y: number) {
 
 test('DM and player share live pointers and permissions can disable player pointers', async ({ browser }) => {
 	test.setTimeout(120000);
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os-task-322';
+	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
 	const output = execFileSync(
 		'docker',
 		[
@@ -82,6 +83,7 @@ test('DM and player share live pointers and permissions can disable player point
 	const playerContext = await browser.newContext();
 	const player = await playerContext.newPage();
 	await player.goto(invite);
+	await player.waitForLoadState('networkidle');
 	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);
 	await player.getByLabel('Display name').fill('Task 322 Player');
 	await player.getByLabel('Password', { exact: true }).first().fill(password);
@@ -104,7 +106,10 @@ test('DM and player share live pointers and permissions can disable player point
 	await expect(dm.getByLabel('Active pointers')).toBeEmpty();
 	const session = (await dmContext.cookies()).find((cookie) => cookie.name === 'session')?.value;
 	expect(session).toBeTruthy();
-	const api = process.env.DNDOS_API_URL ?? 'http://127.0.0.1:3111';
+	const backend = execFileSync('docker', ['compose', '-p', project, 'port', 'backend', '8080'], {
+		encoding: 'utf8'
+	}).trim();
+	const api = process.env.DNDOS_API_URL ?? `http://${backend}`;
 	const permission = await fetch(`${api}/api/campaigns/${campaignId}/permissions`, {
 		method: 'PUT',
 		headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session}` },

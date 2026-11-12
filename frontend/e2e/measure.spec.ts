@@ -114,7 +114,10 @@ test('DM and player share line and range measurements with map scale and permiss
 	await measure(player, 'Range', dm, 'range');
 	const session = (await dmContext.cookies()).find((cookie) => cookie.name === 'session')?.value;
 	expect(session).toBeTruthy();
-	const api = process.env.DNDOS_API_URL ?? 'http://127.0.0.1:3111';
+	const backend = execFileSync('docker', ['compose', '-p', project, 'port', 'backend', '8080'], {
+		encoding: 'utf8'
+	}).trim();
+	const api = process.env.DNDOS_API_URL ?? `http://${backend}`;
 	const permission = await fetch(`${api}/api/campaigns/${campaignId}/permissions`, {
 		method: 'PUT',
 		headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session}` },
