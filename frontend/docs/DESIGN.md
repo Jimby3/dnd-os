@@ -79,7 +79,7 @@ Keep the bottom right for the zoom cluster and the top right for initiative.
 
 ## Table layout
 
-Target state (task 385). Until it lands, do not add new panels with ad hoc positions.
+Target state (task 386). Until it lands, do not add new panels with ad hoc positions.
 
 - The table page owns placement. It defines regions: top-left, top-center, top-right, left rail, bottom-left, bottom-center, and bottom-right. Each panel renders into one region.
 - Each region holds one panel, or stacks its panels with a gap. Two panels never share a corner by overlap.
