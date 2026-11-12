@@ -64,11 +64,10 @@ function gridPng(width: number, height: number) {
 }
 
 test.afterAll(() => {
-	if (!campaignId) return;
 	compose(
 		'db',
 		['sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'],
-		`DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n`
+		`DELETE FROM campaigns WHERE owner_account_id IN (SELECT id FROM accounts WHERE email IN ('${email}','${playerEmail}'));\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n`
 	);
 });
 

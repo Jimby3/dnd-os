@@ -164,7 +164,7 @@
 	}
 	.stage:focus-visible {
 		box-shadow: var(--focus);
-		outline: none;
+		outline: 2px solid transparent;
 	}
 	.grid {
 		fill: none;

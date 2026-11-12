@@ -425,8 +425,11 @@
 		grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
 		gap: var(--space-1);
 	}
+	/* The − button has its own column, so its hit area never overlaps the die. */
 	.cell {
 		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 1.5rem;
 	}
 	.die {
 		display: flex;
@@ -435,7 +438,7 @@
 		gap: var(--space-1);
 		width: 100%;
 		min-height: var(--tap);
-		padding-inline: var(--space-4);
+		padding-inline: var(--space-1);
 		border-radius: var(--radius-sm);
 		font-weight: 600;
 	}
@@ -443,22 +446,21 @@
 		position: absolute;
 		inset-block-start: 0;
 		inset-inline-end: 0;
-		min-width: 1.3rem;
+		min-width: 1.5rem;
 		padding: 0 var(--space-1);
 		border-radius: 999px;
 		background: var(--accent);
 		color: var(--on-accent);
 		font-size: var(--text-xs);
-		line-height: 1.3rem;
+		line-height: 1.1rem;
 		text-align: center;
 		pointer-events: none;
 	}
 	.minus {
-		position: absolute;
-		inset-block-start: 0;
-		inset-inline-start: 0;
-		width: 1.6rem;
-		height: 1.6rem;
+		grid-column: 2;
+		align-self: end;
+		width: 1.5rem;
+		height: 1.5rem;
 		border: 1px solid var(--line-strong);
 		border-radius: 50%;
 		background: var(--paper-raised);
@@ -628,9 +630,6 @@
 	@media (max-width: 600px) {
 		.dice {
 			--column: 14rem;
-		}
-		.die {
-			padding-inline: var(--space-4) var(--space-1);
 		}
 		.column {
 			bottom: 100%;

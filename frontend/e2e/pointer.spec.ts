@@ -8,7 +8,6 @@ const password = `Task322-${randomUUID()}!`;
 let campaignId = '';
 
 test.afterAll(() => {
-	if (!campaignId) return;
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
 	execFileSync(
 		'docker',
@@ -24,7 +23,7 @@ test.afterAll(() => {
 			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 		],
 		{
-			input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${dmEmail}','${playerEmail}');\n`
+			input: `DELETE FROM campaigns WHERE owner_account_id IN (SELECT id FROM accounts WHERE email IN ('${dmEmail}','${playerEmail}'));\nDELETE FROM accounts WHERE email IN ('${dmEmail}','${playerEmail}');\n`
 		}
 	);
 });
