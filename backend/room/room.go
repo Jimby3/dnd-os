@@ -19,29 +19,33 @@ type Client struct {
 	once        sync.Once
 }
 type request struct {
-	client    *Client
-	msg       *Message
-	perms     *Perms
-	encounter *encounterRequest
-	remove    bool
-	notify    string
+	client *Client
+	msg    *Message
+	perms  *Perms
+	scene  *sceneRequest
+	remove bool
+	notify string
 }
-type EncounterStore interface {
-	CreateEncounter(context.Context, string, string, State) (Encounter, error)
-	OverwriteEncounter(context.Context, string, string, State) error
-	LoadEncounter(context.Context, string, string) (State, error)
+type SceneStore interface {
+	ActiveScene(context.Context, string) (string, error)
+	SetActiveScene(context.Context, string, string) error
+	CreateScene(context.Context, string, string, State) (Scene, error)
+	SaveScene(context.Context, string, string, State) error
+	LoadScene(context.Context, string, string) (State, error)
 }
-type Encounter struct {
+type Scene struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	MapURL    string    `json:"map_url,omitempty"`
+	Active    bool      `json:"active"`
 }
-type encounterRequest struct {
+type sceneRequest struct {
 	action, id, name string
-	result           chan encounterResult
+	result           chan sceneResult
 }
-type encounterResult struct {
+type sceneResult struct {
 	value any
 	err   error
 }
@@ -101,8 +105,8 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			return
 		case req := <-r.requests:
-			if req.encounter != nil {
-				r.handleEncounter(req.encounter, clients)
+			if req.scene != nil {
+				r.handleScene(req.scene, clients)
 				continue
 			}
 			if req.notify != "" {
@@ -315,10 +319,12 @@ func (r *Room) Run(ctx context.Context) {
 		}
 	}
 }
-func (r *Room) Encounter(ctx context.Context, action, id, name string) (any, error) {
-	req := &encounterRequest{action: action, id: id, name: name, result: make(chan encounterResult, 1)}
+
+// Scene runs a scene action inside the room loop. Actions: "create" (blank scene, then switch) and "switch".
+func (r *Room) Scene(ctx context.Context, action, id, name string) (any, error) {
+	req := &sceneRequest{action: action, id: id, name: name, result: make(chan sceneResult, 1)}
 	select {
-	case r.requests <- request{encounter: req}:
+	case r.requests <- request{scene: req}:
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-r.done:
@@ -334,49 +340,83 @@ func (r *Room) Encounter(ctx context.Context, action, id, name string) (any, err
 	}
 }
 
-func (r *Room) handleEncounter(req *encounterRequest, clients map[*Client]bool) {
-	store, ok := r.store.(EncounterStore)
+func (r *Room) handleScene(req *sceneRequest, clients map[*Client]bool) {
+	store, ok := r.store.(SceneStore)
 	if !ok {
-		req.result <- encounterResult{err: errors.New("encounter storage is unavailable")}
+		req.result <- sceneResult{err: errors.New("scene storage is unavailable")}
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	switch req.action {
 	case "create":
-		state := presetState(r.state)
-		value, err := store.CreateEncounter(ctx, r.id, req.name, state)
-		req.result <- encounterResult{value, err}
-	case "overwrite":
-		state := presetState(r.state)
-		err := store.OverwriteEncounter(ctx, r.id, req.id, state)
-		req.result <- encounterResult{err: err}
-	case "load":
-		state, err := store.LoadEncounter(ctx, r.id, req.id)
+		scene, err := store.CreateScene(ctx, r.id, req.name, presetState(Empty()))
 		if err != nil {
-			req.result <- encounterResult{err: err}
+			req.result <- sceneResult{err: err}
 			return
 		}
-		state.Rev = r.state.Rev + 1
-		state.Visibility = nil
-		state.Exploration = nil
-		previous := r.state
-		r.state = state
-		if err = r.save(); err != nil {
-			r.state = previous
-			req.result <- encounterResult{err: err}
+		if err = r.switchScene(ctx, store, scene.ID, clients); err != nil {
+			req.result <- sceneResult{err: err}
 			return
 		}
-		for client := range r.measurements {
-			r.clearMeasurement(client, clients)
-		}
-		for client := range clients {
-			r.snapshot(client)
-		}
-		req.result <- encounterResult{}
+		scene.Active = true
+		req.result <- sceneResult{value: scene}
+	case "switch":
+		req.result <- sceneResult{err: r.switchScene(ctx, store, req.id, clients)}
 	default:
-		req.result <- encounterResult{err: errors.New("unknown encounter action")}
+		req.result <- sceneResult{err: errors.New("unknown scene action")}
 	}
+}
+
+// switchScene saves the live table into the active scene, loads the target, and sends new snapshots.
+// It runs in the room loop, so no change lands between the save and the load.
+func (r *Room) switchScene(ctx context.Context, store SceneStore, id string, clients map[*Client]bool) error {
+	active, err := store.ActiveScene(ctx, r.id)
+	if err != nil {
+		return err
+	}
+	if active == id {
+		return nil
+	}
+	target, err := store.LoadScene(ctx, r.id, id)
+	if err != nil {
+		return err
+	}
+	if active == "" {
+		// No scene holds the live table yet. Keep it in a new scene so the switch loses nothing.
+		for _, name := range []string{"Current table", "Current table (live)", "Current table (saved)"} {
+			var scene Scene
+			if scene, err = store.CreateScene(ctx, r.id, name, presetState(r.state)); err == nil {
+				active = scene.ID
+				break
+			}
+		}
+		if active == "" {
+			return err
+		}
+	} else if err = store.SaveScene(ctx, r.id, active, presetState(r.state)); err != nil {
+		return err
+	}
+	if err = store.SetActiveScene(ctx, r.id, id); err != nil {
+		return err
+	}
+	target.Rev = r.state.Rev + 1
+	target.Visibility = nil
+	target.Exploration = nil
+	previous := r.state
+	r.state = target
+	if err = r.save(); err != nil {
+		r.state = previous
+		_ = store.SetActiveScene(ctx, r.id, active)
+		return err
+	}
+	for client := range r.measurements {
+		r.clearMeasurement(client, clients)
+	}
+	for client := range clients {
+		r.snapshot(client)
+	}
+	return nil
 }
 
 func presetState(state State) State {

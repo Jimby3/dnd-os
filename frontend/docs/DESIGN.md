@@ -84,8 +84,8 @@ Keep the bottom right for the zoom cluster and the top right for initiative.
 | Region | Panel |
 |---|---|
 | `map` (back layer) | `MapCanvas` and the empty-map hint |
-| `topLeft` | Header (back link, status, Encounters, Feedback), encounter presets, player measure tools |
-| `rail` | DM `Rail`. Its drawers open beside it. |
+| `topLeft` | Header (back link, status, Feedback), player measure tools |
+| `rail` | DM `Rail`. Its drawers open beside it, including Scenes. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
 | `topRight` | `TopRightTabs`: Initiative, Chat (unread badge), and Token (DM, when a token is selected) |
 | `bottomLeft` | `DiceDock`. The tray is a popover above the dice button. |
 | `bottomCenter` | `DrawPanel` |

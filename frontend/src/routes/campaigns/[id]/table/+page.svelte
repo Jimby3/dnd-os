@@ -7,7 +7,6 @@
 	import DrawPanel from '#lib/table/DrawPanel.svelte';
 	import Initiative from '#lib/table/Initiative.svelte';
 	import ChatBare from '#lib/table/ChatBare.svelte';
-	import Encounters from '#lib/table/Encounters.svelte';
 	import TableLayout from '#lib/table/TableLayout.svelte';
 	import TopRightTabs from '#lib/table/TopRightTabs.svelte';
 	import TokenMenu from '#lib/table/TokenMenu.svelte';
@@ -23,13 +22,12 @@
 		mode: 'move',
 		shape: 'rect'
 	});
-	let activeTool = $state<'select' | 'pan' | 'fog' | 'tokens' | 'walls' | 'assets' | 'map' | 'measure'>(
-		'select'
-	);
+	let activeTool = $state<
+		'select' | 'pan' | 'fog' | 'tokens' | 'walls' | 'assets' | 'map' | 'measure' | 'scenes'
+	>('select');
 	let measureMode = $state<'none' | 'line' | 'range'>('none');
 	let pen = $state<Pen>({ tool: 'off', color: '#e5484d', width: 4, text: '' });
 	let shownRoll = $state('');
-	let showEncounters = $state(false);
 	// A live roll appears in the dock only after its dice come to rest.
 	let shownRolls = $derived(
 		room.lastRoll && shownRoll !== room.lastRoll.id
@@ -116,20 +114,11 @@
 			<header>
 				<a href="/campaigns/{data.campaign.id}/">← {data.campaign.name}</a><span
 					>{table.connected ? 'Connected' : 'Connecting…'}</span
-				>{#if data.role === 'dm'}<button
-						class="tool"
-						type="button"
-						onclick={() => (showEncounters = !showEncounters)}
-						aria-expanded={showEncounters}>Encounters</button
-					>{/if}<button
-					class="tool"
-					type="button"
-					onclick={() => window.dispatchEvent(new Event('table-feedback'))}>Feedback</button
+				><button class="tool" type="button" onclick={() => window.dispatchEvent(new Event('table-feedback'))}
+					>Feedback</button
 				>
 			</header>
-			{#if data.role === 'dm' && showEncounters}<Encounters
-					campaignId={data.campaign.id}
-				/>{/if}{#if data.role === 'player'}<nav class="measure" aria-label="Measure map">
+			{#if data.role === 'player'}<nav class="measure" aria-label="Measure map">
 					<button
 						class="tool"
 						disabled={room.perms['map.measure'] === false}

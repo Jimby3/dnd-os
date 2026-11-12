@@ -23,6 +23,8 @@ type Map struct {
 	Width       float64 `json:"width"`
 	Height      float64 `json:"height"`
 	Grid        float64 `json:"grid"`
+	GridOffsetX float64 `json:"gridOffsetX"`
+	GridOffsetY float64 `json:"gridOffsetY"`
 	FeetPerGrid float64 `json:"feetPerGrid"`
 	GridVisible bool    `json:"gridVisible"`
 	Snap        bool    `json:"snap"`
@@ -709,7 +711,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		payload = p
 	case "map.set":
 		var m Map
-		if decode(&m) != nil || m.URL == "" || !finite(m.Width) || !finite(m.Height) || !finite(m.Grid) || !finite(m.FeetPerGrid) || m.Width <= 0 || m.Height <= 0 || m.Grid <= 0 || m.FeetPerGrid <= 0 {
+		if decode(&m) != nil || m.URL == "" || !finite(m.Width) || !finite(m.Height) || !finite(m.Grid) || !finite(m.FeetPerGrid) || m.Width <= 0 || m.Height <= 0 || m.Grid <= 0 || m.FeetPerGrid <= 0 || !validOffset(m.GridOffsetX, m.Grid) || !validOffset(m.GridOffsetY, m.Grid) {
 			return Event{}, errors.New("invalid map")
 		}
 		s.Map = &m
@@ -723,14 +725,16 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 		var p struct {
 			Grid        *float64 `json:"grid"`
+			GridOffsetX *float64 `json:"gridOffsetX"`
+			GridOffsetY *float64 `json:"gridOffsetY"`
 			GridVisible *bool    `json:"gridVisible"`
 			Snap        *bool    `json:"snap"`
 		}
-		if decode(&p) != nil || (p.Grid == nil && p.GridVisible == nil && p.Snap == nil) {
+		if decode(&p) != nil || (p.Grid == nil && p.GridOffsetX == nil && p.GridOffsetY == nil && p.GridVisible == nil && p.Snap == nil) {
 			return Event{}, errors.New("invalid map settings")
 		}
 		for key := range value {
-			if key != "grid" && key != "gridVisible" && key != "snap" {
+			if key != "grid" && key != "gridOffsetX" && key != "gridOffsetY" && key != "gridVisible" && key != "snap" {
 				return Event{}, errors.New("invalid map settings")
 			}
 		}
@@ -740,6 +744,18 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 				return Event{}, errors.New("invalid grid size")
 			}
 			m.Grid = *p.Grid
+			// A smaller grid keeps the offset inside one cell unless the message sets it.
+			m.GridOffsetX = math.Mod(m.GridOffsetX, m.Grid)
+			m.GridOffsetY = math.Mod(m.GridOffsetY, m.Grid)
+		}
+		if p.GridOffsetX != nil {
+			m.GridOffsetX = *p.GridOffsetX
+		}
+		if p.GridOffsetY != nil {
+			m.GridOffsetY = *p.GridOffsetY
+		}
+		if !validOffset(m.GridOffsetX, m.Grid) || !validOffset(m.GridOffsetY, m.Grid) {
+			return Event{}, errors.New("invalid grid offset")
 		}
 		if p.GridVisible != nil {
 			m.GridVisible = *p.GridVisible
@@ -813,14 +829,19 @@ func place(m *Map, x, y float64, size int) (float64, float64) {
 	if grid <= 0 {
 		grid = 70
 	}
-	axis := func(v, bound float64) float64 {
+	axis := func(v, bound, offset float64) float64 {
 		half := float64(size) * grid / 2
 		if m.Snap {
-			index := math.Floor((v-half)/grid + .5)
-			index = math.Max(0, math.Min(index, math.Floor((bound-float64(size)*grid)/grid)))
-			return index*grid + half
+			index := math.Floor((v-offset-half)/grid + .5)
+			index = math.Max(0, math.Min(index, math.Floor((bound-offset-float64(size)*grid)/grid)))
+			return offset + index*grid + half
 		}
 		return math.Max(half, math.Min(v, bound-half))
 	}
-	return axis(x, m.Width), axis(y, m.Height)
+	return axis(x, m.Width, m.GridOffsetX), axis(y, m.Height, m.GridOffsetY)
+}
+
+// validOffset reports whether a grid offset is finite and inside one cell.
+func validOffset(offset, grid float64) bool {
+	return finite(offset) && offset >= 0 && offset < grid
 }

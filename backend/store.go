@@ -18,108 +18,145 @@ type Store struct {
 }
 
 var ErrInvalidPermissionOverride = errors.New("permission override account is not a player in this campaign")
-var ErrEncounterNotFound = errors.New("encounter preset not found")
-var ErrEncounterName = errors.New("encounter name must contain 1 to 100 characters")
-var ErrEncounterExists = errors.New("an encounter with this name already exists")
+var ErrSceneNotFound = errors.New("scene not found")
+var ErrSceneName = errors.New("scene name must contain 1 to 100 characters")
+var ErrSceneExists = errors.New("a scene with this name already exists")
+var ErrSceneActive = errors.New("the active scene cannot be deleted")
 
-type EncounterPreset = room.Encounter
-
-func validEncounterName(name string) (string, error) {
+func validSceneName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 100 {
-		return "", ErrEncounterName
+		return "", ErrSceneName
 	}
 	return name, nil
 }
 
-func encounterError(err error) error {
+func sceneError(err error) error {
 	if err == nil {
 		return nil
 	}
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "encounter_presets_campaign_id_name_key" {
-		return ErrEncounterExists
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "scenes_campaign_id_name_key" {
+		return ErrSceneExists
 	}
 	return err
 }
 
-func (s *Store) ListEncounters(ctx context.Context, campaignID string) ([]EncounterPreset, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id::text,name,created_at,updated_at FROM encounter_presets WHERE campaign_id=$1 ORDER BY created_at,id`, campaignID)
+func (s *Store) ListScenes(ctx context.Context, campaignID string) ([]room.Scene, error) {
+	rows, err := s.pool.Query(ctx, `SELECT s.id::text,s.name,s.created_at,s.updated_at,COALESCE(s.state->'map'->>'url',''),c.active_scene_id=s.id
+		FROM scenes s JOIN campaigns c ON c.id=s.campaign_id WHERE s.campaign_id=$1 ORDER BY s.created_at,s.id`, campaignID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []EncounterPreset{}
+	items := []room.Scene{}
 	for rows.Next() {
-		var item EncounterPreset
-		if err := rows.Scan(&item.ID, &item.Name, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		var item room.Scene
+		var active *bool
+		if err := rows.Scan(&item.ID, &item.Name, &item.CreatedAt, &item.UpdatedAt, &item.MapURL, &active); err != nil {
 			return nil, err
 		}
+		item.Active = active != nil && *active
 		items = append(items, item)
 	}
 	return items, rows.Err()
 }
 
-func (s *Store) CreateEncounter(ctx context.Context, campaignID, name string, state room.State) (EncounterPreset, error) {
-	name, err := validEncounterName(name)
+func (s *Store) CreateScene(ctx context.Context, campaignID, name string, state room.State) (room.Scene, error) {
+	name, err := validSceneName(name)
 	if err != nil {
-		return EncounterPreset{}, err
+		return room.Scene{}, err
 	}
 	data, err := json.Marshal(state)
 	if err != nil {
-		return EncounterPreset{}, err
+		return room.Scene{}, err
 	}
-	var item EncounterPreset
-	err = s.pool.QueryRow(ctx, `INSERT INTO encounter_presets(campaign_id,name,state) VALUES($1,$2,$3) RETURNING id::text,name,created_at,updated_at`, campaignID, name, data).Scan(&item.ID, &item.Name, &item.CreatedAt, &item.UpdatedAt)
-	return item, encounterError(err)
+	var item room.Scene
+	err = s.pool.QueryRow(ctx, `INSERT INTO scenes(campaign_id,name,state) VALUES($1,$2,$3) RETURNING id::text,name,created_at,updated_at`, campaignID, name, data).Scan(&item.ID, &item.Name, &item.CreatedAt, &item.UpdatedAt)
+	return item, sceneError(err)
 }
 
-func (s *Store) OverwriteEncounter(ctx context.Context, campaignID, id string, state room.State) error {
+func (s *Store) SaveScene(ctx context.Context, campaignID, id string, state room.State) error {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
-	tag, err := s.pool.Exec(ctx, `UPDATE encounter_presets SET state=$3,updated_at=now() WHERE campaign_id=$1 AND id=$2`, campaignID, id, data)
+	tag, err := s.pool.Exec(ctx, `UPDATE scenes SET state=$3,updated_at=now() WHERE campaign_id=$1 AND id=$2`, campaignID, id, data)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return ErrEncounterNotFound
+		return ErrSceneNotFound
 	}
 	return nil
 }
 
-func (s *Store) RenameEncounter(ctx context.Context, campaignID, id, name string) error {
-	name, err := validEncounterName(name)
+func (s *Store) RenameScene(ctx context.Context, campaignID, id, name string) error {
+	name, err := validSceneName(name)
 	if err != nil {
 		return err
 	}
-	tag, err := s.pool.Exec(ctx, `UPDATE encounter_presets SET name=$3,updated_at=now() WHERE campaign_id=$1 AND id=$2`, campaignID, id, name)
+	tag, err := s.pool.Exec(ctx, `UPDATE scenes SET name=$3,updated_at=now() WHERE campaign_id=$1 AND id=$2`, campaignID, id, name)
 	if err != nil {
-		return encounterError(err)
+		return sceneError(err)
 	}
 	if tag.RowsAffected() == 0 {
-		return ErrEncounterNotFound
+		return ErrSceneNotFound
 	}
 	return nil
 }
 
-func (s *Store) DeleteEncounter(ctx context.Context, campaignID, id string) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM encounter_presets WHERE campaign_id=$1 AND id=$2`, campaignID, id)
+func (s *Store) DeleteScene(ctx context.Context, campaignID, id string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM scenes s WHERE s.campaign_id=$1 AND s.id=$2
+		AND NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.id=s.campaign_id AND c.active_scene_id=s.id)`, campaignID, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() > 0 {
+		return nil
+	}
+	var exists bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM scenes WHERE campaign_id=$1 AND id=$2)`, campaignID, id).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return ErrSceneActive
+	}
+	return ErrSceneNotFound
+}
+
+// ActiveScene returns the campaign's active scene id, or "" when none is set.
+func (s *Store) ActiveScene(ctx context.Context, campaignID string) (string, error) {
+	var id *string
+	if err := s.pool.QueryRow(ctx, `SELECT active_scene_id::text FROM campaigns WHERE id=$1`, campaignID).Scan(&id); err != nil {
+		return "", err
+	}
+	if id == nil {
+		return "", nil
+	}
+	return *id, nil
+}
+
+func (s *Store) SetActiveScene(ctx context.Context, campaignID, id string) error {
+	var arg any
+	if id != "" {
+		arg = id
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE campaigns SET active_scene_id=$2 WHERE id=$1`, campaignID, arg)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return ErrEncounterNotFound
+		return ErrSceneNotFound
 	}
 	return nil
 }
 
-func (s *Store) LoadEncounter(ctx context.Context, campaignID, id string) (room.State, error) {
+func (s *Store) LoadScene(ctx context.Context, campaignID, id string) (room.State, error) {
 	var data []byte
-	err := s.pool.QueryRow(ctx, `SELECT state FROM encounter_presets WHERE campaign_id=$1 AND id=$2`, campaignID, id).Scan(&data)
+	err := s.pool.QueryRow(ctx, `SELECT state FROM scenes WHERE campaign_id=$1 AND id=$2`, campaignID, id).Scan(&data)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return room.State{}, ErrEncounterNotFound
+		return room.State{}, ErrSceneNotFound
 	}
 	if err != nil {
 		return room.State{}, err
@@ -127,24 +164,6 @@ func (s *Store) LoadEncounter(ctx context.Context, campaignID, id string) (room.
 	var state room.State
 	if err = json.Unmarshal(data, &state); err != nil {
 		return room.State{}, err
-	}
-	if state.Tokens == nil {
-		state.Tokens = map[string]room.Token{}
-	}
-	if state.Fog == nil {
-		state.Fog = []room.Fog{}
-	}
-	if state.Drawings == nil {
-		state.Drawings = []room.Drawing{}
-	}
-	if state.Walls == nil {
-		state.Walls = []room.Wall{}
-	}
-	if state.Explored == nil {
-		state.Explored = map[string]map[string]bool{}
-	}
-	if state.Assets == nil {
-		state.Assets = map[string]room.AssetPlacement{}
 	}
 	return state, nil
 }

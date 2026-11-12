@@ -4,6 +4,8 @@ export type MapData = {
 	width: number;
 	height: number;
 	grid: number;
+	gridOffsetX?: number;
+	gridOffsetY?: number;
 	feetPerGrid: number;
 	gridVisible?: boolean;
 	snap?: boolean;
@@ -186,6 +188,8 @@ const mapDefaults = (map: MapData | null | undefined): MapData | null =>
 		? {
 				...map,
 				feetPerGrid: map.feetPerGrid ?? 5,
+				gridOffsetX: map.gridOffsetX ?? 0,
+				gridOffsetY: map.gridOffsetY ?? 0,
 				gridVisible: map.gridVisible ?? true,
 				snap: map.snap ?? true
 			}

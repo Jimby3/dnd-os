@@ -108,27 +108,27 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(player.getByLabel('Dungeon master tools')).toHaveCount(0);
 	await navigate(dm, `/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible({ timeout: 15000 });
-	await dm.getByRole('button', { name: 'Encounters' }).click();
-	await expect(dm.getByRole('region', { name: 'Encounter presets' })).toBeVisible();
-	await expect(player.getByRole('region', { name: 'Encounter presets' })).toHaveCount(0);
+	await dm.getByRole('button', { name: 'Scenes', exact: true }).click();
+	const scenes = dm.getByRole('region', { name: 'Scenes' });
+	await expect(scenes).toBeVisible();
+	await expect(player.getByRole('region', { name: 'Scenes' })).toHaveCount(0);
 	expect(
-		await player.evaluate(async (id) => (await fetch(`/api/campaigns/${id}/encounters`)).status, campaignId)
+		await player.evaluate(async (id) => (await fetch(`/api/campaigns/${id}/scenes`)).status, campaignId)
 	).toBe(403);
-	const presets = dm.getByRole('region', { name: 'Encounter presets' });
-	await presets.getByLabel('Encounter name').fill('Empty table');
-	await presets.getByRole('button', { name: 'Save as new' }).click();
-	await expect(presets.getByLabel('Saved encounter')).toHaveValue(/.+/);
-	await presets.getByRole('button', { name: 'Overwrite' }).click();
-	await presets.getByLabel('Encounter name').fill('Empty preset');
-	await presets.getByRole('button', { name: 'Rename' }).click();
-	await expect(presets.getByLabel('Saved encounter')).toContainText('Empty preset');
-	await presets.getByLabel('Encounter name').fill('Delete me');
-	await presets.getByRole('button', { name: 'Save as new' }).click();
-	await presets.getByLabel('Saved encounter').selectOption({ label: 'Delete me' });
-	await presets.getByRole('button', { name: 'Delete' }).click();
-	await expect(presets.getByLabel('Saved encounter')).not.toContainText('Delete me');
-	await presets.getByLabel('Saved encounter').selectOption({ label: 'Empty preset' });
-	await dm.getByRole('button', { name: 'Encounters' }).click();
+	await scenes.getByLabel('New scene name').fill('Second room');
+	await scenes.getByRole('button', { name: 'New scene' }).click();
+	await expect(scenes.getByRole('button', { name: /Second room/ })).toBeDisabled();
+	await expect(scenes.getByRole('button', { name: /Current table/ })).toBeEnabled();
+	await scenes.getByRole('button', { name: /Current table/ }).click();
+	await expect(scenes.getByRole('button', { name: /Second room/ })).toBeEnabled();
+	await scenes
+		.getByRole('listitem')
+		.filter({ hasText: 'Second room' })
+		.getByRole('button', { name: 'Delete' })
+		.click();
+	await scenes.getByRole('button', { name: 'Delete scene' }).click();
+	await expect(scenes.getByRole('button', { name: /Second room/ })).toHaveCount(0);
+	await dm.getByRole('button', { name: 'Scenes', exact: true }).click();
 	await dm.getByRole('main').getByRole('button', { name: 'Feedback' }).click();
 	await expect(dm.getByRole('dialog', { name: 'Send feedback' })).toBeVisible();
 	await dm.getByRole('button', { name: 'Close feedback' }).click();
@@ -170,11 +170,6 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.mouse.up();
 	await expect(dm.getByRole('button', { name: 'Reveal rect 1', exact: true })).toBeVisible();
 	await expect(player.getByText(/Hero at/)).toBeVisible();
-	await dm.getByRole('button', { name: 'Encounters' }).click();
-	await presets.getByLabel('Encounter name').fill('Hero scene');
-	await presets.getByRole('button', { name: 'Save as new' }).click();
-	await presets.getByLabel('Saved encounter').selectOption({ label: 'Hero scene' });
-	await dm.getByRole('button', { name: 'Encounters' }).click();
 	await dm.getByRole('button', { name: 'Select', exact: true }).click();
 	await dm.mouse.click(mapOriginX + 735 * scale, mapOriginY + 455 * scale);
 	await expect(dm.getByRole('button', { name: 'Change image' })).toBeVisible();
@@ -482,13 +477,14 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(player.getByRole('alert')).toContainText('permission denied: combat');
 	const axe = await new AxeBuilder({ page: dm }).analyze();
 	expect(axe.violations).toEqual([]);
-	await dm.getByRole('button', { name: 'Encounters' }).click();
-	await presets.getByLabel('Saved encounter').selectOption({ label: 'Hero scene' });
-	await presets.getByRole('button', { name: 'Load' }).click();
+	await dm.getByRole('button', { name: 'Scenes', exact: true }).click();
+	await scenes.getByLabel('New scene name').fill('Blank scene');
+	await scenes.getByRole('button', { name: 'New scene' }).click();
+	await expect(dm.getByText(/Rogue at/)).toHaveCount(0);
+	await scenes.getByRole('button', { name: /Current table/ }).click();
 	await expect(dm.getByText('Map loaded')).toBeAttached();
 	await expect(player.getByText('Map loaded')).toBeAttached();
-	await expect(dm.getByText(/Hero at/)).toBeVisible();
-	await expect(player.getByText(/Hero at/)).toBeVisible();
+	await expect(dm.getByText(/Rogue at/)).toBeVisible();
 	await expect(player.getByText(/Rogue at/)).toHaveCount(0);
 	for (const page of [dm, player]) await page.setViewportSize({ width: 1400, height: 860 });
 	await dm.screenshot({ path: test.info().outputPath('table-dm-desktop.png') });

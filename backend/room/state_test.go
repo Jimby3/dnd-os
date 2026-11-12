@@ -428,3 +428,45 @@ func TestDrawings(t *testing.T) {
 		t.Fatalf("map.set did not clear: %v %v", err, s.Drawings)
 	}
 }
+
+func TestGridOffsetSnapMeasureAndSettings(t *testing.T) {
+	s := Empty()
+	apply := func(kind, data string) error {
+		_, err := Apply(&s, DM, "dm", Message{Type: kind, Payload: json.RawMessage(data)})
+		return err
+	}
+	if err := apply("map.set", `{"url":"m","width":200,"height":200,"grid":20,"gridOffsetX":5,"gridOffsetY":10}`); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{`"gridOffsetX":20`, `"gridOffsetX":-1`, `"gridOffsetY":1e999`} {
+		if err := apply("map.set", `{"url":"m","width":200,"height":200,"grid":20,`+bad+`}`); err == nil {
+			t.Fatalf("accepted map offset %s", bad)
+		}
+	}
+	x, y := place(s.Map, 52, 61, 1)
+	if x != 55 || y != 60 {
+		t.Fatalf("snap with offset = %v,%v want 55,60", x, y)
+	}
+	m, err := CalculateMeasurement(*s.Map, "line", "id", "owner", [][2]float64{{27, 32}, {67, 32}})
+	if err != nil || m.Points[0] != [2]float64{35, 40} || m.Points[1] != [2]float64{75, 40} || m.Feet != 10 {
+		t.Fatalf("measure with offset = %+v err=%v", m, err)
+	}
+	s.Fog = []Fog{{ID: "f", Mode: "hide", Shape: "rect"}}
+	s.Walls = []Wall{{ID: "w", X1: 1, Y1: 1, X2: 2, Y2: 2}}
+	if err := apply("map.settings", `{"gridOffsetX":8,"gridOffsetY":2}`); err != nil {
+		t.Fatal(err)
+	}
+	if s.Map.GridOffsetX != 8 || s.Map.GridOffsetY != 2 || len(s.Fog) != 1 || len(s.Walls) != 1 {
+		t.Fatalf("settings lost state: %+v", s)
+	}
+	if err := apply("map.settings", `{"gridOffsetX":20}`); err == nil {
+		t.Fatal("accepted offset equal to grid")
+	}
+	if err := apply("map.settings", `{"grid":6}`); err != nil || s.Map.GridOffsetX != 2 || s.Map.GridOffsetY != 2 {
+		t.Fatalf("shrinking grid must wrap offsets: %+v err=%v", s.Map, err)
+	}
+	var old Map
+	if err := json.Unmarshal([]byte(`{"url":"o","width":10,"height":10,"grid":5}`), &old); err != nil || old.GridOffsetX != 0 || old.GridOffsetY != 0 {
+		t.Fatalf("old map offset = %+v err=%v", old, err)
+	}
+}

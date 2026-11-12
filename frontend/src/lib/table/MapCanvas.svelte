@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
+	import { lines } from './gridAlign';
 	import { newId, topFogAt, type Pen, type State } from './state';
 	let {
 		pen,
@@ -367,12 +368,12 @@
 		}
 	}
 	async function loadMap(map: NonNullable<State['map']>) {
-		const key = `${map.url}:${map.width}:${map.height}:${map.grid}:${map.gridVisible}`;
+		const key = `${map.url}:${map.width}:${map.height}:${map.grid}:${map.gridOffsetX}:${map.gridOffsetY}:${map.gridVisible}`;
 		try {
 			const texture = (await PIXI.Assets.load(textureSource(map.url))) as Pixi.Texture;
 			if (
 				key !==
-				`${room.map?.url}:${room.map?.width}:${room.map?.height}:${room.map?.grid}:${room.map?.gridVisible}`
+				`${room.map?.url}:${room.map?.width}:${room.map?.height}:${room.map?.grid}:${room.map?.gridOffsetX}:${room.map?.gridOffsetY}:${room.map?.gridVisible}`
 			)
 				return;
 			mapLayer.removeChildren().forEach((child) => child.destroy());
@@ -383,8 +384,10 @@
 			const grid = new PIXI.Graphics();
 			const gridSize = map.grid > 0 ? map.grid : 70;
 			if (map.gridVisible !== false) {
-				for (let x = 0; x <= map.width; x += gridSize) grid.moveTo(x, 0).lineTo(x, map.height);
-				for (let y = 0; y <= map.height; y += gridSize) grid.moveTo(0, y).lineTo(map.width, y);
+				for (const x of lines(map.width, gridSize, map.gridOffsetX ?? 0))
+					grid.moveTo(x, 0).lineTo(x, map.height);
+				for (const y of lines(map.height, gridSize, map.gridOffsetY ?? 0))
+					grid.moveTo(0, y).lineTo(map.width, y);
 			}
 			grid.stroke({ color: 0x09111a, alpha: 0.35, width: 1 });
 			mapLayer.addChild(grid);
@@ -670,7 +673,16 @@
 			const clearPreview = () =>
 				previewLayer.removeChildren().forEach((child) => child.destroy({ children: true }));
 			previewEvent = async (e: Event) => {
-				const d = (e as CustomEvent<{ url: string; width: number; height: number; grid: number }>).detail,
+				const d = (
+						e as CustomEvent<{
+							url: string;
+							width: number;
+							height: number;
+							grid: number;
+							gridOffsetX?: number;
+							gridOffsetY?: number;
+						}>
+					).detail,
 					key = JSON.stringify(d);
 				currentPreviewKey = key;
 				try {
@@ -684,8 +696,10 @@
 					image.alpha = 0.75;
 					previewLayer.addChild(image);
 					const grid = new PIXI.Graphics();
-					for (let x = 0; x <= d.width; x += Math.max(1, d.grid)) grid.moveTo(x, 0).lineTo(x, d.height);
-					for (let y = 0; y <= d.height; y += Math.max(1, d.grid)) grid.moveTo(0, y).lineTo(d.width, y);
+					for (const x of lines(d.width, Math.max(1, d.grid), d.gridOffsetX ?? 0))
+						grid.moveTo(x, 0).lineTo(x, d.height);
+					for (const y of lines(d.height, Math.max(1, d.grid), d.gridOffsetY ?? 0))
+						grid.moveTo(0, y).lineTo(d.width, y);
 					grid.stroke({ color: 0xffd166, alpha: 0.75, width: 2 });
 					previewLayer.addChild(grid);
 					zoom = Math.min(app.screen.width / d.width, app.screen.height / d.height) * 0.96;
@@ -817,7 +831,11 @@
 			measurements = room.measurements;
 		if (ready) {
 			const map = room.map;
-			if (map && renderedMap !== `${map.url}:${map.width}:${map.height}:${map.grid}:${map.gridVisible}`)
+			if (
+				map &&
+				renderedMap !==
+					`${map.url}:${map.width}:${map.height}:${map.grid}:${map.gridOffsetX}:${map.gridOffsetY}:${map.gridVisible}`
+			)
 				void loadMap(map);
 			drawFog();
 			drawInk();

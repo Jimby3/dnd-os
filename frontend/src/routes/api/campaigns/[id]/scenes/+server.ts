@@ -7,7 +7,7 @@ function headers(token: string | undefined): Record<string, string> {
 }
 
 export const GET: RequestHandler = async ({ params, cookies }) => {
-	const response = await fetch(`${backend}/api/campaigns/${params.id}/encounters`, {
+	const response = await fetch(`${backend}/api/campaigns/${params.id}/scenes`, {
 		headers: headers(cookies.get('session'))
 	});
 	return new Response(response.body, {
@@ -17,7 +17,7 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 };
 
 export const POST: RequestHandler = async ({ params, cookies, request }) => {
-	const response = await fetch(`${backend}/api/campaigns/${params.id}/encounters`, {
+	const response = await fetch(`${backend}/api/campaigns/${params.id}/scenes`, {
 		method: 'POST',
 		headers: { ...headers(cookies.get('session')), 'Content-Type': 'application/json' },
 		body: await request.text()

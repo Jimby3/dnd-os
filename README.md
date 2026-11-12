@@ -53,6 +53,11 @@ grid spacing without replacing the map. Tokens, props, and spell effects use
 square sizes in grid squares. The DM can resize a selected object in the rail.
 The server keeps each object inside the map and sends its accepted position to
 all viewers. Existing maps start with the grid and snapping on.
+The DM uploads a map (up to 25 MiB) from the Map drawer or by dropping an image
+on the table. The Align grid tool sets cell size and grid offset from a box
+drawn over printed cells. The Scenes drawer saves and switches whole tables.
+A scene keeps the map, tokens, fog, walls, drawings, combat, and exploration.
+Migration 011 turns encounter presets into scenes.
 The initiative tracker syncs turns and conditions with players in real time.
 
 ## Apply database migrations

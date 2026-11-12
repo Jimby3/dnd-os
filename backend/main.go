@@ -79,12 +79,11 @@ func main() {
 	mux.HandleFunc("POST /api/campaigns/{id}/invites", a.createInvite)
 	mux.HandleFunc("GET /api/campaigns/{id}/assets", a.assets)
 	mux.HandleFunc("POST /api/campaigns/{id}/assets", a.assets)
-	mux.HandleFunc("GET /api/campaigns/{id}/encounters", a.encounters)
-	mux.HandleFunc("POST /api/campaigns/{id}/encounters", a.encounters)
-	mux.HandleFunc("PUT /api/campaigns/{id}/encounters/{encounter}", a.encounter)
-	mux.HandleFunc("PATCH /api/campaigns/{id}/encounters/{encounter}", a.encounter)
-	mux.HandleFunc("DELETE /api/campaigns/{id}/encounters/{encounter}", a.encounter)
-	mux.HandleFunc("POST /api/campaigns/{id}/encounters/{encounter}/load", a.encounter)
+	mux.HandleFunc("GET /api/campaigns/{id}/scenes", a.scenes)
+	mux.HandleFunc("POST /api/campaigns/{id}/scenes", a.scenes)
+	mux.HandleFunc("PATCH /api/campaigns/{id}/scenes/{scene}", a.scene)
+	mux.HandleFunc("DELETE /api/campaigns/{id}/scenes/{scene}", a.scene)
+	mux.HandleFunc("POST /api/campaigns/{id}/scenes/{scene}/switch", a.scene)
 	mux.HandleFunc("GET /api/campaigns/{id}/quests", a.quests)
 	mux.HandleFunc("POST /api/campaigns/{id}/quests", a.quests)
 	mux.HandleFunc("PATCH /api/campaigns/{id}/quests/{quest}", a.quest)
@@ -103,7 +102,7 @@ func main() {
 	mux.HandleFunc("POST /api/invites/{token}/join", a.joinInvite)
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }
-func (a *app) encounterDM(w http.ResponseWriter, r *http.Request) (Account, bool) {
+func (a *app) sceneDM(w http.ResponseWriter, r *http.Request) (Account, bool) {
 	u, ok := a.account(w, r)
 	if !ok {
 		return Account{}, false
@@ -115,30 +114,30 @@ func (a *app) encounterDM(w http.ResponseWriter, r *http.Request) (Account, bool
 	}
 	return u, true
 }
-func encounterStatus(err error) int {
+func sceneStatus(err error) int {
 	switch {
-	case errors.Is(err, ErrEncounterName):
+	case errors.Is(err, ErrSceneName):
 		return http.StatusBadRequest
-	case errors.Is(err, ErrEncounterNotFound):
+	case errors.Is(err, ErrSceneNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, ErrEncounterExists):
+	case errors.Is(err, ErrSceneExists), errors.Is(err, ErrSceneActive):
 		return http.StatusConflict
 	default:
 		return http.StatusInternalServerError
 	}
 }
-func (a *app) encounters(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.encounterDM(w, r); !ok {
+func (a *app) scenes(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.sceneDM(w, r); !ok {
 		return
 	}
 	campaignID := r.PathValue("id")
 	if r.Method == http.MethodGet {
-		items, err := a.store.ListEncounters(r.Context(), campaignID)
+		items, err := a.store.ListScenes(r.Context(), campaignID)
 		if err != nil {
-			writeJSON(w, 500, map[string]string{"error": "could not list encounter presets"})
+			writeJSON(w, 500, map[string]string{"error": "could not list scenes"})
 			return
 		}
-		writeJSON(w, 200, map[string]any{"encounters": items})
+		writeJSON(w, 200, map[string]any{"scenes": items})
 		return
 	}
 	var in struct {
@@ -153,29 +152,19 @@ func (a *app) encounters(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "could not load live room"})
 		return
 	}
-	value, err := rm.Encounter(r.Context(), "create", "", in.Name)
+	value, err := rm.Scene(r.Context(), "create", "", in.Name)
 	if err != nil {
-		writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
+		writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
 		return
 	}
 	writeJSON(w, 201, value)
 }
-func (a *app) encounter(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.encounterDM(w, r); !ok {
+func (a *app) scene(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.sceneDM(w, r); !ok {
 		return
 	}
-	campaignID, id := r.PathValue("id"), r.PathValue("encounter")
+	campaignID, id := r.PathValue("id"), r.PathValue("scene")
 	switch r.Method {
-	case http.MethodPut:
-		rm, err := a.hub.Get(r.Context(), campaignID)
-		if err == nil {
-			_, err = rm.Encounter(r.Context(), "overwrite", id, "")
-		}
-		if err != nil {
-			writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, 200, map[string]bool{"ok": true})
 	case http.MethodPatch:
 		var in struct {
 			Name string `json:"name"`
@@ -184,26 +173,24 @@ func (a *app) encounter(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "invalid request"})
 			return
 		}
-		err := a.store.RenameEncounter(r.Context(), campaignID, id, in.Name)
-		if err != nil {
-			writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
+		if err := a.store.RenameScene(r.Context(), campaignID, id, in.Name); err != nil {
+			writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
 			return
 		}
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	case http.MethodDelete:
-		err := a.store.DeleteEncounter(r.Context(), campaignID, id)
-		if err != nil {
-			writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
+		if err := a.store.DeleteScene(r.Context(), campaignID, id); err != nil {
+			writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
 			return
 		}
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	case http.MethodPost:
 		rm, err := a.hub.Get(r.Context(), campaignID)
 		if err == nil {
-			_, err = rm.Encounter(r.Context(), "load", id, "")
+			_, err = rm.Scene(r.Context(), "switch", id, "")
 		}
 		if err != nil {
-			writeJSON(w, encounterStatus(err), map[string]string{"error": err.Error()})
+			writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
 			return
 		}
 		writeJSON(w, 200, map[string]bool{"ok": true})

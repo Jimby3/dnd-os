@@ -1,8 +1,22 @@
 <script lang="ts">
-	import { Map, MousePointer2, Move, Eye, Users, Plus, Trash2, Library, Ruler } from '@lucide/svelte';
+	import {
+		Clapperboard,
+		Map,
+		MousePointer2,
+		Move,
+		Eye,
+		Users,
+		Plus,
+		Trash2,
+		Library,
+		Ruler
+	} from '@lucide/svelte';
+	import Scenes from './Scenes.svelte';
+	import GridAlign from './GridAlign.svelte';
+	import type { GridFit } from './gridAlign';
 	import { newId, fogLabel, type AssetPlacement, type Fog, type MapData, type Token } from './state';
 	import { filterAssets, type LibraryAsset } from './assets';
-	type Tool = 'select' | 'pan' | 'fog' | 'tokens' | 'walls' | 'assets' | 'map' | 'measure';
+	type Tool = 'select' | 'pan' | 'fog' | 'tokens' | 'walls' | 'assets' | 'map' | 'measure' | 'scenes';
 	type FogMode = 'reveal' | 'hide';
 	type FogShape = 'rect' | 'poly';
 	let {
@@ -55,17 +69,22 @@
 	let mapURL = $state('/maps/ashen-keep.svg'),
 		mapAsset = $state<{ id: string; url: string } | null>(null),
 		grid = $state(70),
+		gridOffsetX = $state(0),
+		gridOffsetY = $state(0),
+		aligning = $state<'new' | 'live' | null>(null),
+		uploading = $state(false),
 		feetPerGrid = $state(5),
 		feetDirty = $state(false),
 		tokenName = $state(''),
 		image = $state('/tokens/knight.svg'),
 		notice = $state('');
+	let mapFile = $state<HTMLInputElement>();
 	let showConfirm = $state(false);
 	let showClearConfirm = $state(false);
 	let selectedPlacementId = $state<string | null>(null);
 	let selectedToken = $derived(tokens.find((token) => token.id === selectedId));
 	let selectedPlacement = $derived(placements.find((item) => item.id === selectedPlacementId));
-	let previewData: { url: string; width: number; height: number } | null = null;
+	let previewData = $state.raw<{ url: string; width: number; height: number } | null>(null);
 	let previewRequest: {
 		url: string;
 		promise: Promise<{ url: string; width: number; height: number } | null>;
@@ -112,6 +131,8 @@
 				width: dimensions.width,
 				height: dimensions.height,
 				grid: Number(grid),
+				gridOffsetX,
+				gridOffsetY,
 				feetPerGrid: Number(feetPerGrid)
 			});
 			window.dispatchEvent(new Event('table-map-preview-clear'));
@@ -160,7 +181,9 @@
 		const show = (data: { url: string; width: number; height: number }) => {
 			if (mapURL === url)
 				window.dispatchEvent(
-					new CustomEvent('table-map-preview', { detail: { ...data, grid: Number(grid) } })
+					new CustomEvent('table-map-preview', {
+						detail: { ...data, grid: Number(grid), gridOffsetX, gridOffsetY }
+					})
 				);
 		};
 		if (previewData?.url === url) {
@@ -224,10 +247,52 @@
 		notice = 'Asset uploaded';
 		await loadAssets();
 	}
+	// A new map image starts with the grid at offset 0.
+	function pickMap(url: string, asset: { id: string; url: string } | null = null) {
+		mapURL = url;
+		mapAsset = asset;
+		gridOffsetX = 0;
+		gridOffsetY = 0;
+	}
+	async function uploadMap(picked: File) {
+		uploading = true;
+		notice = '';
+		try {
+			const form = new FormData();
+			form.set('file', picked);
+			form.set('name', picked.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Map');
+			form.set('kind', 'map');
+			form.set('visibility', 'shared');
+			const r = await fetch(`/api/campaigns/${campaign}/assets`, { method: 'POST', body: form });
+			if (!r.ok) {
+				notice = await errorText(r, 'Map upload failed');
+				return;
+			}
+			const created = await r.json();
+			const url = `/api/assets/${created.id}/image?campaign=${campaign}`;
+			pickMap(url, { id: created.id, url });
+			choose('map');
+			if (await previewMap()) aligning = 'new';
+			else notice = 'The uploaded image could not be read';
+		} finally {
+			uploading = false;
+		}
+	}
+	function applyAlign(fit: GridFit) {
+		if (aligning === 'live') {
+			send('map.settings', { grid: fit.grid, gridOffsetX: fit.offsetX, gridOffsetY: fit.offsetY });
+			notice = 'Grid aligned';
+		} else {
+			grid = fit.grid;
+			gridOffsetX = fit.offsetX;
+			gridOffsetY = fit.offsetY;
+			void previewMap();
+		}
+		aligning = null;
+	}
 	function use(asset: LibraryAsset) {
 		if (asset.kind === 'map') {
-			mapURL = asset.image_url;
-			mapAsset = { id: asset.id, url: asset.image_url };
+			pickMap(asset.image_url, { id: asset.id, url: asset.image_url });
 			choose('map');
 		} else if (asset.kind === 'token') addToken(asset.name, asset.image_url, asset.id);
 		else send('asset.add', { id: newId(), asset_id: asset.id, ...centerCell(), size: 1 });
@@ -268,7 +333,11 @@
 			><Library /></button
 		>
 		<button aria-label="Map" aria-pressed={active === 'map'} onclick={() => choose('map')}><Map /></button>
+		<button aria-label="Scenes" aria-pressed={active === 'scenes'} onclick={() => choose('scenes')}
+			><Clapperboard /></button
+		>
 	</nav>
+	{#if active === 'scenes'}<Scenes campaignId={campaign} />{/if}
 	{#if active === 'measure'}<section aria-label="Measure tools">
 			<h2>Measure</h2>
 			<div class="row">
@@ -443,7 +512,11 @@
 						value={map.grid || 70}
 						onchange={(e) => send('map.settings', { grid: e.currentTarget.valueAsNumber })}
 					/></label
-				>{/if}{#if showConfirm}<div class="confirm" role="alertdialog" aria-label="Confirm map change">
+				><button onclick={() => (aligning = 'live')}>Align grid</button>{/if}{#if showConfirm}<div
+					class="confirm"
+					role="alertdialog"
+					aria-label="Confirm map change"
+				>
 					<p>Changing the map clears fog, walls, explored areas, and drawings. Tokens stay.</p>
 					<button
 						onclick={() => {
@@ -456,12 +529,35 @@
 						aria-label="Choose {src.split('/').at(-1)}"
 						aria-pressed={mapURL === src}
 						onclick={() => {
-							mapURL = src;
+							pickMap(src);
 							void previewMap();
 						}}><img {src} alt="" /></button
 					>{/each}
 			</div>
-			<label>Map URL<input bind:value={mapURL} oninput={() => void previewMap()} /></label><label
+			<button disabled={uploading} onclick={() => mapFile?.click()}
+				>{uploading ? 'Uploading…' : 'Upload map'}</button
+			><input
+				bind:this={mapFile}
+				class="hidden"
+				type="file"
+				accept="image/png,image/jpeg,image/webp"
+				aria-label="Map image file"
+				onchange={(e) => {
+					const picked = e.currentTarget.files?.[0];
+					e.currentTarget.value = '';
+					if (picked) void uploadMap(picked);
+				}}
+			/><label
+				>Map URL<input
+					bind:value={mapURL}
+					oninput={() => {
+						mapAsset = null;
+						gridOffsetX = 0;
+						gridOffsetY = 0;
+						void previewMap();
+					}}
+				/></label
+			><label
 				>Grid size<input type="number" min="1" bind:value={grid} oninput={() => void previewMap()} /></label
 			><label
 				>Feet per grid square<input
@@ -471,10 +567,44 @@
 					bind:value={feetPerGrid}
 					oninput={() => (feetDirty = true)}
 				/></label
+			><button disabled={!previewData || previewData.url !== mapURL} onclick={() => (aligning = 'new')}
+				>Align grid</button
 			><button onclick={applyMap}>Apply map</button>
 		</section>{/if}
 	{#if notice}<small role="status">{notice}</small>{/if}
+	{#if aligning === 'live' && map}<GridAlign
+			url={map.url}
+			width={map.width}
+			height={map.height}
+			grid={map.grid}
+			offsetX={map.gridOffsetX ?? 0}
+			offsetY={map.gridOffsetY ?? 0}
+			applyLabel="Apply to map"
+			onapply={applyAlign}
+			onclose={() => (aligning = null)}
+		/>{:else if aligning === 'new' && previewData}<GridAlign
+			url={previewData.url}
+			width={previewData.width}
+			height={previewData.height}
+			grid={Number(grid) || 70}
+			offsetX={gridOffsetX}
+			offsetY={gridOffsetY}
+			onapply={applyAlign}
+			onclose={() => (aligning = null)}
+		/>{/if}
 </aside>
+
+<svelte:window
+	ondragover={(e) => {
+		if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+	}}
+	ondrop={(e) => {
+		const dropped = e.dataTransfer?.files[0];
+		if (!dropped || !dropped.type.startsWith('image/')) return;
+		e.preventDefault();
+		void uploadMap(dropped);
+	}}
+/>
 
 <style>
 	.rail {
@@ -559,6 +689,9 @@
 	}
 	.check input {
 		min-height: auto;
+	}
+	.hidden {
+		display: none;
 	}
 	.list {
 		justify-content: flex-start !important;

@@ -21,3 +21,5 @@ databaseChangeLog:
       file: 009_quests.sql
   - include:
       file: 010_chat_messages.sql
+  - include:
+      file: 011_scenes.sql
