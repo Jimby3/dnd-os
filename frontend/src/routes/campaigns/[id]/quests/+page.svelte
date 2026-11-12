@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
 	let { data, form }: PageProps = $props();
 </script>
@@ -13,7 +14,7 @@
 		<form method="POST" action="?/create">
 			<label>Title <input name="title" required /></label><label
 				>Description <textarea name="description"></textarea></label
-			><button>Create quest</button>
+			><Button type="submit">Create quest</Button>
 		</form>
 		<form method="POST" action="?/order">
 			<label
@@ -21,7 +22,7 @@
 					name="ids"
 					value={data.quests.map((q: { id: string }) => q.id).join(',')}
 				/></label
-			><button>Reorder quests</button>
+			><Button type="submit">Reorder quests</Button>
 		</form>
 	{/if}
 	{#each data.quests as quest (quest.id)}
@@ -37,7 +38,7 @@
 					>Status <select name="value" value={quest.status}
 						><option>active</option><option>completed</option><option>failed</option></select
 					></label
-				><button>Update status</button>
+				><Button type="submit">Update status</Button>
 			</form>
 			{#if data.isDM}
 				<form method="POST" action="?/update">
@@ -45,15 +46,17 @@
 						type="hidden"
 						name="field"
 						value="title"
-					/><label>Title <input name="value" value={quest.title} required /></label><button>Rename</button>
+					/><label>Title <input name="value" value={quest.title} required /></label><Button type="submit"
+						>Rename</Button
+					>
 				</form>
 				<form method="POST" action="?/update">
 					<input type="hidden" name="id" value={quest.id} /><input
 						type="hidden"
 						name="field"
 						value="description"
-					/><label>Description <textarea name="value">{quest.description}</textarea></label><button
-						>Save description</button
+					/><label>Description <textarea name="value">{quest.description}</textarea></label><Button
+						type="submit">Save description</Button
 					>
 				</form>
 				<form method="POST" action="?/update">
@@ -61,8 +64,8 @@
 						type="hidden"
 						name="field"
 						value="hidden"
-					/><input type="hidden" name="value" value={quest.hidden ? 'false' : 'true'} /><button
-						>{quest.hidden ? 'Reveal quest' : 'Hide quest'}</button
+					/><input type="hidden" name="value" value={quest.hidden ? 'false' : 'true'} /><Button type="submit"
+						>{quest.hidden ? 'Reveal quest' : 'Hide quest'}</Button
 					>
 				</form>
 				<form
@@ -70,7 +73,7 @@
 					action="?/delete"
 					onsubmit={(event) => !confirm('Delete this quest and its objectives?') && event.preventDefault()}
 				>
-					<input type="hidden" name="id" value={quest.id} /><button>Delete quest</button>
+					<input type="hidden" name="id" value={quest.id} /><Button type="submit">Delete quest</Button>
 				</form>
 			{/if}
 			<h3>Objectives</h3>
@@ -98,7 +101,7 @@
 									value={quest.id}
 								/><input type="hidden" name="objective" value={objective.id} /><label
 									>Edit objective <input name="text" value={objective.text} required /></label
-								><button>Save objective</button>
+								><Button type="submit">Save objective</Button>
 							</form>
 							<form method="POST" action="?/objective">
 								<input type="hidden" name="quest" value={quest.id} /><input
@@ -109,15 +112,15 @@
 									type="hidden"
 									name="hidden"
 									value={objective.hidden ? 'false' : 'true'}
-								/><button>{objective.hidden ? 'Reveal objective' : 'Hide objective'}</button>
+								/><Button type="submit">{objective.hidden ? 'Reveal objective' : 'Hide objective'}</Button>
 							</form>
 							<form method="POST" action="?/objective">
 								<input type="hidden" name="mode" value="delete" /><input
 									type="hidden"
 									name="quest"
 									value={quest.id}
-								/><input type="hidden" name="objective" value={objective.id} /><button
-									>Delete objective</button
+								/><input type="hidden" name="objective" value={objective.id} /><Button type="submit"
+									>Delete objective</Button
 								>
 							</form>{/if}
 					</li>{/each}
@@ -127,7 +130,9 @@
 						type="hidden"
 						name="quest"
 						value={quest.id}
-					/><label>New objective <input name="text" required /></label><button>Add objective</button>
+					/><label>New objective <input name="text" required /></label><Button type="submit"
+						>Add objective</Button
+					>
 				</form>{/if}
 			{#if data.isDM}<form method="POST" action="?/objectiveOrder">
 					<input type="hidden" name="quest" value={quest.id} /><label
@@ -135,7 +140,7 @@
 							name="ids"
 							value={quest.objectives.map((o: { id: string }) => o.id).join(',')}
 						/></label
-					><button>Reorder objectives</button>
+					><Button type="submit">Reorder objectives</Button>
 				</form>{/if}
 		</section>
 	{/each}

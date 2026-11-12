@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
 	import SheetFields from '#lib/SheetFields.svelte';
 	let { data, form }: PageProps = $props();
@@ -50,11 +51,11 @@
 		>
 	{/if}
 	<SheetFields sheet={form?.preview?.data ?? form?.draft ?? blank} />
-	<button type="submit">Create sheet</button>
+	<Button type="submit">Create sheet</Button>
 </form>
 <h2>Import a D&amp;D Beyond PDF</h2>
 <form method="POST" action="?/preview" enctype="multipart/form-data">
 	<label for="pdf">Character PDF, 10 MB maximum</label>
 	<input id="pdf" name="file" type="file" accept="application/pdf,.pdf" required />
-	<button type="submit">Preview PDF</button>
+	<Button type="submit">Preview PDF</Button>
 </form>

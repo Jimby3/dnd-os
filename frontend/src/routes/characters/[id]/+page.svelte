@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
 	import SheetFields from '#lib/SheetFields.svelte';
 	let { data, form }: PageProps = $props();
@@ -26,7 +27,7 @@
 			></select
 		>
 		<SheetFields sheet={form?.draft ?? data.sheet.data} />
-		<button type="submit">Save sheet</button>
+		<Button type="submit">Save sheet</Button>
 	</form>
 	{#if !data.sheet.archived_at}
 		<h2>Campaign</h2>
@@ -39,17 +40,17 @@
 						selected={item.campaign.id === data.sheet.campaign_id}>{item.campaign.name}</option
 					>{/each}</select
 			>
-			<button type="submit">Save assignment</button>
+			<Button type="submit">Save assignment</Button>
 		</form>
 		<form method="POST" action="?/archive">
-			<input type="hidden" name="revision" value={data.sheet.revision} /><button type="submit"
-				>Archive sheet</button
+			<input type="hidden" name="revision" value={data.sheet.revision} /><Button type="submit"
+				>Archive sheet</Button
 			>
 		</form>
 	{:else}
 		<form method="POST" action="?/restore">
-			<input type="hidden" name="revision" value={data.sheet.revision} /><button type="submit"
-				>Restore sheet</button
+			<input type="hidden" name="revision" value={data.sheet.revision} /><Button type="submit"
+				>Restore sheet</Button
 			>
 		</form>
 	{/if}

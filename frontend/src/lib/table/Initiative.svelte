@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	import { onMount } from 'svelte';
 	import { newId, type Combat, type Token } from './state';
 	import InitiativeRow from './InitiativeRow.svelte';
@@ -97,8 +98,8 @@
 			class="turn"
 			aria-live="polite"
 		>
-			Your turn <button onclick={() => send('combat.turn', { action: 'next' })} disabled={!canCombat}
-				>End turn</button
+			Your turn <Button onclick={() => send('combat.turn', { action: 'next' })} disabled={!canCombat}
+				>End turn</Button
 			>
 		</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -139,34 +140,34 @@
 								>{token.name}</option
 							>{/each}</select
 					></label
-				><label class="check"><input type="checkbox" bind:checked={hidden} />Hidden</label>{/if}<button
-				>Add</button
+				><label class="check"><input type="checkbox" bind:checked={hidden} />Hidden</label>{/if}<Button
+				type="submit">Add</Button
 			>
 		</form>
-		{#if dm}<button class="secondary" onclick={addAll}>Add all tokens</button>
+		{#if dm}<Button variant="secondary" onclick={addAll}>Add all tokens</Button>
 			<div class="turn-controls">
-				{#if combat.round === 0}<button onclick={() => send('combat.turn', { action: 'start' })}
-						>Start combat</button
-					>{:else}<button onclick={() => send('combat.turn', { action: 'next' })}>Next turn</button><button
-						class="secondary"
-						onclick={() => send('combat.turn', { action: 'prev' })}>Previous</button
-					><button class="secondary" onclick={() => (confirm = 'end')}>End combat</button>{/if}<button
-					class="secondary"
-					onclick={() => (confirm = 'clear')}>Clear list</button
+				{#if combat.round === 0}<Button onclick={() => send('combat.turn', { action: 'start' })}
+						>Start combat</Button
+					>{:else}<Button onclick={() => send('combat.turn', { action: 'next' })}>Next turn</Button><Button
+						variant="secondary"
+						onclick={() => send('combat.turn', { action: 'prev' })}>Previous</Button
+					><Button variant="secondary" onclick={() => (confirm = 'end')}>End combat</Button>{/if}<Button
+					variant="secondary"
+					onclick={() => (confirm = 'clear')}>Clear list</Button
 				>
 			</div>
 			{#if confirm}<div class="confirm">
 					{confirm === 'end' ? 'End combat?' : 'Clear the list?'}
-					<button
-						class="danger"
+					<Button
+						variant="danger"
 						onclick={() => {
 							send(
 								confirm === 'end' ? 'combat.turn' : 'combat.clear',
 								confirm === 'end' ? { action: 'end' } : {}
 							);
 							confirm = '';
-						}}>Confirm</button
-					><button class="secondary" onclick={() => (confirm = '')}>Cancel</button>
+						}}>Confirm</Button
+					><Button variant="secondary" onclick={() => (confirm = '')}>Cancel</Button>
 				</div>{/if}
 		{/if}
 	{/if}
@@ -216,14 +217,6 @@
 		gap: 0.4rem;
 		flex-wrap: wrap;
 		margin-top: 0.6rem;
-	}
-	.secondary {
-		background: transparent;
-		color: var(--accent);
-	}
-	.danger {
-		background: var(--danger);
-		border-color: var(--danger);
 	}
 	.turn {
 		padding: 0.55rem;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	let { value }: { value: string } = $props();
 	let copied = $state(false);
 	let copyError = $state(false);
@@ -16,7 +17,7 @@
 
 <div class="copy-field">
 	<input aria-label="Invite link" readonly {value} onclick={(event) => event.currentTarget.select()} />
-	<button type="button" class="secondary" onclick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
+	<Button type="button" variant="secondary" onclick={copy}>{copied ? 'Copied' : 'Copy link'}</Button>
 	{#if copyError}<small role="status">Copy is unavailable. Select the link and copy it.</small>{/if}
 </div>
 

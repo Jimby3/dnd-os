@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	let {
 		user,
 		breadcrumb,
@@ -12,7 +13,7 @@
 		<summary>{user.display_name}</summary>
 		<div class="menu">
 			<span>{user.display_name}</span>
-			<form method="POST" action="/logout"><button class="secondary" type="submit">Log out</button></form>
+			<form method="POST" action="/logout"><Button variant="secondary" type="submit">Log out</Button></form>
 		</div>
 	</details>
 </header>

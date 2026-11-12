@@ -54,12 +54,15 @@
 							required
 							aria-invalid={form?.passwordError ? 'true' : undefined}
 							aria-describedby={form?.passwordError ? 'join-password-error' : undefined}
-						/><button
-							class="secondary reveal"
-							type="button"
-							onclick={() => (showPassword = !showPassword)}
-							aria-label={showPassword ? 'Hide password' : 'Show password'}
-							>{showPassword ? 'Hide' : 'Show'}</button
+						/><span class="reveal"
+							><Button
+								variant="secondary"
+								size="sm"
+								type="button"
+								onclick={() => (showPassword = !showPassword)}
+								aria-label={showPassword ? 'Hide password' : 'Show password'}
+								>{showPassword ? 'Hide' : 'Show'}</Button
+							></span
 						>
 					</div></Field
 				>
@@ -104,12 +107,15 @@
 							required
 							aria-invalid={form?.passwordError ? 'true' : undefined}
 							aria-describedby={form?.passwordError ? 'join-password-error' : undefined}
-						/><button
-							class="secondary reveal"
-							type="button"
-							onclick={() => (showPassword = !showPassword)}
-							aria-label={showPassword ? 'Hide password' : 'Show password'}
-							>{showPassword ? 'Hide' : 'Show'}</button
+						/><span class="reveal"
+							><Button
+								variant="secondary"
+								size="sm"
+								type="button"
+								onclick={() => (showPassword = !showPassword)}
+								aria-label={showPassword ? 'Hide password' : 'Show password'}
+								>{showPassword ? 'Hide' : 'Show'}</Button
+							></span
 						>
 					</div></Field
 				>
@@ -169,12 +175,15 @@
 							required
 							aria-invalid={form?.passwordError ? 'true' : undefined}
 							aria-describedby={form?.passwordError ? 'register-password-error' : undefined}
-						/><button
-							class="secondary reveal"
-							type="button"
-							onclick={() => (showPassword = !showPassword)}
-							aria-label={showPassword ? 'Hide password' : 'Show password'}
-							>{showPassword ? 'Hide' : 'Show'}</button
+						/><span class="reveal"
+							><Button
+								variant="secondary"
+								size="sm"
+								type="button"
+								onclick={() => (showPassword = !showPassword)}
+								aria-label={showPassword ? 'Hide password' : 'Show password'}
+								>{showPassword ? 'Hide' : 'Show'}</Button
+							></span
 						>
 					</div></Field
 				>
@@ -202,18 +211,18 @@
 		margin-bottom: var(--space-3);
 	}
 	.password {
-		position: relative;
-		display: flex;
+		display: grid;
+	}
+	.password > * {
+		grid-area: 1 / 1;
 	}
 	.password input {
-		padding-right: 4rem;
+		padding-inline-end: 4.5rem;
 	}
 	.reveal {
-		position: absolute;
-		top: 0.2rem;
-		right: 0.2rem;
-		min-height: 2.35rem;
-		padding: 0.3rem 0.6rem;
+		justify-self: end;
+		align-self: center;
+		margin-inline-end: var(--space-1);
 	}
 	.switch,
 	.back {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	import { onMount } from 'svelte';
 	import MapCanvas from '../../../../lib/table/MapCanvas.svelte';
 	import Rail from '../../../../lib/table/Rail.svelte';
@@ -212,21 +213,27 @@
 					bind:value={encounterName}
 					maxlength="100"
 					placeholder="Encounter name"
-				/><button onclick={() => encounterAction('POST', '', { name: encounterName })}>Save as new</button
-				><button disabled={!selectedEncounter} onclick={() => encounterAction('PUT', `/${selectedEncounter}`)}
-					>Overwrite</button
-				><button
+				/><Button size="sm" onclick={() => encounterAction('POST', '', { name: encounterName })}
+					>Save as new</Button
+				><Button
+					size="sm"
+					disabled={!selectedEncounter}
+					onclick={() => encounterAction('PUT', `/${selectedEncounter}`)}>Overwrite</Button
+				><Button
+					size="sm"
 					disabled={!selectedEncounter}
 					onclick={() => encounterAction('PATCH', `/${selectedEncounter}`, { name: encounterName })}
-					>Rename</button
-				><button
+					>Rename</Button
+				><Button
+					size="sm"
 					disabled={!selectedEncounter}
-					onclick={() => encounterAction('DELETE', `/${selectedEncounter}`)}>Delete</button
+					onclick={() => encounterAction('DELETE', `/${selectedEncounter}`)}>Delete</Button
 				>
 				<p>Load replaces the live table and autosaves it. The previous live table has no recovery copy.</p>
-				<button
+				<Button
+					size="sm"
 					disabled={!selectedEncounter}
-					onclick={() => encounterAction('POST', `/${selectedEncounter}/load`)}>Load</button
+					onclick={() => encounterAction('POST', `/${selectedEncounter}/load`)}>Load</Button
 				>{#if encounterError}<p role="alert">{encounterError}</p>{/if}{#if encounterNotice}<p role="status">
 						{encounterNotice}
 					</p>{/if}
@@ -312,9 +319,12 @@
 		background: var(--paper);
 		color: var(--ink);
 	}
+	.measure button:hover:not(:disabled) {
+		background: var(--paper-deep);
+	}
 	.measure button[aria-pressed='true'] {
 		background: var(--accent);
-		color: white;
+		color: var(--on-accent);
 	}
 	.encounters {
 		position: absolute;
@@ -337,9 +347,6 @@
 	}
 	.encounters input,
 	.encounters select,
-	.encounters button {
-		min-height: 36px;
-	}
 	.table-feedback {
 		min-height: 38px;
 		border: 1px solid var(--line);
@@ -360,6 +367,9 @@
 		border-radius: 8px;
 		background: var(--paper);
 		color: var(--ink);
+	}
+	.view button:hover:not(:disabled) {
+		background: var(--paper-deep);
 	}
 	.empty {
 		position: absolute;

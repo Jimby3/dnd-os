@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	import { onMount } from 'svelte';
 	import '../app.css';
 	import { tick } from 'svelte';
@@ -115,7 +116,9 @@
 			>
 				{status}
 			</p>{/if}
-		<button type="submit" disabled={pending}>{pending ? 'Sending…' : 'Send feedback'}</button>
+		<div class="submit-row">
+			<Button type="submit" disabled={pending}>{pending ? 'Sending…' : 'Send feedback'}</Button>
+		</div>
 	</form>
 </dialog>
 
@@ -125,7 +128,7 @@
 		z-index: var(--z-chrome);
 		left: calc(1rem + env(safe-area-inset-left));
 		bottom: calc(1rem + env(safe-area-inset-bottom));
-		border-color: var(--line-strong);
+		border: 1px solid var(--line-strong);
 		border-radius: 999px;
 		padding: 0.55rem 0.9rem;
 		background: var(--paper-raised);
@@ -177,8 +180,9 @@
 		font-size: 1.2rem;
 	}
 	.close-button {
-		border: 0;
-		background: transparent;
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		border-radius: var(--radius-sm);
 		color: var(--ink-muted);
 		font-size: 1.5rem;
 		cursor: pointer;
@@ -202,7 +206,7 @@
 		outline: none;
 		box-shadow: var(--focus);
 	}
-	.feedback-dialog form > button[type='submit'] {
+	.submit-row {
 		justify-self: end;
 	}
 	p {

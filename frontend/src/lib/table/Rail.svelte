@@ -516,11 +516,15 @@
 		align-items: center;
 		justify-content: center;
 		gap: 5px;
+		padding: 0 var(--space-2);
 		cursor: pointer;
+	}
+	.rail button:hover:not(:disabled) {
+		background: var(--paper-deep);
 	}
 	.rail button[aria-pressed='true'] {
 		background: var(--accent);
-		color: white;
+		color: var(--on-accent);
 	}
 	section {
 		width: 270px;

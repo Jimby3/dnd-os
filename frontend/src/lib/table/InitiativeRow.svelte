@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	import type { CombatEntry, Token } from './state';
 	let {
 		entry,
@@ -95,10 +96,11 @@
 			/>{:else}<span class="init">{entry.init}</span>{/if}
 		{#if role === 'dm' && entry.hidden}<span class="chip">Hidden</span>{/if}
 		{#if role === 'player' && entry.owner === accountId}<span class="chip">You</span>{/if}
-		{#if linkedToken && (!linkedToken.hidden || role === 'dm')}<button
-				class="secondary locate"
+		{#if linkedToken && (!linkedToken.hidden || role === 'dm')}<Button
+				variant="secondary"
+				size="sm"
 				aria-label="Locate {entry.name}"
-				onclick={() => locate(linkedToken!)}>⌖</button
+				onclick={() => locate(linkedToken!)}>⌖</Button
 			>{/if}
 	</div>
 	{#if entry.conditions.length}<div class="chips">
@@ -129,29 +131,30 @@
 							>{/each}</select
 					></label
 				>
-				<button
-					class="secondary"
+				<Button
+					variant="secondary"
 					onclick={() => send('combat.update', { id: entry.id, hidden: !entry.hidden })}
-					>{entry.hidden ? 'Reveal' : 'Hide'}</button
+					>{entry.hidden ? 'Reveal' : 'Hide'}</Button
 				>
 				<div class="actions">
-					<button
-						class="secondary"
+					<Button
+						variant="secondary"
 						disabled={index === 0 || entries[index - 1].init !== entry.init}
 						aria-label="Move {entry.name} up"
-						onclick={() => send('combat.move', { id: entry.id, dir: -1 })}>↑</button
-					><button
-						class="secondary"
+						onclick={() => send('combat.move', { id: entry.id, dir: -1 })}>↑</Button
+					><Button
+						variant="secondary"
 						disabled={index === entries.length - 1 || entries[index + 1].init !== entry.init}
 						aria-label="Move {entry.name} down"
-						onclick={() => send('combat.move', { id: entry.id, dir: 1 })}>↓</button
+						onclick={() => send('combat.move', { id: entry.id, dir: 1 })}>↓</Button
 					>
 				</div>
 			{/if}
 			<div class="condition-grid" aria-label="Add condition">
-				{#each conditions as condition (condition)}<button
-						class="secondary"
-						onclick={() => addCondition(condition)}>{condition}</button
+				{#each conditions as condition (condition)}<Button
+						size="sm"
+						variant="secondary"
+						onclick={() => addCondition(condition)}>{condition}</Button
 					>{/each}
 			</div>
 			<label
@@ -163,19 +166,19 @@
 					min="0"
 					bind:value={rounds}
 				/></label
-			><button class="secondary" disabled={!custom.trim()} onclick={() => addCondition(custom.trim())}
-				>Add custom condition</button
+			><Button variant="secondary" disabled={!custom.trim()} onclick={() => addCondition(custom.trim())}
+				>Add custom condition</Button
 			>
-			{#if entry.conditions.length}<button
-					class="secondary"
-					onclick={() => send('combat.conditions', { id: entry.id, conditions: [] })}>Clear conditions</button
+			{#if entry.conditions.length}<Button
+					variant="secondary"
+					onclick={() => send('combat.conditions', { id: entry.id, conditions: [] })}>Clear conditions</Button
 				>{/if}
-			<button class="danger" onclick={() => (confirm = 'remove')}>Remove</button>
+			<Button variant="danger" onclick={() => (confirm = 'remove')}>Remove</Button>
 			{#if confirm === 'remove'}<div class="confirm">
 					Remove {entry.name}?
-					<button class="danger" onclick={() => send('combat.remove', { id: entry.id })}
-						>Confirm remove</button
-					><button class="secondary" onclick={() => (confirm = '')}>Cancel</button>
+					<Button variant="danger" onclick={() => send('combat.remove', { id: entry.id })}
+						>Confirm remove</Button
+					><Button variant="secondary" onclick={() => (confirm = '')}>Cancel</Button>
 				</div>{/if}
 		</section>{/if}
 </li>
@@ -244,21 +247,5 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.3rem;
-	}
-	.condition-grid button {
-		min-height: 2rem;
-		padding: 0.25rem 0.45rem;
-	}
-	.secondary {
-		background: transparent;
-		color: var(--accent);
-	}
-	.danger {
-		background: var(--danger);
-		border-color: var(--danger);
-	}
-	.locate {
-		min-width: 2.5rem;
-		padding: 0.25rem;
 	}
 </style>

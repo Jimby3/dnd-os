@@ -7,7 +7,7 @@ import { join, relative } from 'node:path';
 const root = new URL('..', import.meta.url).pathname;
 const baselinePath = join(root, 'style-baseline.json');
 const rules = {
-	'raw-color': /#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d/g,
+	'raw-color': /#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d|:\s*(?:white|black)\b/g,
 	'raw-z-index': /z-index:\s*-?\d/g,
 	'pixel-offset': /(?<![-\w])(?:top|right|bottom|left):\s*-?\d+(?:\.\d+)?(?:px|rem)/g
 };

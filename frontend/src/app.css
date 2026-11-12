@@ -158,30 +158,12 @@ input,
 select {
 	font: inherit;
 }
-button,
-.button {
-	min-height: 2.75rem;
-	border: 1px solid var(--accent);
-	border-radius: var(--radius-sm);
-	padding: 0.55rem 1rem;
-	background: var(--accent);
-	color: var(--on-accent);
+button {
+	border: 0;
+	padding: 0;
+	background: none;
+	color: inherit;
 	cursor: pointer;
-	text-decoration: none;
-}
-button:hover,
-.button:hover {
-	background: var(--accent-hover);
-	color: white;
-}
-button:disabled {
-	cursor: wait;
-	opacity: 0.65;
-}
-button.secondary,
-.button.secondary {
-	background: transparent;
-	color: var(--accent);
 }
 button:focus-visible,
 a:focus-visible,

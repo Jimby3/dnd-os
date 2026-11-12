@@ -72,6 +72,7 @@
 		white-space: nowrap;
 	}
 	button {
+		padding: 0 var(--space-2);
 		min-width: 36px;
 		min-height: 36px;
 		border: 1px solid var(--line);
@@ -79,6 +80,9 @@
 		background: var(--paper);
 		color: var(--ink);
 		cursor: pointer;
+	}
+	button:hover:not(:disabled) {
+		background: var(--paper-deep);
 	}
 	button[aria-pressed='true'] {
 		outline: 2px solid var(--accent);

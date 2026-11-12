@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/ui/Button.svelte';
 	import type { ChatMessage } from './state';
 	type Member = { account_id: string; display_name: string; role: 'dm' | 'player' };
 	let {
@@ -35,7 +36,7 @@
 
 <section aria-label="Campaign chat">
 	<h2>Chat</h2>
-	{#if more}<button type="button" onclick={loadOlder}>Load older</button>{/if}
+	{#if more}<Button type="button" onclick={loadOlder}>Load older</Button>{/if}
 	<ol aria-live="polite">
 		{#each messages as message (message.id)}
 			<li>
@@ -57,8 +58,8 @@
 				>
 			{/each}
 		</fieldset>
-		<button type="submit" disabled={to.length ? !canPrivate : !canGroup}
-			>Send {to.length ? 'private' : 'to group'}</button
+		<Button type="submit" disabled={to.length ? !canPrivate : !canGroup}
+			>Send {to.length ? 'private' : 'to group'}</Button
 		>
 	</form>
 	{#if error}<p role="alert">{error}</p>{/if}
@@ -93,9 +94,6 @@
 		display: grid;
 		max-height: 8rem;
 		overflow: auto;
-	}
-	button {
-		min-height: 44px;
 	}
 	@media (max-width: 600px) {
 		section {
