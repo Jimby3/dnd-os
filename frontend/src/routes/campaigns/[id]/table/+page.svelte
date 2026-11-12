@@ -162,7 +162,7 @@
 					selectedId={table.selectedId}
 					exploration={room.exploration.length}
 					centerToken={(id) => {
-						table.selectedId = id;
+						selectToken(id);
 						const t = room.tokens[id];
 						if (t) window.dispatchEvent(new CustomEvent('table-center', { detail: { x: t.x, y: t.y } }));
 					}}
