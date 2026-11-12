@@ -34,7 +34,7 @@
 		</div>
 		<div>
 			<Button href={`/campaigns/${data.campaign.id}/table`}>Open table</Button>
-			<a href={`/campaigns/${data.campaign.id}/quests`}>Quest board</a>
+			<Button href={`/campaigns/${data.campaign.id}/quests`} variant="secondary">Quest board</Button>
 		</div>
 	</div>
 	<section>
@@ -147,6 +147,10 @@
 	}
 	.campaign-heading h1 {
 		margin-bottom: 0.3rem;
+	}
+	.campaign-heading > div:last-child {
+		display: flex;
+		gap: var(--space-2);
 	}
 	.campaign-heading p {
 		margin-bottom: 0;

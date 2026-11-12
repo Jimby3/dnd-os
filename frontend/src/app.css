@@ -155,7 +155,8 @@ a:hover {
 }
 button,
 input,
-select {
+select,
+textarea {
 	font: inherit;
 }
 button {
@@ -169,12 +170,14 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 summary:focus-visible {
 	outline: none;
 	box-shadow: var(--focus);
 }
-input,
-select {
+input:where(:not([type='checkbox'], [type='radio'])),
+select,
+textarea {
 	width: 100%;
 	min-height: 2.8rem;
 	border: 1px solid var(--line-strong);
@@ -182,6 +185,10 @@ select {
 	padding: 0.55rem 0.7rem;
 	background: var(--paper-raised);
 	color: var(--ink);
+}
+input[type='checkbox'],
+input[type='radio'] {
+	accent-color: var(--accent);
 }
 label {
 	display: grid;

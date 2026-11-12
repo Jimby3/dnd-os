@@ -8,6 +8,7 @@
 	.badge {
 		display: inline-flex;
 		align-items: center;
+		justify-self: start;
 		border: 1px solid var(--line-strong);
 		border-radius: 999px;
 		padding: 0.12rem 0.65rem;
