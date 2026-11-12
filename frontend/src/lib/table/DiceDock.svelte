@@ -132,12 +132,13 @@
 
 <style>
 	.dice { --gold: #d4a52c; --tray: #2a2c2e; --tray-line: #44474b; position: absolute; z-index: 4; left: 100px; bottom: 18px; display: grid; justify-items: start; gap: 10px; color: #eceae4; font-size: var(--text-sm); }
-	button { min-height: 44px; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+	button { min-height: 44px; padding: 0; font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; cursor: pointer; }
+	button:hover:not(:disabled) { background: rgb(255 255 255 / 7%); color: inherit; }
 	button:disabled { cursor: not-allowed; }
 	svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
 	.badge { position: absolute; top: 2px; right: 6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--gold); color: #1d1a14; font-size: 12px; line-height: 20px; text-align: center; }
 	.fab { position: relative; width: 56px; height: 56px; border-radius: 50%; background: var(--gold); color: #fff; display: grid; place-items: center; box-shadow: var(--shadow); }
-	.fab:hover { filter: brightness(1.08); }
+	.fab:hover:not(:disabled) { background: var(--gold); color: #fff; filter: brightness(1.08); }
 	.fab svg { width: 30px; height: 30px; stroke-width: 1.6; }
 	.fab .badge { top: -4px; right: -4px; background: #fff; }
 	.tray { position: relative; width: min(340px, calc(100vw - 118px)); max-height: calc(100vh - 120px); overflow: auto; display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--tray-line); border-radius: 10px; background: var(--tray); box-shadow: var(--shadow); }
@@ -151,18 +152,20 @@
 	.pool { margin: 0; min-height: 1.4em; text-align: center; font-weight: 600; letter-spacing: 0.02em; }
 	.modes { display: flex; gap: 8px; justify-content: center; }
 	.pill { padding: 0 14px; border: 1px solid var(--tray-line); border-radius: 22px; }
-	.pill[aria-pressed='true'] { background: var(--gold); border-color: var(--gold); color: #1d1a14; }
+	.pill[aria-pressed='true'], .pill[aria-pressed='true']:hover { background: var(--gold); border-color: var(--gold); color: #1d1a14; }
 	.actions { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 8px; }
 	.mod { min-height: 44px; width: 100%; padding: 0 8px; border: 1px solid var(--tray-line); border-radius: 6px; background: #1f2123; color: inherit; font: inherit; text-align: center; }
 	.reset, .roll { border-radius: 6px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 	.reset { background: #3b3e42; }
-	.roll { background: #a8322c; }
+	.roll, .roll:hover:not(:disabled) { background: #a8322c; }
+	.roll:hover:not(:disabled) { filter: brightness(1.12); }
 	.reset:disabled, .roll:disabled { opacity: 0.4; }
 	footer { display: flex; align-items: center; gap: 10px; }
 	.audience { display: flex; padding: 3px; border-radius: 8px; background: #1f2123; }
 	.audience button { min-height: 36px; padding: 0 10px; border-radius: 6px; }
 	.audience button[aria-pressed='true'] { background: #4a4e53; }
 	.to { font-style: italic; opacity: 0.7; }
+	.link:hover:not(:disabled) { background: none; text-decoration: underline; }
 	.link { margin-left: auto; color: var(--gold); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; }
 	p { margin: 0; }
 	.problem { color: #ff8a80; }
