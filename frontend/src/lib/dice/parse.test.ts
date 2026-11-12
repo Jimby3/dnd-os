@@ -15,7 +15,21 @@ describe('parseExpression', () => {
 		expect(parseExpression('2d20kl1-2')).toEqual({ dice: [20, 20], modifier: -2, mode: 'dis' });
 	});
 	it('rejects what the server rejects', () => {
-		for (const bad of ['', 'd1', 'd101', '0d6', '21d6', '10d6+11d4', '2d6+101', 'd6+', '2d6+1+2', '2 d6', '2d6kh1', '3d20kh1', '2d20+d6kh1'])
+		for (const bad of [
+			'',
+			'd1',
+			'd101',
+			'0d6',
+			'21d6',
+			'10d6+11d4',
+			'2d6+101',
+			'd6+',
+			'2d6+1+2',
+			'2 d6',
+			'2d6kh1',
+			'3d20kh1',
+			'2d20+d6kh1'
+		])
 			expect(parseExpression(bad), bad).toBeNull();
 		expect(parseExpression('d6', 'adv')).toBeNull();
 		expect(parseExpression('d20+d6', 'adv')).toBeNull();

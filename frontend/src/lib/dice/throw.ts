@@ -1,7 +1,13 @@
 import { bodyKinds, type Kind } from './kinds';
 
 export const ARENA = { w: 24, d: 14 }; // fixed virtual table, same for every client
-export type Body = { kind: Kind; p: [number, number, number]; q: [number, number, number, number]; v: [number, number, number]; w: [number, number, number] };
+export type Body = {
+	kind: Kind;
+	p: [number, number, number];
+	q: [number, number, number, number];
+	v: [number, number, number];
+	w: [number, number, number];
+};
 export type Throws = { steps: number; bodies: Body[] };
 
 export function rng(seed: number) {
@@ -25,8 +31,14 @@ export function makeThrows(sides: number[], seed: number): Throws {
 		const z = -ARENA.d / 2 + 2.2 + (Math.floor(i / 3) % 5) * 2.4 + (rand() - 0.5) * 0.4;
 		const y = 4 + Math.floor(i / 15) * 2.6 + rand();
 		const u = [rand(), rand(), rand()];
-		const s1 = Math.sqrt(1 - u[0]), s2 = Math.sqrt(u[0]);
-		const q: Body['q'] = [s1 * Math.sin(2 * Math.PI * u[1]), s1 * Math.cos(2 * Math.PI * u[1]), s2 * Math.sin(2 * Math.PI * u[2]), s2 * Math.cos(2 * Math.PI * u[2])];
+		const s1 = Math.sqrt(1 - u[0]),
+			s2 = Math.sqrt(u[0]);
+		const q: Body['q'] = [
+			s1 * Math.sin(2 * Math.PI * u[1]),
+			s1 * Math.cos(2 * Math.PI * u[1]),
+			s2 * Math.sin(2 * Math.PI * u[2]),
+			s2 * Math.cos(2 * Math.PI * u[2])
+		];
 		const speed = 7 + rand() * 4; // slow enough that dice settle mid-table, not against the far wall
 		const v: Body['v'] = [fromLeft * speed, -2 - rand() * 3, (rand() - 0.5) * 8];
 		const w: Body['w'] = [(rand() - 0.5) * 40, (rand() - 0.5) * 40, (rand() - 0.5) * 40];

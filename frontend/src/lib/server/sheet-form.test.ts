@@ -6,7 +6,8 @@ describe('sheet form', () => {
 		const form = new FormData();
 		form.set('name', '  Aria  ');
 		form.set('level', '5');
-		for (const ability of ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma']) form.set(ability, '12');
+		for (const ability of ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'])
+			form.set(ability, '12');
 		form.set('save_wisdom', 'on');
 		form.set('skills', '{"perception":2}');
 		form.set('attacks', '[{"name":"Bow","dice":"1d8+2"}]');

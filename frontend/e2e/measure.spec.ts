@@ -10,9 +10,23 @@ let campaignId = '';
 test.afterAll(() => {
 	if (!campaignId) return;
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
-	execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], {
-		input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${dmEmail}','${playerEmail}');\n`
-	});
+	execFileSync(
+		'docker',
+		[
+			'compose',
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'db',
+			'sh',
+			'-c',
+			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+		],
+		{
+			input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${dmEmail}','${playerEmail}');\n`
+		}
+	);
 });
 
 async function login(page: Page, email: string) {
@@ -24,9 +38,10 @@ async function login(page: Page, email: string) {
 }
 
 async function measure(page: Page, mode: 'Line' | 'Range', owner: Page, kind: 'line' | 'range') {
-	if (await page.getByRole('button', { name: 'Measure', exact: true }).count()) await page.getByRole('button', { name: 'Measure', exact: true }).click();
+	if (await page.getByRole('button', { name: 'Measure', exact: true }).count())
+		await page.getByRole('button', { name: 'Measure', exact: true }).click();
 	const dmControls = page.getByLabel('Measure tools');
-	const controls = await dmControls.count() ? dmControls : page.getByLabel('Measure map');
+	const controls = (await dmControls.count()) ? dmControls : page.getByLabel('Measure map');
 	await controls.getByRole('button', { name: mode, exact: true }).click();
 	const canvas = page.locator('canvas:not(.dice-canvas)');
 	const box = await canvas.boundingBox();
@@ -43,10 +58,31 @@ async function measure(page: Page, mode: 'Line' | 'Range', owner: Page, kind: 'l
 	await controls.getByRole('button', { name: mode, exact: true }).click();
 }
 
-test('DM and player share line and range measurements with map scale and permission checks', async ({ browser }) => {
+test('DM and player share line and range measurements with map scale and permission checks', async ({
+	browser
+}) => {
 	test.setTimeout(120000);
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
-	const output = execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', dmEmail, '--name', 'Task 316 DM', '--campaign', 'Task 316 measure smoke'], { input: `${password}\n`, encoding: 'utf8' });
+	const output = execFileSync(
+		'docker',
+		[
+			'compose',
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'backend',
+			'/backend',
+			'create-owner',
+			'--email',
+			dmEmail,
+			'--name',
+			'Task 316 DM',
+			'--campaign',
+			'Task 316 measure smoke'
+		],
+		{ input: `${password}\n`, encoding: 'utf8' }
+	);
 	campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext();
@@ -79,10 +115,14 @@ test('DM and player share line and range measurements with map scale and permiss
 	const session = (await dmContext.cookies()).find((cookie) => cookie.name === 'session')?.value;
 	expect(session).toBeTruthy();
 	const api = process.env.DNDOS_API_URL ?? 'http://127.0.0.1:3111';
-	const permission = await fetch(`${api}/api/campaigns/${campaignId}/permissions`, { method:'PUT', headers:{'Content-Type':'application/json',Authorization:`Bearer ${session}`}, body:JSON.stringify({defaults:{'map.measure':false},overrides:{}}) });
+	const permission = await fetch(`${api}/api/campaigns/${campaignId}/permissions`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session}` },
+		body: JSON.stringify({ defaults: { 'map.measure': false }, overrides: {} })
+	});
 	expect(permission.status).toBe(200);
-	await expect(player.getByLabel('Measure map').getByRole('button', { name:'Line' })).toBeDisabled();
-	await expect(player.getByLabel('Measure map').getByRole('button', { name:'Range' })).toBeDisabled();
+	await expect(player.getByLabel('Measure map').getByRole('button', { name: 'Line' })).toBeDisabled();
+	await expect(player.getByLabel('Measure map').getByRole('button', { name: 'Range' })).toBeDisabled();
 	await dm.getByRole('button', { name: 'Map', exact: true }).click();
 	await dm.getByRole('button', { name: 'Choose ashen-keep.svg' }).click();
 	await expect(dm.getByLabel('Feet per grid square')).toHaveValue('10');

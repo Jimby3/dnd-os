@@ -9,12 +9,32 @@ const propName = `Task 331 prop ${randomUUID()}`;
 const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
 const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = { 'x-forwarded-host': testOrigin.host, 'x-forwarded-proto': testOrigin.protocol.slice(0, -1) };
+const forwardedHeaders = {
+	'x-forwarded-host': testOrigin.host,
+	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
+};
 let campaignId = '';
 
 test.afterAll(() => {
 	if (!campaignId) return;
-	execFileSync('docker', ['compose', ...composeArgs, '-p', project, 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], { input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n` });
+	execFileSync(
+		'docker',
+		[
+			'compose',
+			...composeArgs,
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'db',
+			'sh',
+			'-c',
+			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+		],
+		{
+			input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n`
+		}
+	);
 });
 
 async function login(page: Page, address: string) {
@@ -27,7 +47,27 @@ async function login(page: Page, address: string) {
 
 test('DM sizes and moves a token and prop; player and reload see accepted state', async ({ browser }) => {
 	test.setTimeout(240000);
-	const result = execFileSync('docker', ['compose', ...composeArgs, '-p', project, 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', email, '--name', 'Task 331 DM', '--campaign', 'Task 331 grid'], { input: `${password}\n`, encoding: 'utf8' });
+	const result = execFileSync(
+		'docker',
+		[
+			'compose',
+			...composeArgs,
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'backend',
+			'/backend',
+			'create-owner',
+			'--email',
+			email,
+			'--name',
+			'Task 331 DM',
+			'--campaign',
+			'Task 331 grid'
+		],
+		{ input: `${password}\n`, encoding: 'utf8' }
+	);
 	campaignId = result.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
@@ -65,29 +105,34 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await dm.getByLabel('Selected token size (squares)').fill('2');
 	await dm.getByLabel('Selected token size (squares)').press('Tab');
 	await expect(player.getByLabel('Visible tokens').getByText(/Hero at 770, 490/)).toBeVisible();
-	await dm.getByRole('button', { name:'Fit map' }).click();
+	await dm.getByRole('button', { name: 'Fit map' }).click();
 	const canvas = dm.locator('canvas:not(.dice-canvas)');
 	const box = await canvas.boundingBox();
 	expect(box).toBeTruthy();
-	const scale = Math.min(box!.width / 1400, box!.height / 900) * .96;
+	const scale = Math.min(box!.width / 1400, box!.height / 900) * 0.96;
 	const originX = box!.x + (box!.width - 1400 * scale) / 2;
 	const originY = box!.y + (box!.height - 900 * scale) / 2;
 	await dm.mouse.click(originX + 400 * scale, originY + 300 * scale);
-	await expect(dm.getByRole('button', { name:'Change image' })).toHaveCount(0);
+	await expect(dm.getByRole('button', { name: 'Change image' })).toHaveCount(0);
 	await dm.mouse.move(originX + 770 * scale, originY + 490 * scale);
 	await dm.mouse.down();
-	await expect(dm.getByRole('button', { name:'Change image' })).toBeVisible();
+	await expect(dm.getByRole('button', { name: 'Change image' })).toBeVisible();
 	await dm.mouse.move(originX + 910 * scale, originY + 490 * scale);
 	await dm.mouse.up();
 	await expect(player.getByLabel('Visible tokens').getByText(/Hero at 910, 490/)).toBeVisible();
 	await dm.getByRole('button', { name: 'Asset library' }).click();
-	const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=', 'base64');
+	const png = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=',
+		'base64'
+	);
 	await dm.getByLabel('Name', { exact: true }).fill(propName);
 	await dm.locator('section[aria-label="Asset library"] select').last().selectOption('prop');
-	await dm.locator('input[type=file]').setInputFiles({ name:'prop.png', mimeType:'image/png', buffer:png });
-	await dm.getByRole('button', { name:'Upload' }).click();
-	await dm.locator('.asset').filter({ hasText:propName }).getByRole('button', { name:'Place' }).click();
-	await dm.getByRole('button', { name:'prop', exact:true }).click();
+	await dm
+		.locator('input[type=file]')
+		.setInputFiles({ name: 'prop.png', mimeType: 'image/png', buffer: png });
+	await dm.getByRole('button', { name: 'Upload' }).click();
+	await dm.locator('.asset').filter({ hasText: propName }).getByRole('button', { name: 'Place' }).click();
+	await dm.getByRole('button', { name: 'prop', exact: true }).click();
 	await dm.getByLabel('Selected placement size (squares)').fill('2');
 	await dm.getByLabel('Selected placement size (squares)').press('Tab');
 	await expect(player.getByLabel('Placed assets').getByText(/prop asset at 770, 490/)).toBeVisible();

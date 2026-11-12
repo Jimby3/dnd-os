@@ -10,9 +10,23 @@ let campaignId = '';
 test.afterAll(() => {
 	if (!campaignId) return;
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os-task-322';
-	execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], {
-		input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${dmEmail}','${playerEmail}');\n`
-	});
+	execFileSync(
+		'docker',
+		[
+			'compose',
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'db',
+			'sh',
+			'-c',
+			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+		],
+		{
+			input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${dmEmail}','${playerEmail}');\n`
+		}
+	);
 });
 
 async function login(page: Page, email: string) {
@@ -36,7 +50,26 @@ async function moveToMap(page: Page, x: number, y: number) {
 test('DM and player share live pointers and permissions can disable player pointers', async ({ browser }) => {
 	test.setTimeout(120000);
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os-task-322';
-	const output = execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', dmEmail, '--name', 'Task 322 DM', '--campaign', 'Task 322 pointers'], { input: `${password}\n`, encoding: 'utf8' });
+	const output = execFileSync(
+		'docker',
+		[
+			'compose',
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'backend',
+			'/backend',
+			'create-owner',
+			'--email',
+			dmEmail,
+			'--name',
+			'Task 322 DM',
+			'--campaign',
+			'Task 322 pointers'
+		],
+		{ input: `${password}\n`, encoding: 'utf8' }
+	);
 	campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext();
@@ -72,7 +105,11 @@ test('DM and player share live pointers and permissions can disable player point
 	const session = (await dmContext.cookies()).find((cookie) => cookie.name === 'session')?.value;
 	expect(session).toBeTruthy();
 	const api = process.env.DNDOS_API_URL ?? 'http://127.0.0.1:3111';
-	const permission = await fetch(`${api}/api/campaigns/${campaignId}/permissions`, { method:'PUT', headers:{'Content-Type':'application/json',Authorization:`Bearer ${session}`}, body:JSON.stringify({defaults:{'map.pointer':false},overrides:{}}) });
+	const permission = await fetch(`${api}/api/campaigns/${campaignId}/permissions`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session}` },
+		body: JSON.stringify({ defaults: { 'map.pointer': false }, overrides: {} })
+	});
 	expect(permission.status).toBe(200);
 	await moveToMap(player, 700, 500);
 	await expect(dm.getByLabel('Active pointers')).toBeEmpty();

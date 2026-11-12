@@ -5,5 +5,12 @@
 <article class="card">{@render children()}</article>
 
 <style>
-	.card { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4); background: var(--paper-raised); box-shadow: var(--shadow); }
+	.card {
+		min-width: 0;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-md);
+		padding: var(--space-4);
+		background: var(--paper-raised);
+		box-shadow: var(--shadow);
+	}
 </style>

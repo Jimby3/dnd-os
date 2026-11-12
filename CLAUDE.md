@@ -44,6 +44,8 @@ Global tokens live in `frontend/src/app.css`, and shared components live in
 UI rules. These override what the current code does:
 
 - Load the `frontend-design` skill and the Svelte skills. Run `svelte-autofixer` on each changed component.
+- Run `npm run lint` and `npm run check` in `frontend/` before each commit. Run `npm run format` to fix formatting. Never write minified CSS or one-line components.
+- `npm run lint` fails when a component adds a raw color, a raw z-index, or a pixel offset. Known debt is in `frontend/style-baseline.json`. When you remove debt, run `node scripts/style-check.mjs --update`. Never raise a baseline count.
 - Use tokens from `app.css` only. Do not write raw colors, z-index numbers, or pixel offsets in a component. Add a token if one is missing.
 - Table panels go in a named table region (see DESIGN.md "Table layout"). Do not position a panel with `position: absolute` and pixel offsets.
 - The global `button` rule in `app.css` leaks into every button. Use `lib/ui/` components, or reset the rule in the component.

@@ -1,20 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, applySnapshot, clampZoom, clearMeasurement, clearPointer, emptyState, fitView, fogLabel, moveToken, newId, receiveChatHistory, receiveChatMessage, receiveError, receiveHistory, receiveMeasurement, receivePointer, receiveRoll, receiveSecret, rejectPending, topFogAt } from './state';
+import {
+	applyEvent,
+	applySnapshot,
+	clampZoom,
+	clearMeasurement,
+	clearPointer,
+	emptyState,
+	fitView,
+	fogLabel,
+	moveToken,
+	newId,
+	receiveChatHistory,
+	receiveChatMessage,
+	receiveError,
+	receiveHistory,
+	receiveMeasurement,
+	receivePointer,
+	receiveRoll,
+	receiveSecret,
+	rejectPending,
+	topFogAt
+} from './state';
 
 describe('table state', () => {
 	it('receives and clears temporary pointers, then clears them on snapshot and map change', () => {
 		const s = emptyState();
-		const pointer = { id:'p1', account:'a', name:'A', role:'player' as const, color:'#30a46c', x:10, y:20 };
+		const pointer = {
+			id: 'p1',
+			account: 'a',
+			name: 'A',
+			role: 'player' as const,
+			color: '#30a46c',
+			x: 10,
+			y: 20
+		};
 		receivePointer(s, pointer);
-		receivePointer(s, { ...pointer, x:15 });
-		expect(s.pointers).toEqual([{ ...pointer, x:15 }]);
+		receivePointer(s, { ...pointer, x: 15 });
+		expect(s.pointers).toEqual([{ ...pointer, x: 15 }]);
 		clearPointer(s, 'p1');
 		expect(s.pointers).toEqual([]);
 		receivePointer(s, pointer);
 		applySnapshot(s, {});
 		expect(s.pointers).toEqual([]);
 		receivePointer(s, pointer);
-		applyEvent(s, { type:'map.set', rev:1, payload:{ url:'map', width:100, height:100, grid:10 } });
+		applyEvent(s, { type: 'map.set', rev: 1, payload: { url: 'map', width: 100, height: 100, grid: 10 } });
 		expect(s.pointers).toEqual([]);
 	});
 	it('creates unique UUIDs without secure-context-only browser APIs', () => {
@@ -32,17 +61,49 @@ describe('table state', () => {
 			['token.add', { id: 't', name: 'A', x: 5, y: 5, hidden: true }],
 			['token.move', { id: 't', x: 15, y: 15 }],
 			['token.update', { id: 't', hidden: false }],
-			['fog.add', { id: 'f', mode: 'reveal', shape: 'poly', points: [[0, 0], [1, 1]] }],
-			['fog.add', { id: 'g', mode: 'hide', shape: 'rect', points: [[0, 0], [10, 10]] }]
+			[
+				'fog.add',
+				{
+					id: 'f',
+					mode: 'reveal',
+					shape: 'poly',
+					points: [
+						[0, 0],
+						[1, 1]
+					]
+				}
+			],
+			[
+				'fog.add',
+				{
+					id: 'g',
+					mode: 'hide',
+					shape: 'rect',
+					points: [
+						[0, 0],
+						[10, 10]
+					]
+				}
+			]
 		] as const;
-		for (const [i, [type, payload]] of changes.entries()) expect(applyEvent(s, { type, payload, rev: i + 1 })).toBe(true);
-		expect(s.map?.url).toBe('/map.svg'); expect(s.tokens.t.hidden).toBe(false); expect(s.fog.map((f) => f.id)).toEqual(['f', 'g']);
+		for (const [i, [type, payload]] of changes.entries())
+			expect(applyEvent(s, { type, payload, rev: i + 1 })).toBe(true);
+		expect(s.map?.url).toBe('/map.svg');
+		expect(s.tokens.t.hidden).toBe(false);
+		expect(s.fog.map((f) => f.id)).toEqual(['f', 'g']);
 		expect(applyEvent(s, { type: 'fog.remove', payload: { id: 'f' }, rev: 7 })).toBe(true);
 		expect(s.fog.map((f) => f.id)).toEqual(['g']);
 		expect(applyEvent(s, { type: 'token.remove', payload: { id: 't' }, rev: 8 })).toBe(true);
 		expect(applyEvent(s, { type: 'fog.clear', payload: {}, rev: 9 })).toBe(true);
-		expect(s.tokens.t).toBeUndefined(); expect(s.fog).toEqual([]);
-		expect(applyEvent(s, { type: 'token.add', payload: { id: 'secret', name: 'Hidden', x: 2, y: 2, hidden: true }, rev: 10 })).toBe(true);
+		expect(s.tokens.t).toBeUndefined();
+		expect(s.fog).toEqual([]);
+		expect(
+			applyEvent(s, {
+				type: 'token.add',
+				payload: { id: 'secret', name: 'Hidden', x: 2, y: 2, hidden: true },
+				rev: 10
+			})
+		).toBe(true);
 		expect(applyEvent(s, { type: 'token.remove', payload: { id: 'secret' }, rev: 11 })).toBe(true);
 		expect(s.tokens.secret).toBeUndefined();
 	});
@@ -55,57 +116,145 @@ describe('table state', () => {
 	});
 	it('loads chat snapshots and deduplicates live messages and older pages', () => {
 		const s = emptyState();
-		const first = { id:'1', sender_account_id:'a', sender_name:'A', text:'hello', to:[], created_at:'now' };
-		const older = { ...first, id:'0', text:'older' };
-		applySnapshot(s, { messages:[first], moreMessages:true });
+		const first = {
+			id: '1',
+			sender_account_id: 'a',
+			sender_name: 'A',
+			text: 'hello',
+			to: [],
+			created_at: 'now'
+		};
+		const older = { ...first, id: '0', text: 'older' };
+		applySnapshot(s, { messages: [first], moreMessages: true });
 		receiveChatMessage(s, first);
 		receiveChatHistory(s, [older, first], false);
-		expect(s.messages.map((message) => message.id)).toEqual(['0','1']);
+		expect(s.messages.map((message) => message.id)).toEqual(['0', '1']);
 		expect(s.moreMessages).toBe(false);
-		receiveError(s, { for:'chat.send', error:'denied' });
+		receiveError(s, { for: 'chat.send', error: 'denied' });
 		expect(s.chatError).toBe('denied');
 	});
 	it('defaults old map scale and applies transient measurement messages', () => {
 		const s = emptyState();
-		applySnapshot(s, { map: { url:'/map',width:100,height:100,grid:10 } as any });
+		applySnapshot(s, { map: { url: '/map', width: 100, height: 100, grid: 10 } as any });
 		expect(s.map?.feetPerGrid).toBe(5);
-		receiveMeasurement(s, {id:'m',owner:'Aria',kind:'range',points:[[10,10],[10,20]],feet:5,radius:10});
+		receiveMeasurement(s, {
+			id: 'm',
+			owner: 'Aria',
+			kind: 'range',
+			points: [
+				[10, 10],
+				[10, 20]
+			],
+			feet: 5,
+			radius: 10
+		});
 		expect(s.measurements).toHaveLength(1);
-		clearMeasurement(s,'m');
+		clearMeasurement(s, 'm');
 		expect(s.measurements).toEqual([]);
 	});
 	it('applies grid settings and accepted sizes, then recovers a missed revision', () => {
 		const s = emptyState();
-		applySnapshot(s, { rev: 1, map: { url:'/map', width:100, height:100, grid:10 } as any, tokens: { t: { id:'t', name:'Hero', x:15, y:15, hidden:false } } });
-		expect(s.map).toMatchObject({ gridVisible:true, snap:true });
-		expect(applyEvent(s, { type:'map.settings', rev:2, payload:{ ...s.map, gridVisible:false, snap:false } })).toBe(true);
-		expect(applyEvent(s, { type:'token.update', rev:3, payload:{ id:'t', size:2, x:20, y:20 } })).toBe(true);
-		expect(s.tokens.t).toMatchObject({ size:2, x:20, y:20 });
-		expect(applyEvent(s, { type:'asset.add', rev:4, payload:{ id:'p', kind:'prop', size:2, x:40, y:40 } })).toBe(true);
-		expect(applyEvent(s, { type:'asset.update', rev:5, payload:{ id:'p', size:3, x:45, y:45 } })).toBe(true);
-		expect(s.assets.p).toMatchObject({ size:3, x:45 });
-		expect(applyEvent(s, { type:'map.settings', rev:7, payload:{ grid:20 } })).toBe(false);
-		applySnapshot(s, { rev:7, map:{ url:'/map', width:100, height:100, grid:20, feetPerGrid:5, gridVisible:true, snap:true }, tokens:{ t:{ id:'t', name:'Hero', x:25, y:25, size:2, hidden:false } }, assets:{ p:{ id:'p', asset_id:'a', kind:'prop', image:'/a', x:40, y:40, size:3 } } });
+		applySnapshot(s, {
+			rev: 1,
+			map: { url: '/map', width: 100, height: 100, grid: 10 } as any,
+			tokens: { t: { id: 't', name: 'Hero', x: 15, y: 15, hidden: false } }
+		});
+		expect(s.map).toMatchObject({ gridVisible: true, snap: true });
+		expect(
+			applyEvent(s, { type: 'map.settings', rev: 2, payload: { ...s.map, gridVisible: false, snap: false } })
+		).toBe(true);
+		expect(applyEvent(s, { type: 'token.update', rev: 3, payload: { id: 't', size: 2, x: 20, y: 20 } })).toBe(
+			true
+		);
+		expect(s.tokens.t).toMatchObject({ size: 2, x: 20, y: 20 });
+		expect(
+			applyEvent(s, { type: 'asset.add', rev: 4, payload: { id: 'p', kind: 'prop', size: 2, x: 40, y: 40 } })
+		).toBe(true);
+		expect(applyEvent(s, { type: 'asset.update', rev: 5, payload: { id: 'p', size: 3, x: 45, y: 45 } })).toBe(
+			true
+		);
+		expect(s.assets.p).toMatchObject({ size: 3, x: 45 });
+		expect(applyEvent(s, { type: 'map.settings', rev: 7, payload: { grid: 20 } })).toBe(false);
+		applySnapshot(s, {
+			rev: 7,
+			map: { url: '/map', width: 100, height: 100, grid: 20, feetPerGrid: 5, gridVisible: true, snap: true },
+			tokens: { t: { id: 't', name: 'Hero', x: 25, y: 25, size: 2, hidden: false } },
+			assets: { p: { id: 'p', asset_id: 'a', kind: 'prop', image: '/a', x: 40, y: 40, size: 3 } }
+		});
 		expect(s.needsSync).toBe(false);
-		expect(s.map).toMatchObject({ grid:20, gridVisible:true, snap:true });
+		expect(s.map).toMatchObject({ grid: 20, gridVisible: true, snap: true });
 		expect(s.tokens.t.size).toBe(2);
 		expect(s.assets.p.size).toBe(3);
 	});
 	it('labels, hit-tests, and clamps table view values', () => {
-		const shapes = [{ id:'a',mode:'reveal' as const,shape:'rect' as const,points:[[0,0],[20,20]] }, { id:'b',mode:'hide' as const,shape:'poly' as const,points:[[0,0],[20,0],[20,20],[0,20]] }];
-		expect(fogLabel(shapes[0], 2)).toBe('Reveal rect 3'); expect(topFogAt(shapes, 10, 10)).toBe('b'); expect(topFogAt(shapes, 30, 30)).toBeNull();
-		expect(clampZoom(10)).toBe(4); expect(clampZoom(.1)).toBe(.25); expect(fitView(1000, 500, {url:'',width:100,height:100,grid:10,feetPerGrid:5})).toEqual({scale:4.8,x:260,y:10});
+		const shapes = [
+			{
+				id: 'a',
+				mode: 'reveal' as const,
+				shape: 'rect' as const,
+				points: [
+					[0, 0],
+					[20, 20]
+				]
+			},
+			{
+				id: 'b',
+				mode: 'hide' as const,
+				shape: 'poly' as const,
+				points: [
+					[0, 0],
+					[20, 0],
+					[20, 20],
+					[0, 20]
+				]
+			}
+		];
+		expect(fogLabel(shapes[0], 2)).toBe('Reveal rect 3');
+		expect(topFogAt(shapes, 10, 10)).toBe('b');
+		expect(topFogAt(shapes, 30, 30)).toBeNull();
+		expect(clampZoom(10)).toBe(4);
+		expect(clampZoom(0.1)).toBe(0.25);
+		expect(fitView(1000, 500, { url: '', width: 100, height: 100, grid: 10, feetPerGrid: 5 })).toEqual({
+			scale: 4.8,
+			x: 260,
+			y: 10
+		});
 	});
 	it('flags revision gaps and restores rejected local moves', () => {
-		const s = emptyState(); applySnapshot(s, { rev: 2, tokens: { t: { id: 't', name: 'A', x: 1, y: 2, hidden: false } } });
-		expect(applyEvent(s, { type: 'map.set', payload: {}, rev: 4 })).toBe(false); expect(s.needsSync).toBe(true);
-		moveToken(s, 't', 20, 30); rejectPending(s); expect(s.tokens.t).toMatchObject({ x: 1, y: 2 });
+		const s = emptyState();
+		applySnapshot(s, { rev: 2, tokens: { t: { id: 't', name: 'A', x: 1, y: 2, hidden: false } } });
+		expect(applyEvent(s, { type: 'map.set', payload: {}, rev: 4 })).toBe(false);
+		expect(s.needsSync).toBe(true);
+		moveToken(s, 't', 20, 30);
+		rejectPending(s);
+		expect(s.tokens.t).toMatchObject({ x: 1, y: 2 });
 	});
 	it('applies account view updates and map resets', () => {
 		const s = emptyState();
-		expect(applyEvent(s, { type: 'view.set', rev: 1, payload: { tokens: { visible: { id: 'visible', name: 'Visible', x: 1, y: 2, hidden: false } }, visibility: [{ x: 0, y: 0 }], exploration: [{ x: 0, y: 0 }, { x: 1, y: 0 }], walls: [{ id: 'w', x1: 0, y1: 0, x2: 5, y2: 5 }] } })).toBe(true);
-		expect(Object.keys(s.tokens)).toEqual(['visible']); expect(s.visibility).toEqual([{ x: 0, y: 0 }]); expect(s.exploration).toHaveLength(2); expect(s.walls).toHaveLength(1);
-		expect(applyEvent(s, { type: 'map.set', rev: 2, payload: { url: 'next', width: 10, height: 10, grid: 5 } })).toBe(true); expect(s.walls).toEqual([]); expect(s.exploration).toEqual([]);
+		expect(
+			applyEvent(s, {
+				type: 'view.set',
+				rev: 1,
+				payload: {
+					tokens: { visible: { id: 'visible', name: 'Visible', x: 1, y: 2, hidden: false } },
+					visibility: [{ x: 0, y: 0 }],
+					exploration: [
+						{ x: 0, y: 0 },
+						{ x: 1, y: 0 }
+					],
+					walls: [{ id: 'w', x1: 0, y1: 0, x2: 5, y2: 5 }]
+				}
+			})
+		).toBe(true);
+		expect(Object.keys(s.tokens)).toEqual(['visible']);
+		expect(s.visibility).toEqual([{ x: 0, y: 0 }]);
+		expect(s.exploration).toHaveLength(2);
+		expect(s.walls).toHaveLength(1);
+		expect(
+			applyEvent(s, { type: 'map.set', rev: 2, payload: { url: 'next', width: 10, height: 10, grid: 5 } })
+		).toBe(true);
+		expect(s.walls).toEqual([]);
+		expect(s.exploration).toEqual([]);
 	});
 	it('applies combat views and requests a snapshot on a combat revision gap', () => {
 		const s = emptyState();
@@ -113,7 +262,11 @@ describe('table state', () => {
 		receiveError(s, { for: 'combat.add', error: 'permission denied' });
 		expect(s.combatError).toBe('permission denied');
 		expect(s.rollError).toBe('');
-		const combat = { round: 1, active: 'hero', entries: [{ id: 'hero', name: 'Hero', init: 12, hidden: false, owner: 'p', conditions: [] }] };
+		const combat = {
+			round: 1,
+			active: 'hero',
+			entries: [{ id: 'hero', name: 'Hero', init: 12, hidden: false, owner: 'p', conditions: [] }]
+		};
 		expect(applyEvent(s, { type: 'combat.set', payload: combat, rev: 2 })).toBe(true);
 		expect(s.combat.active).toBe('hero');
 		expect(s.combatError).toBe('');
@@ -122,7 +275,16 @@ describe('table state', () => {
 		expect(applyEvent(s, { type: 'combat.set', payload: combat, rev: 4 })).toBe(false);
 		expect(s.needsSync).toBe(true);
 	});
-	const saved = { id: 'saved', roller_account_id: 'a', roller_name: 'Aria', expression: '1d20', dice: [12], modifier: 0, total: 12, created_at: '2026-10-30T10:00:00Z' };
+	const saved = {
+		id: 'saved',
+		roller_account_id: 'a',
+		roller_name: 'Aria',
+		expression: '1d20',
+		dice: [12],
+		modifier: 0,
+		total: 12,
+		created_at: '2026-10-30T10:00:00Z'
+	};
 	it('restores saved rolls without animation and marks the latest live roll', () => {
 		const s = emptyState();
 		applySnapshot(s, { rolls: [saved], moreRolls: true });
@@ -136,7 +298,15 @@ describe('table state', () => {
 	it('prepends older history pages without duplicates and tracks more', () => {
 		const s = emptyState();
 		applySnapshot(s, { rolls: [{ ...saved, id: 'c' }], moreRolls: true });
-		receiveHistory(s, [{ ...saved, id: 'a' }, { ...saved, id: 'b' }, { ...saved, id: 'c' }], false);
+		receiveHistory(
+			s,
+			[
+				{ ...saved, id: 'a' },
+				{ ...saved, id: 'b' },
+				{ ...saved, id: 'c' }
+			],
+			false
+		);
 		expect(s.rolls.map((r) => r.id)).toEqual(['a', 'b', 'c']);
 		expect(s.moreRolls).toBe(false);
 		expect(s.lastRoll).toBeNull();
@@ -154,12 +324,32 @@ describe('table state', () => {
 		const s = emptyState();
 		applySnapshot(s, { rev: 0, drawings: undefined });
 		expect(s.drawings).toEqual([]);
-		applySnapshot(s, { rev: 0, drawings: [{ id: 'a', kind: 'text', color: '#f5f5f5', x: 1, y: 2, text: 'hi' }] });
+		applySnapshot(s, {
+			rev: 0,
+			drawings: [{ id: 'a', kind: 'text', color: '#f5f5f5', x: 1, y: 2, text: 'hi' }]
+		});
 		expect(s.drawings).toHaveLength(1);
-		expect(applyEvent(s, { type: 'drawing.add', payload: { id: 'b', kind: 'stroke', color: '#e5484d', width: 4, points: [[0, 0], [1, 1]] }, rev: 1 })).toBe(true);
+		expect(
+			applyEvent(s, {
+				type: 'drawing.add',
+				payload: {
+					id: 'b',
+					kind: 'stroke',
+					color: '#e5484d',
+					width: 4,
+					points: [
+						[0, 0],
+						[1, 1]
+					]
+				},
+				rev: 1
+			})
+		).toBe(true);
 		expect(applyEvent(s, { type: 'drawing.remove', payload: { id: 'a' }, rev: 2 })).toBe(true);
 		expect(s.drawings.map((d) => d.id)).toEqual(['b']);
-		expect(applyEvent(s, { type: 'map.set', payload: { url: '/m.svg', width: 1, height: 1, grid: 0 }, rev: 3 })).toBe(true);
+		expect(
+			applyEvent(s, { type: 'map.set', payload: { url: '/m.svg', width: 1, height: 1, grid: 0 }, rev: 3 })
+		).toBe(true);
 		expect(s.drawings).toEqual([]);
 		expect(applyEvent(s, { type: 'drawing.add', payload: { id: 'c' }, rev: 9 })).toBe(false);
 		expect(s.needsSync).toBe(true);

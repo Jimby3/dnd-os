@@ -1,6 +1,26 @@
-import { applyEvent, applySnapshot, clearMeasurement, clearPointer, emptyState, receiveChatHistory, receiveChatMessage, receiveError, receiveHistory, receiveMeasurement, receivePointer, receiveRoll, receiveSecret, rejectPending, type State } from './state';
+import {
+	applyEvent,
+	applySnapshot,
+	clearMeasurement,
+	clearPointer,
+	emptyState,
+	receiveChatHistory,
+	receiveChatMessage,
+	receiveError,
+	receiveHistory,
+	receiveMeasurement,
+	receivePointer,
+	receiveRoll,
+	receiveSecret,
+	rejectPending,
+	type State
+} from './state';
 
-export function connectTable(campaign: string, onChange: (state: State) => void, base = 'ws://127.0.0.1:3111/ws') {
+export function connectTable(
+	campaign: string,
+	onChange: (state: State) => void,
+	base = 'ws://127.0.0.1:3111/ws'
+) {
 	const state = emptyState();
 	let socket: WebSocket | undefined;
 	let stopped = false;
@@ -11,10 +31,21 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 		const url = new URL(base, window.location.href);
 		url.searchParams.set('campaign', campaign);
 		socket = new WebSocket(url);
-		socket.onopen = () => { delay = 1000; while (outgoing.length) socket?.send(outgoing.shift()!); };
+		socket.onopen = () => {
+			delay = 1000;
+			while (outgoing.length) socket?.send(outgoing.shift()!);
+		};
 		socket.onmessage = (message) => {
 			const data = JSON.parse(message.data);
-			if (data.type === 'snapshot') applySnapshot(state, { ...(data.state ?? data), rolls: data.rolls ?? [], moreRolls: data.more_rolls ?? false, messages: data.messages ?? [], moreMessages: data.more_messages ?? false, perms: data.perms ?? {} });
+			if (data.type === 'snapshot')
+				applySnapshot(state, {
+					...(data.state ?? data),
+					rolls: data.rolls ?? [],
+					moreRolls: data.more_rolls ?? false,
+					messages: data.messages ?? [],
+					moreMessages: data.more_messages ?? false,
+					perms: data.perms ?? {}
+				});
 			else if (data.type === 'dice.roll') receiveRoll(state, data.roll);
 			else if (data.type === 'measure.set') receiveMeasurement(state, data.measurement);
 			else if (data.type === 'measure.clear') clearMeasurement(state, data.id);
@@ -27,12 +58,18 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 			else if (data.type === 'perms') state.perms = data.perms ?? {};
 			else if (data.type === 'event') {
 				if (!applyEvent(state, { ...data.change, rev: data.rev })) send('sync', {});
-			} else if (data.type === 'error') { rejectPending(state); receiveError(state, data); }
+			} else if (data.type === 'error') {
+				rejectPending(state);
+				receiveError(state, data);
+			}
 			if (data.type === 'snapshot') state.lastRoll = null;
 			onChange(state);
 		};
 		socket.onclose = () => {
-			if (!stopped) { timer = setTimeout(connect, delay); delay = Math.min(10000, delay * 2); }
+			if (!stopped) {
+				timer = setTimeout(connect, delay);
+				delay = Math.min(10000, delay * 2);
+			}
 		};
 	};
 	const send = (type: string, payload: unknown) => {
@@ -43,5 +80,13 @@ export function connectTable(campaign: string, onChange: (state: State) => void,
 		else outgoing.push(data);
 	};
 	connect();
-	return { state, send, close: () => { stopped = true; clearTimeout(timer); socket?.close(); } };
+	return {
+		state,
+		send,
+		close: () => {
+			stopped = true;
+			clearTimeout(timer);
+			socket?.close();
+		}
+	};
 }

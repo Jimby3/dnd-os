@@ -7,22 +7,44 @@ const email = `task302-${randomUUID()}@example.invalid`;
 const playerEmail = `player-${randomUUID()}@example.invalid`;
 const password = `Task302-${randomUUID()}!`;
 const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = { 'x-forwarded-host': testOrigin.host, 'x-forwarded-proto': testOrigin.protocol.slice(0, -1) };
+const forwardedHeaders = {
+	'x-forwarded-host': testOrigin.host,
+	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
+};
 let campaignId = '';
 
 async function navigate(page: Page, url: string) {
 	for (let attempt = 0; attempt < 3; attempt++) {
-		try { await page.goto(url, { waitUntil: 'domcontentloaded' }); return; }
-		catch (error) { if (!String(error).includes('ERR_NETWORK_CHANGED') || attempt === 2) throw error; await page.waitForTimeout(250); }
+		try {
+			await page.goto(url, { waitUntil: 'domcontentloaded' });
+			return;
+		} catch (error) {
+			if (!String(error).includes('ERR_NETWORK_CHANGED') || attempt === 2) throw error;
+			await page.waitForTimeout(250);
+		}
 	}
 }
 
 test.afterAll(() => {
 	if (!campaignId) return;
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
-	execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], {
-		input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n`
-	});
+	execFileSync(
+		'docker',
+		[
+			'compose',
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'db',
+			'sh',
+			'-c',
+			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+		],
+		{
+			input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n`
+		}
+	);
 });
 async function login(page: Page, address: string) {
 	await navigate(page, '/login');
@@ -38,7 +60,26 @@ async function login(page: Page, address: string) {
 test('DM and player share map and token changes, including hidden tokens', async ({ browser }) => {
 	test.setTimeout(240000);
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
-	const output = execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', email, '--name', 'Task 370 DM', '--campaign', 'Task 370 test'], { input: `${password}\n`, encoding: 'utf8' });
+	const output = execFileSync(
+		'docker',
+		[
+			'compose',
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'backend',
+			'/backend',
+			'create-owner',
+			'--email',
+			email,
+			'--name',
+			'Task 370 DM',
+			'--campaign',
+			'Task 370 test'
+		],
+		{ input: `${password}\n`, encoding: 'utf8' }
+	);
 	campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
@@ -67,7 +108,9 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Encounters' }).click();
 	await expect(dm.getByRole('region', { name: 'Encounter presets' })).toBeVisible();
 	await expect(player.getByRole('region', { name: 'Encounter presets' })).toHaveCount(0);
-	expect(await player.evaluate(async (id) => (await fetch(`/api/campaigns/${id}/encounters`)).status, campaignId)).toBe(403);
+	expect(
+		await player.evaluate(async (id) => (await fetch(`/api/campaigns/${id}/encounters`)).status, campaignId)
+	).toBe(403);
 	const presets = dm.getByRole('region', { name: 'Encounter presets' });
 	await presets.getByLabel('Encounter name').fill('Empty table');
 	await presets.getByRole('button', { name: 'Save as new' }).click();
@@ -98,7 +141,10 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Zoom in' }).click();
 	await dm.getByRole('button', { name: 'Zoom out' }).click();
 	await dm.getByRole('button', { name: 'Pan', exact: true }).click();
-	await dm.mouse.move(600, 430); await dm.mouse.down(); await dm.mouse.move(650, 460); await dm.mouse.up();
+	await dm.mouse.move(600, 430);
+	await dm.mouse.down();
+	await dm.mouse.move(650, 460);
+	await dm.mouse.up();
 	await dm.getByRole('button', { name: 'Fit map' }).click();
 	await dm.getByRole('button', { name: 'Select', exact: true }).click();
 	await dm.screenshot({ path: test.info().outputPath('table-desktop.png') });
@@ -108,10 +154,16 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Fog', exact: true }).click();
 	await dm.getByRole('button', { name: 'Reveal', exact: true }).click();
 	await dm.getByRole('button', { name: 'Fit map' }).click();
-	const dmCanvas = dm.locator('canvas:not(.dice-canvas)'); const dmBox = await dmCanvas.boundingBox(); expect(dmBox).toBeTruthy();
+	const dmCanvas = dm.locator('canvas:not(.dice-canvas)');
+	const dmBox = await dmCanvas.boundingBox();
+	expect(dmBox).toBeTruthy();
 	const scale = Math.min(dmBox!.width / 1400, dmBox!.height / 900) * 0.96;
-	const mapOriginX = dmBox!.x + (dmBox!.width - 1400 * scale) / 2, mapOriginY = dmBox!.y + (dmBox!.height - 900 * scale) / 2;
-	await dm.mouse.move(mapOriginX + 400 * scale, mapOriginY + 200 * scale); await dm.mouse.down(); await dm.mouse.move(mapOriginX + 1000 * scale, mapOriginY + 700 * scale); await dm.mouse.up();
+	const mapOriginX = dmBox!.x + (dmBox!.width - 1400 * scale) / 2,
+		mapOriginY = dmBox!.y + (dmBox!.height - 900 * scale) / 2;
+	await dm.mouse.move(mapOriginX + 400 * scale, mapOriginY + 200 * scale);
+	await dm.mouse.down();
+	await dm.mouse.move(mapOriginX + 1000 * scale, mapOriginY + 700 * scale);
+	await dm.mouse.up();
 	await expect(player.getByText(/Hero at/)).toBeVisible();
 	await dm.getByRole('button', { name: 'Encounters' }).click();
 	await presets.getByLabel('Encounter name').fill('Hero scene');
@@ -134,34 +186,50 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Fog', exact: true }).click();
 	await dm.getByRole('button', { name: 'Reveal', exact: true }).click();
 	await dm.mouse.move(mapOriginX + 500 * scale, mapOriginY + 250 * scale);
-	await dm.mouse.down(); await dm.mouse.move(mapOriginX + 900 * scale, mapOriginY + 650 * scale); await dm.mouse.up();
+	await dm.mouse.down();
+	await dm.mouse.move(mapOriginX + 900 * scale, mapOriginY + 650 * scale);
+	await dm.mouse.up();
 	await expect(dm.getByRole('button', { name: 'Reveal rect 1', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Hide', exact: true }).click();
 	await expect(dm.getByRole('button', { name: 'Hide', exact: true })).toHaveAttribute('aria-pressed', 'true');
 	await dm.mouse.move(mapOriginX + 650 * scale, mapOriginY + 100 * scale);
-	await dm.mouse.down(); await dm.mouse.move(mapOriginX + 820 * scale, mapOriginY + 220 * scale); await dm.mouse.up();
+	await dm.mouse.down();
+	await dm.mouse.move(mapOriginX + 820 * scale, mapOriginY + 220 * scale);
+	await dm.mouse.up();
 	await expect(dm.getByRole('button', { name: 'Hide rect 3', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(dm.getByRole('button', { name: 'Hide rect 3', exact: true })).toHaveCount(0);
 	await dm.getByRole('button', { name: 'Polygon', exact: true }).click();
 	await dm.getByRole('button', { name: 'Reveal', exact: true }).click();
-	for (const [x, y] of [[430, 260], [610, 260], [520, 420]]) await dm.mouse.click(mapOriginX + x * scale, mapOriginY + y * scale);
+	for (const [x, y] of [
+		[430, 260],
+		[610, 260],
+		[520, 420]
+	])
+		await dm.mouse.click(mapOriginX + x * scale, mapOriginY + y * scale);
 	await dm.keyboard.press('Enter');
 	await expect(dm.getByRole('button', { name: 'Reveal polygon 3', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Select shape' }).click();
 	await dm.mouse.click(mapOriginX + 520 * scale, mapOriginY + 310 * scale);
-	await expect(dm.getByRole('button', { name: 'Reveal polygon 3', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect(dm.getByRole('button', { name: 'Reveal polygon 3', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
 	await dm.keyboard.press('Delete');
 	await expect(dm.getByRole('button', { name: 'Reveal polygon 3', exact: true })).toHaveCount(0);
 	await expect(player.getByText(/Rogue at/)).toBeVisible();
 	const canvas = player.locator('canvas:not(.dice-canvas)');
-	const box = await canvas.boundingBox(); expect(box).toBeTruthy();
+	const box = await canvas.boundingBox();
+	expect(box).toBeTruthy();
 	await expect(player.getByText('Map rendered')).toBeAttached();
 	const startX = box!.x + (box!.width - 1400 * scale) / 2 + 735 * scale;
 	const startY = box!.y + (box!.height - 900 * scale) / 2 + 455 * scale;
-	const endX = startX + 80, endY = startY + 40;
+	const endX = startX + 80,
+		endY = startY + 40;
 	await player.mouse.move(startX, startY);
-	await player.mouse.down(); await player.mouse.move(endX, endY); await player.mouse.up();
+	await player.mouse.down();
+	await player.mouse.move(endX, endY);
+	await player.mouse.up();
 	await expect(dm.getByText(/Rogue at (?!735, 455)/)).toBeVisible();
 	// Dice: the roller's physics decides, every client replays and sees the same result.
 	const shots = process.env.DICE_SHOTS;
@@ -197,7 +265,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	for (const page of [player, dm]) {
 		await expect(latest(page).locator('.face.kept')).toHaveCount(1);
 		await expect(latest(page).locator('.face.dropped')).toHaveCount(1);
-		const kept = Number(await latest(page).locator('.face.kept').innerText()), other = Number(await latest(page).locator('.face.dropped').innerText());
+		const kept = Number(await latest(page).locator('.face.kept').innerText()),
+			other = Number(await latest(page).locator('.face.dropped').innerText());
 		expect(kept).toBeGreaterThanOrEqual(other);
 	}
 	// A private DM roll shows its dice to the DM only.
@@ -205,7 +274,9 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'd20', exact: true }).click();
 	await dm.getByRole('button', { name: 'Roll 1d20' }).click();
 	await expect(player.getByText('Task 370 DM rolled in secret.')).toBeVisible({ timeout: 20000 });
-	await expect(dm.getByLabel('Latest roll')).toContainText(/Task 370 DM \(private\) rolled 1d20/, { timeout: 20000 });
+	await expect(dm.getByLabel('Latest roll')).toContainText(/Task 370 DM \(private\) rolled 1d20/, {
+		timeout: 20000
+	});
 	await expect(player.getByText(/Task 370 DM.*rolled 1d20/)).toHaveCount(0);
 	await expect(player.locator('.dice-canvas')).toHaveCSS('opacity', '0', { timeout: 20000 });
 	await dm.getByLabel('Roll privately').uncheck();
@@ -216,10 +287,24 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.goto('about:blank');
 	await player.goto('about:blank');
 	await player.waitForTimeout(1500);
-	execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], {
-		input: `INSERT INTO dice_rolls (campaign_id, roller_name, expression, die_faces, modifier, total, created_at, hidden)
+	execFileSync(
+		'docker',
+		[
+			'compose',
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'db',
+			'sh',
+			'-c',
+			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+		],
+		{
+			input: `INSERT INTO dice_rolls (campaign_id, roller_name, expression, die_faces, modifier, total, created_at, hidden)
 			SELECT '${campaignId}', 'Old Roller', '1d20', ARRAY[(i % 20) + 1], 0, (i % 20) + 1, now() - interval '2 days' - i * interval '1 minute', (i % 10 = 0) FROM generate_series(1, 60) AS i;\n`
-	});
+		}
+	);
 	await player.goto(playerUrl);
 	await expect(player.getByText('Connected')).toBeVisible({ timeout: 15000 });
 	await player.getByRole('button', { name: 'Dice', exact: true }).click();
@@ -259,7 +344,10 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByRole('button', { name: 'Reveal rect 1', exact: true })).toHaveCount(1);
 	await expect(dm.getByRole('button', { name: 'Hide rect 2', exact: true })).toHaveCount(0);
 	await dm.getByRole('button', { name: 'Clear fog', exact: true }).click();
-	await dm.getByRole('alertdialog', { name: 'Confirm clear fog' }).getByRole('button', { name: 'Clear fog' }).click();
+	await dm
+		.getByRole('alertdialog', { name: 'Confirm clear fog' })
+		.getByRole('button', { name: 'Clear fog' })
+		.click();
 	// Task 320: player note and stroke sync, DM removes the note, map change clears the stroke.
 	await player.getByRole('button', { name: 'Note', exact: true }).click();
 	await player.getByLabel('Note text').fill('Trap here');
@@ -268,7 +356,11 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: /Remove text/ }).click();
 	await expect(player.getByText('Note: Trap here')).toHaveCount(0);
 	await player.getByRole('button', { name: 'Stroke', exact: true }).click();
-	await player.mouse.move(startX - 60, startY - 60); await player.mouse.down(); await player.mouse.move(startX - 20, startY - 30, { steps: 5 }); await player.mouse.move(startX + 40, startY - 60, { steps: 5 }); await player.mouse.up();
+	await player.mouse.move(startX - 60, startY - 60);
+	await player.mouse.down();
+	await player.mouse.move(startX - 20, startY - 30, { steps: 5 });
+	await player.mouse.move(startX + 40, startY - 60, { steps: 5 });
+	await player.mouse.up();
 	await expect(dm.getByText('Stroke 1')).toBeVisible();
 	await player.reload();
 	await expect(player.getByText('Stroke 1')).toBeVisible({ timeout: 15000 });
@@ -285,7 +377,10 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(mapChange).toHaveCount(0, { timeout: 5000 });
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(mapChange).toBeVisible();
-	await dm.getByRole('alertdialog', { name: 'Confirm map change' }).getByRole('button', { name: 'Change map' }).click();
+	await dm
+		.getByRole('alertdialog', { name: 'Confirm map change' })
+		.getByRole('button', { name: 'Change map' })
+		.click();
 	await expect(dm.getByText('Map set')).toBeVisible();
 	await expect(dm.getByText('Stroke 1')).toHaveCount(0);
 	await expect(player.getByText('Stroke 1')).toHaveCount(0);
@@ -308,7 +403,11 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Add', exact: true }).click();
 	const canvasBeforeLocate = await dm.locator('canvas:not(.dice-canvas)').screenshot();
 	await dm.getByRole('button', { name: 'Locate Rogue' }).click();
-	await expect.poll(async () => Buffer.compare(canvasBeforeLocate, await dm.locator('canvas:not(.dice-canvas)').screenshot())).not.toBe(0);
+	await expect
+		.poll(async () =>
+			Buffer.compare(canvasBeforeLocate, await dm.locator('canvas:not(.dice-canvas)').screenshot())
+		)
+		.not.toBe(0);
 	await player.getByLabel('Combatant name').fill('Player');
 	await player.getByLabel('Add initiative').fill('10');
 	await player.getByRole('button', { name: 'Add', exact: true }).click();
@@ -340,7 +439,10 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Confirm' }).last().click();
 	const settings = await dmContext.newPage();
 	await settings.goto(`/campaigns/${campaignId}`);
-	await settings.getByRole('group', { name: 'Campaign defaults' }).getByLabel('combat', { exact: true }).uncheck();
+	await settings
+		.getByRole('group', { name: 'Campaign defaults' })
+		.getByLabel('combat', { exact: true })
+		.uncheck();
 	await settings.getByRole('button', { name: 'Save permissions' }).click();
 	await expect(settings.getByText('Permissions saved.')).toBeVisible();
 	await settings.close();
@@ -350,12 +452,28 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await player.addInitScript(() => {
 		const w = window as any;
 		const Native = window.WebSocket;
-		w.WebSocket = class extends Native { constructor(...args: any[]) { super(...args); w.tableSocket = this; } };
+		w.WebSocket = class extends Native {
+			constructor(...args: any[]) {
+				super(...args);
+				w.tableSocket = this;
+			}
+		};
 	});
 	await player.reload();
 	await expect(player.getByText('Connected')).toBeVisible({ timeout: 15000 });
-	await player.evaluate(() => new Promise((resolve) => { const socket = (window as any).tableSocket as WebSocket; if (socket.readyState === WebSocket.OPEN) resolve(true); else socket.addEventListener('open', () => resolve(true), { once: true }); }));
-	await player.evaluate(() => (window as any).tableSocket.send(JSON.stringify({ type: 'combat.add', payload: { id: crypto.randomUUID(), name: 'Denied', init: 1 } })));
+	await player.evaluate(
+		() =>
+			new Promise((resolve) => {
+				const socket = (window as any).tableSocket as WebSocket;
+				if (socket.readyState === WebSocket.OPEN) resolve(true);
+				else socket.addEventListener('open', () => resolve(true), { once: true });
+			})
+	);
+	await player.evaluate(() =>
+		(window as any).tableSocket.send(
+			JSON.stringify({ type: 'combat.add', payload: { id: crypto.randomUUID(), name: 'Denied', init: 1 } })
+		)
+	);
 	await expect(player.getByRole('alert')).toContainText('permission denied: combat');
 	const axe = await new AxeBuilder({ page: dm }).analyze();
 	expect(axe.violations).toEqual([]);
@@ -371,5 +489,6 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await player.setViewportSize({ width: 1280, height: 900 });
 	await dm.screenshot({ path: test.info().outputPath('table-dm-1280.png') });
 	await player.screenshot({ path: test.info().outputPath('table-player-1280.png') });
-	await playerContext.close(); await dmContext.close();
+	await playerContext.close();
+	await dmContext.close();
 });

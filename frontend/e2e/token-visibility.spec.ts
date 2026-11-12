@@ -12,9 +12,23 @@ let campaignId = '';
 test.afterAll(() => {
 	if (!campaignId) return;
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
-	execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], {
-		input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${dmEmail}','${firstEmail}','${secondEmail}');\n`
-	});
+	execFileSync(
+		'docker',
+		[
+			'compose',
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'db',
+			'sh',
+			'-c',
+			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+		],
+		{
+			input: `DELETE FROM campaigns WHERE id='${campaignId}';\nDELETE FROM accounts WHERE email IN ('${dmEmail}','${firstEmail}','${secondEmail}');\n`
+		}
+	);
 });
 
 async function login(page: Page, email: string) {
@@ -37,12 +51,31 @@ async function joinPlayer(page: Page, invite: string, email: string, name: strin
 test('DM assigns token vision to one player and server filters the other player', async ({ browser }) => {
 	test.setTimeout(240000);
 	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
-	const output = execFileSync('docker', ['compose', '-p', project, 'exec', '-T', 'backend', '/backend', 'create-owner', '--email', dmEmail, '--name', 'Task 367 DM', '--campaign', 'Task 367 visibility'], { input: `${password}\n`, encoding: 'utf8' });
+	const output = execFileSync(
+		'docker',
+		[
+			'compose',
+			'-p',
+			project,
+			'exec',
+			'-T',
+			'backend',
+			'/backend',
+			'create-owner',
+			'--email',
+			dmEmail,
+			'--name',
+			'Task 367 DM',
+			'--campaign',
+			'Task 367 visibility'
+		],
+		{ input: `${password}\n`, encoding: 'utf8' }
+	);
 	campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext();
 	const dm = await dmContext.newPage();
-	const forwardedHeaders={'x-forwarded-host':'127.0.0.1:13120','x-forwarded-proto':'http'};
+	const forwardedHeaders = { 'x-forwarded-host': '127.0.0.1:13120', 'x-forwarded-proto': 'http' };
 	await dm.setExtraHTTPHeaders(forwardedHeaders);
 	await login(dm, dmEmail);
 	await dm.goto(`/campaigns/${campaignId}`);
@@ -60,7 +93,11 @@ test('DM assigns token vision to one player and server filters the other player'
 	const second = await browser.newPage();
 	await second.setExtraHTTPHeaders(forwardedHeaders);
 	await joinPlayer(second, await inviteFor(), secondEmail, 'Task 367 Player Two');
-	await Promise.all([dm.goto(`/campaigns/${campaignId}/table`), first.goto(`/campaigns/${campaignId}/table`), second.goto(`/campaigns/${campaignId}/table`)]);
+	await Promise.all([
+		dm.goto(`/campaigns/${campaignId}/table`),
+		first.goto(`/campaigns/${campaignId}/table`),
+		second.goto(`/campaigns/${campaignId}/table`)
+	]);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await expect(first.getByLabel('Visible tokens')).toBeVisible();
 	await expect(second.getByLabel('Visible tokens')).toBeVisible();

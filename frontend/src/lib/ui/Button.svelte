@@ -1,5 +1,12 @@
 <script lang="ts">
-	let { href, variant = '', type = 'button', disabled = false, onclick, children }: {
+	let {
+		href,
+		variant = '',
+		type = 'button',
+		disabled = false,
+		onclick,
+		children
+	}: {
 		href?: string;
 		variant?: string;
 		type?: 'button' | 'submit' | 'reset';

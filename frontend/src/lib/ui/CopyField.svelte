@@ -15,13 +15,23 @@
 </script>
 
 <div class="copy-field">
-	<input aria-label="Invite link" readonly value={value} onclick={(event) => event.currentTarget.select()} />
+	<input aria-label="Invite link" readonly {value} onclick={(event) => event.currentTarget.select()} />
 	<button type="button" class="secondary" onclick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
 	{#if copyError}<small role="status">Copy is unavailable. Select the link and copy it.</small>{/if}
 </div>
 
 <style>
-	.copy-field { display: flex; gap: var(--space-2); }
-	.copy-field input { min-width: 0; }
-	@media (max-width: 500px) { .copy-field { align-items: stretch; flex-direction: column; } }
+	.copy-field {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.copy-field input {
+		min-width: 0;
+	}
+	@media (max-width: 500px) {
+		.copy-field {
+			align-items: stretch;
+			flex-direction: column;
+		}
+	}
 </style>

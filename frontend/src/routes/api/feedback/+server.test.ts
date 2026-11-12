@@ -50,7 +50,9 @@ describe('feedback endpoint', () => {
 		await handle({ event, resolve } as never);
 		expect(resolve).toHaveBeenCalled();
 
-		const response = await POST(requestEvent({ feedback: 'A bug\nDetails', pagePath: '/invite/secret?token=hidden' }, '192.0.2.2'));
+		const response = await POST(
+			requestEvent({ feedback: 'A bug\nDetails', pagePath: '/invite/secret?token=hidden' }, '192.0.2.2')
+		);
 		expect(response.status).toBe(200);
 		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
 		expect(url).toBe('https://api.github.com/repos/Jimby3/backlog/issues');
@@ -68,7 +70,8 @@ describe('feedback endpoint', () => {
 		fetchMock.mockRejectedValueOnce(new Error('offline'));
 		const ip = '192.0.2.3';
 		expect((await POST(requestEvent({ feedback: 'retry' }, ip))).status).toBe(502);
-		for (let i = 0; i < 3; i++) expect((await POST(requestEvent({ feedback: `ok ${i}` }, ip))).status).toBe(200);
+		for (let i = 0; i < 3; i++)
+			expect((await POST(requestEvent({ feedback: `ok ${i}` }, ip))).status).toBe(200);
 		expect((await POST(requestEvent({ feedback: 'limited' }, ip))).status).toBe(429);
 		expect(fetchMock).toHaveBeenCalledTimes(4);
 	});

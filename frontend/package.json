@@ -11,7 +11,9 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test": "vitest run",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"format": "prettier --write src e2e",
+		"lint": "prettier --check src e2e && node scripts/style-check.mjs"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.0",
@@ -21,6 +23,8 @@
 		"@sveltejs/vite-plugin-svelte": "^7.2.0",
 		"@types/node": "^26.6.6",
 		"@types/three": "^0.187.0",
+		"prettier": "^3.10.0",
+		"prettier-plugin-svelte": "^4.1.1",
 		"svelte": "^5.57.1",
 		"svelte-check": "^4.6.0",
 		"typescript": "^6.0.3",

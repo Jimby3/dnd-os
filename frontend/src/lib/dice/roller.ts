@@ -1,10 +1,22 @@
 import { parseExpression, RULE, type Mode } from './parse';
 import { isPhysical } from './kinds';
 
-export type RollPayload = { expression: string; mode: Mode; hidden: boolean; faces: number[]; throws?: unknown };
+export type RollPayload = {
+	expression: string;
+	mode: Mode;
+	hidden: boolean;
+	faces: number[];
+	throws?: unknown;
+};
 
 const rand32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
-const randInt = (max: number) => { const limit = Math.floor(0x100000000 / max) * max; let n; do n = rand32(); while (n >= limit); return (n % max) + 1; };
+const randInt = (max: number) => {
+	const limit = Math.floor(0x100000000 / max) * max;
+	let n;
+	do n = rand32();
+	while (n >= limit);
+	return (n % max) + 1;
+};
 
 /** Roll the dice in the physics simulation and build the `dice.roll` payload. Dice with no physical shape get a random face. */
 export async function rollPayload(expression: string, mode: Mode, hidden: boolean): Promise<RollPayload> {

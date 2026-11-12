@@ -1,5 +1,12 @@
 <script lang="ts">
-	let { label, forId, hint, error, children }: { label: string, forId: string, hint?: string, error?: string, children: import('svelte').Snippet } = $props();
+	let {
+		label,
+		forId,
+		hint,
+		error,
+		children
+	}: { label: string; forId: string; hint?: string; error?: string; children: import('svelte').Snippet } =
+		$props();
 </script>
 
 <div class="field">
@@ -10,8 +17,17 @@
 </div>
 
 <style>
-	.field { display: grid; gap: 0.35rem; }
-	.field > label { font-weight: 600; }
-	.field-help { color: var(--ink-muted); }
-	.field-error { color: var(--danger); }
+	.field {
+		display: grid;
+		gap: 0.35rem;
+	}
+	.field > label {
+		font-weight: 600;
+	}
+	.field-help {
+		color: var(--ink-muted);
+	}
+	.field-error {
+		color: var(--danger);
+	}
 </style>

@@ -1,36 +1,193 @@
-export type MapData = { url: string; width: number; height: number; grid: number; feetPerGrid: number; gridVisible?: boolean; snap?: boolean; asset_id?: string };
+export type MapData = {
+	url: string;
+	width: number;
+	height: number;
+	grid: number;
+	feetPerGrid: number;
+	gridVisible?: boolean;
+	snap?: boolean;
+	asset_id?: string;
+};
 export type Aura = { radius: number; color: string };
-export type Token = { id: string; name: string; x: number; y: number; size?: number; hidden: boolean; image?: string; ownerAccountId?: string; currentHp?: number; maxHp?: number; lightRadius?: number; visionRadius?: number; auras?: Aura[] };
+export type Token = {
+	id: string;
+	name: string;
+	x: number;
+	y: number;
+	size?: number;
+	hidden: boolean;
+	image?: string;
+	ownerAccountId?: string;
+	currentHp?: number;
+	maxHp?: number;
+	lightRadius?: number;
+	visionRadius?: number;
+	auras?: Aura[];
+};
 export type Wall = { id: string; x1: number; y1: number; x2: number; y2: number };
 export type Cell = { x: number; y: number };
-export type AssetPlacement = { id: string; asset_id: string; kind: 'effect' | 'prop'; image: string; x: number; y: number; size: number };
-export type Measurement = { id: string; owner: string; kind: 'line' | 'range'; points: [number, number][]; feet: number; radius?: number };
-export type Pointer = { id: string; account: string; name: string; role: 'dm' | 'player'; color: string; x: number; y: number };
+export type AssetPlacement = {
+	id: string;
+	asset_id: string;
+	kind: 'effect' | 'prop';
+	image: string;
+	x: number;
+	y: number;
+	size: number;
+};
+export type Measurement = {
+	id: string;
+	owner: string;
+	kind: 'line' | 'range';
+	points: [number, number][];
+	feet: number;
+	radius?: number;
+};
+export type Pointer = {
+	id: string;
+	account: string;
+	name: string;
+	role: 'dm' | 'player';
+	color: string;
+	x: number;
+	y: number;
+};
 export type Fog = { id: string; mode: 'reveal' | 'hide'; shape: 'rect' | 'poly'; points: number[][] };
-export type Drawing = { id: string; kind: 'stroke' | 'text'; color: string; width?: number; points?: number[][]; x?: number; y?: number; text?: string };
+export type Drawing = {
+	id: string;
+	kind: 'stroke' | 'text';
+	color: string;
+	width?: number;
+	points?: number[][];
+	x?: number;
+	y?: number;
+	text?: string;
+};
 export type Pen = { tool: 'off' | 'stroke' | 'text'; color: string; width: number; text: string };
 export const drawColors = ['#f5f5f5', '#e5484d', '#f5a524', '#30a46c', '#3e63dd', '#8e4ec6'];
 export const drawWidths = [2, 4, 8];
 export type Condition = { label: string; rounds: number };
-export type CombatEntry = { id: string; name: string; init: number; tokenId?: string; hidden: boolean; owner: string; conditions: Condition[] };
+export type CombatEntry = {
+	id: string;
+	name: string;
+	init: number;
+	tokenId?: string;
+	hidden: boolean;
+	owner: string;
+	conditions: Condition[];
+};
 export type Combat = { round: number; active: string; masked?: boolean; entries: CombatEntry[] };
-export type DiceRoll = { id: string; roller_account_id: string; roller_name: string; expression: string; dice: number[]; modifier: number; total: number; mode?: '' | 'adv' | 'dis'; kept_index?: number; hidden?: boolean; throws?: { steps: number; seed?: number; bodies: any[] }; created_at: string };
-export type ChatMessage = { id: string; sender_account_id: string; sender_name: string; text: string; to: string[]; created_at: string };
-export type State = { rev: number; map: MapData | null; tokens: Record<string, Token>; assets: Record<string, AssetPlacement>; fog: Fog[]; drawings: Drawing[]; walls: Wall[]; visibility: Cell[]; exploration: Cell[]; combat: Combat; rolls: DiceRoll[]; moreRolls: boolean; messages: ChatMessage[]; moreMessages: boolean; chatError: string; lastRoll: DiceRoll | null; secret: { id: number; name: string } | null; rollError: string; combatError: string; needsSync: boolean; pending: Record<string, Token>; perms: Record<string, boolean>; measurements: Measurement[]; pointers: Pointer[] };
+export type DiceRoll = {
+	id: string;
+	roller_account_id: string;
+	roller_name: string;
+	expression: string;
+	dice: number[];
+	modifier: number;
+	total: number;
+	mode?: '' | 'adv' | 'dis';
+	kept_index?: number;
+	hidden?: boolean;
+	throws?: { steps: number; seed?: number; bodies: any[] };
+	created_at: string;
+};
+export type ChatMessage = {
+	id: string;
+	sender_account_id: string;
+	sender_name: string;
+	text: string;
+	to: string[];
+	created_at: string;
+};
+export type State = {
+	rev: number;
+	map: MapData | null;
+	tokens: Record<string, Token>;
+	assets: Record<string, AssetPlacement>;
+	fog: Fog[];
+	drawings: Drawing[];
+	walls: Wall[];
+	visibility: Cell[];
+	exploration: Cell[];
+	combat: Combat;
+	rolls: DiceRoll[];
+	moreRolls: boolean;
+	messages: ChatMessage[];
+	moreMessages: boolean;
+	chatError: string;
+	lastRoll: DiceRoll | null;
+	secret: { id: number; name: string } | null;
+	rollError: string;
+	combatError: string;
+	needsSync: boolean;
+	pending: Record<string, Token>;
+	perms: Record<string, boolean>;
+	measurements: Measurement[];
+	pointers: Pointer[];
+};
 export type Event = { type: string; rev: number; payload: any };
-export function fogLabel(fog: Fog, index: number) { return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`; }
+export function fogLabel(fog: Fog, index: number) {
+	return `${fog.mode === 'reveal' ? 'Reveal' : 'Hide'} ${fog.shape === 'rect' ? 'rect' : 'polygon'} ${index + 1}`;
+}
 export function topFogAt(shapes: Fog[], x: number, y: number) {
 	for (let i = shapes.length - 1; i >= 0; i--) {
 		const shape = shapes[i];
-		if (shape.shape === 'rect' && shape.points.length > 1) { const [[x1,y1],[x2,y2]] = shape.points; if (x >= Math.min(x1,x2) && x <= Math.max(x1,x2) && y >= Math.min(y1,y2) && y <= Math.max(y1,y2)) return shape.id; }
-		else { let inside = false; for (let a=0,b=shape.points.length-1;a<shape.points.length;b=a++) { const [ax,ay]=shape.points[a], [bx,by]=shape.points[b]; if ((ay>y)!==(by>y) && x < (bx-ax)*(y-ay)/(by-ay)+ax) inside=!inside; } if (inside) return shape.id; }
+		if (shape.shape === 'rect' && shape.points.length > 1) {
+			const [[x1, y1], [x2, y2]] = shape.points;
+			if (x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && y >= Math.min(y1, y2) && y <= Math.max(y1, y2))
+				return shape.id;
+		} else {
+			let inside = false;
+			for (let a = 0, b = shape.points.length - 1; a < shape.points.length; b = a++) {
+				const [ax, ay] = shape.points[a],
+					[bx, by] = shape.points[b];
+				if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+			}
+			if (inside) return shape.id;
+		}
 	}
 	return null;
 }
-export const clampZoom = (zoom: number) => Math.max(.25, Math.min(4, zoom));
-export function fitView(screenWidth: number, screenHeight: number, map: MapData) { const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * .96; return { scale, x:(screenWidth-map.width*scale)/2, y:(screenHeight-map.height*scale)/2 }; }
-export const emptyState = (): State => ({ rev: 0, map: null, tokens: {}, assets: {}, fog: [], drawings: [], walls: [], visibility: [], exploration: [], combat: { round: 0, active: '', entries: [] }, rolls: [], moreRolls: false, messages: [], moreMessages: false, chatError: '', lastRoll: null, secret: null, rollError: '', combatError: '', needsSync: false, pending: {}, perms: {}, measurements: [], pointers: [] });
-const mapDefaults = (map: MapData | null | undefined): MapData | null => map ? { ...map, feetPerGrid: map.feetPerGrid ?? 5, gridVisible: map.gridVisible ?? true, snap: map.snap ?? true } : null;
+export const clampZoom = (zoom: number) => Math.max(0.25, Math.min(4, zoom));
+export function fitView(screenWidth: number, screenHeight: number, map: MapData) {
+	const scale = Math.min(screenWidth / map.width, screenHeight / map.height) * 0.96;
+	return { scale, x: (screenWidth - map.width * scale) / 2, y: (screenHeight - map.height * scale) / 2 };
+}
+export const emptyState = (): State => ({
+	rev: 0,
+	map: null,
+	tokens: {},
+	assets: {},
+	fog: [],
+	drawings: [],
+	walls: [],
+	visibility: [],
+	exploration: [],
+	combat: { round: 0, active: '', entries: [] },
+	rolls: [],
+	moreRolls: false,
+	messages: [],
+	moreMessages: false,
+	chatError: '',
+	lastRoll: null,
+	secret: null,
+	rollError: '',
+	combatError: '',
+	needsSync: false,
+	pending: {},
+	perms: {},
+	measurements: [],
+	pointers: []
+});
+const mapDefaults = (map: MapData | null | undefined): MapData | null =>
+	map
+		? {
+				...map,
+				feetPerGrid: map.feetPerGrid ?? 5,
+				gridVisible: map.gridVisible ?? true,
+				snap: map.snap ?? true
+			}
+		: null;
 export function newId() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
 	bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -75,7 +232,9 @@ export function receiveError(state: State, error: { for?: string; error?: string
 	else if (error.for?.startsWith('chat.')) state.chatError = error.error ?? 'The chat action failed.';
 }
 let secretCount = 0;
-export function receiveSecret(state: State, name: string) { state.secret = { id: ++secretCount, name }; }
+export function receiveSecret(state: State, name: string) {
+	state.secret = { id: ++secretCount, name };
+}
 /** Add an older page of rolls (oldest first) in front of the loaded rolls. */
 export function receiveHistory(state: State, older: DiceRoll[], more: boolean) {
 	const have = new Set(state.rolls.map((r) => r.id));
@@ -93,36 +252,101 @@ export function receiveChatHistory(state: State, older: ChatMessage[], more: boo
 	state.chatError = '';
 }
 export function applyEvent(state: State, event: Event): boolean {
-	if (event.rev !== state.rev + 1) { state.needsSync = true; return false; }
+	if (event.rev !== state.rev + 1) {
+		state.needsSync = true;
+		return false;
+	}
 	const p = event.payload;
 	switch (event.type) {
-		case 'token.add': state.tokens[p.id] = p; break;
-		case 'token.move': if (state.tokens[p.id]) Object.assign(state.tokens[p.id], { x: p.x, y: p.y }); delete state.pending[p.id]; break;
-		case 'token.update': if (state.tokens[p.id]) Object.assign(state.tokens[p.id], p); break;
-		case 'token.remove': delete state.tokens[p.id]; delete state.pending[p.id]; break;
-		case 'asset.add': state.assets[p.id]=p; break;
-		case 'asset.update': if(state.assets[p.id])Object.assign(state.assets[p.id],p); break;
-		case 'asset.remove': delete state.assets[p.id]; break;
-		case 'fog.add': state.fog.push(p); break;
-		case 'fog.remove': state.fog = state.fog.filter((shape) => shape.id !== p.id); break;
-		case 'fog.clear': state.fog = []; break;
-		case 'wall.add': state.walls.push(p); break;
-		case 'wall.remove': state.walls = state.walls.filter((wall) => wall.id !== p.id); break;
-		case 'view.set': if ('map' in p) state.map = mapDefaults(p.map); if ('drawings' in p) state.drawings = p.drawings ?? []; state.tokens = p.tokens ?? {}; state.visibility = p.visibility ?? []; state.exploration = p.exploration ?? []; state.walls = p.walls ?? []; state.fog = p.fog ?? state.fog; state.pending = {}; break;
-		case 'drawing.add': state.drawings = [...state.drawings, p]; break;
-		case 'drawing.remove': state.drawings = state.drawings.filter((d) => d.id !== p.id); break;
-		case 'map.set': state.map = mapDefaults(p); state.drawings = []; state.walls = []; state.exploration = []; state.visibility = []; state.measurements = []; state.pointers = []; break;
-		case 'map.settings': state.map = mapDefaults(p); break;
-		case 'combat.set': state.combat = p; state.combatError = ''; break;
-		default: state.needsSync = true; return false;
+		case 'token.add':
+			state.tokens[p.id] = p;
+			break;
+		case 'token.move':
+			if (state.tokens[p.id]) Object.assign(state.tokens[p.id], { x: p.x, y: p.y });
+			delete state.pending[p.id];
+			break;
+		case 'token.update':
+			if (state.tokens[p.id]) Object.assign(state.tokens[p.id], p);
+			break;
+		case 'token.remove':
+			delete state.tokens[p.id];
+			delete state.pending[p.id];
+			break;
+		case 'asset.add':
+			state.assets[p.id] = p;
+			break;
+		case 'asset.update':
+			if (state.assets[p.id]) Object.assign(state.assets[p.id], p);
+			break;
+		case 'asset.remove':
+			delete state.assets[p.id];
+			break;
+		case 'fog.add':
+			state.fog.push(p);
+			break;
+		case 'fog.remove':
+			state.fog = state.fog.filter((shape) => shape.id !== p.id);
+			break;
+		case 'fog.clear':
+			state.fog = [];
+			break;
+		case 'wall.add':
+			state.walls.push(p);
+			break;
+		case 'wall.remove':
+			state.walls = state.walls.filter((wall) => wall.id !== p.id);
+			break;
+		case 'view.set':
+			if ('map' in p) state.map = mapDefaults(p.map);
+			if ('drawings' in p) state.drawings = p.drawings ?? [];
+			state.tokens = p.tokens ?? {};
+			state.visibility = p.visibility ?? [];
+			state.exploration = p.exploration ?? [];
+			state.walls = p.walls ?? [];
+			state.fog = p.fog ?? state.fog;
+			state.pending = {};
+			break;
+		case 'drawing.add':
+			state.drawings = [...state.drawings, p];
+			break;
+		case 'drawing.remove':
+			state.drawings = state.drawings.filter((d) => d.id !== p.id);
+			break;
+		case 'map.set':
+			state.map = mapDefaults(p);
+			state.drawings = [];
+			state.walls = [];
+			state.exploration = [];
+			state.visibility = [];
+			state.measurements = [];
+			state.pointers = [];
+			break;
+		case 'map.settings':
+			state.map = mapDefaults(p);
+			break;
+		case 'combat.set':
+			state.combat = p;
+			state.combatError = '';
+			break;
+		default:
+			state.needsSync = true;
+			return false;
 	}
 	state.rev = event.rev;
 	return true;
 }
-export function receiveMeasurement(state: State, measurement: Measurement) { state.measurements = [...state.measurements.filter((item) => item.id !== measurement.id), measurement]; }
-export function receivePointer(state: State, pointer: Pointer) { state.pointers = [...state.pointers.filter((item) => item.id !== pointer.id), pointer]; }
-export function clearPointer(state: State, id: string) { state.pointers = state.pointers.filter((item) => item.id !== id); }
-export function clearMeasurement(state: State, id: string) { state.measurements = state.measurements.filter((item) => item.id !== id); }
+export function receiveMeasurement(state: State, measurement: Measurement) {
+	state.measurements = [...state.measurements.filter((item) => item.id !== measurement.id), measurement];
+}
+export function receivePointer(state: State, pointer: Pointer) {
+	state.pointers = [...state.pointers.filter((item) => item.id !== pointer.id), pointer];
+}
+export function clearPointer(state: State, id: string) {
+	state.pointers = state.pointers.filter((item) => item.id !== id);
+}
+export function clearMeasurement(state: State, id: string) {
+	state.measurements = state.measurements.filter((item) => item.id !== id);
+}
 export function moveToken(state: State, id: string, x: number, y: number) {
 	const token = state.tokens[id];
 	if (!token) return;

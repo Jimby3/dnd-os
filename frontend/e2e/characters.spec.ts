@@ -11,7 +11,23 @@ const dmEmail = `task310-dm-${suffix}@example.invalid`;
 const playerEmail = `task310-player-${suffix}@example.invalid`;
 
 function createOwner(email: string, campaign: string) {
-	const output = execFileSync('docker', ['exec', '-i', backend!, '/backend', 'create-owner', '--email', email, '--name', email, '--campaign', campaign], { input: `${password}\n`, encoding: 'utf8' });
+	const output = execFileSync(
+		'docker',
+		[
+			'exec',
+			'-i',
+			backend!,
+			'/backend',
+			'create-owner',
+			'--email',
+			email,
+			'--name',
+			email,
+			'--campaign',
+			campaign
+		],
+		{ input: `${password}\n`, encoding: 'utf8' }
+	);
 	return output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1]!;
 }
 async function login(page: Page, email: string) {
@@ -27,8 +43,32 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 	test.skip(!backend || !db, 'set disposable backend and database containers');
 	const campaign = createOwner(dmEmail, 'Task 310 campaign');
 	createOwner(playerEmail, 'Player seed campaign');
-	const playerID = execFileSync('docker', ['exec', db!, 'psql', '-U', 'dndos', '-d', 'dndos', '-Atc', `SELECT id FROM accounts WHERE email='${playerEmail}'`], { encoding: 'utf8' }).trim();
-	execFileSync('docker', ['exec', db!, 'psql', '-U', 'dndos', '-d', 'dndos', '-c', `INSERT INTO campaign_memberships(campaign_id,account_id,role) VALUES('${campaign}','${playerID}','player')`]);
+	const playerID = execFileSync(
+		'docker',
+		[
+			'exec',
+			db!,
+			'psql',
+			'-U',
+			'dndos',
+			'-d',
+			'dndos',
+			'-Atc',
+			`SELECT id FROM accounts WHERE email='${playerEmail}'`
+		],
+		{ encoding: 'utf8' }
+	).trim();
+	execFileSync('docker', [
+		'exec',
+		db!,
+		'psql',
+		'-U',
+		'dndos',
+		'-d',
+		'dndos',
+		'-c',
+		`INSERT INTO campaign_memberships(campaign_id,account_id,role) VALUES('${campaign}','${playerID}','player')`
+	]);
 
 	const playerContext = await browser.newContext();
 	const dmContext = await browser.newContext();
@@ -70,7 +110,11 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 
 	await player.goto('/characters');
 	await player.waitForLoadState('networkidle');
-	await player.getByLabel('Character PDF, 10 MB maximum').setInputFiles({ name: 'synthetic-character.pdf', mimeType: 'application/pdf', buffer: readFileSync('../backend/testdata/synthetic-character.pdf') });
+	await player.getByLabel('Character PDF, 10 MB maximum').setInputFiles({
+		name: 'synthetic-character.pdf',
+		mimeType: 'application/pdf',
+		buffer: readFileSync('../backend/testdata/synthetic-character.pdf')
+	});
 	await player.getByRole('button', { name: 'Preview PDF' }).click();
 	await expect(player.getByText(/Mapped \d+ PDF fields/)).toBeVisible();
 	await expect(player.getByLabel('Character name')).toHaveValue('Test Hero');

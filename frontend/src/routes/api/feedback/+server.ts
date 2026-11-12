@@ -48,7 +48,10 @@ export const POST: RequestHandler = async ({ request, getClientAddress, url }) =
 
 	const token = process.env.GITHUB_FEEDBACK_TOKEN;
 	if (!token) {
-		submissions.set(ip, (submissions.get(ip) ?? []).filter((time) => time !== reservation));
+		submissions.set(
+			ip,
+			(submissions.get(ip) ?? []).filter((time) => time !== reservation)
+		);
 		return json({ error: 'Feedback is unavailable right now.' }, { status: 503 });
 	}
 
@@ -72,7 +75,10 @@ export const POST: RequestHandler = async ({ request, getClientAddress, url }) =
 		if (!response.ok) throw new Error('GitHub issue creation failed');
 		return json({ ok: true });
 	} catch {
-		submissions.set(ip, (submissions.get(ip) ?? []).filter((time) => time !== reservation));
+		submissions.set(
+			ip,
+			(submissions.get(ip) ?? []).filter((time) => time !== reservation)
+		);
 		return json({ error: 'Feedback could not be sent. Try again later.' }, { status: 502 });
 	}
 };
