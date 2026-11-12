@@ -84,6 +84,7 @@ test('scenes keep their own tokens, and the DM uploads and aligns a map', async 
 
 	const dm = await (await browser.newContext({ extraHTTPHeaders: forwardedHeaders })).newPage();
 	await dm.goto('/login');
+	await dm.waitForLoadState('networkidle');
 	await dm.getByLabel('Email').fill(email);
 	await dm.getByLabel('Password', { exact: true }).fill(password);
 	await dm.getByRole('button', { name: 'Log in' }).click();
@@ -94,6 +95,7 @@ test('scenes keep their own tokens, and the DM uploads and aligns a map', async 
 	const invite = await dm.getByLabel('Invite link').inputValue();
 	const player = await (await browser.newContext({ extraHTTPHeaders: forwardedHeaders })).newPage();
 	await player.goto(invite);
+	await player.waitForLoadState('networkidle');
 	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);
 	await player.getByLabel('Display name').fill('Task 395 player');
 	await player.getByLabel('Password', { exact: true }).first().fill(password);
