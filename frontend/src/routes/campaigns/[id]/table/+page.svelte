@@ -168,12 +168,12 @@
 				{hoveredCombatTokenId}
 				selectFog={(id) => (selectedFogId = id)}
 			/>
-		{/snippet}
-		{#snippet overlay()}
-			<DiceOverlay roll={room.lastRoll} onDone={(id) => (shownRoll = id)} />
 			{#if room.map}<span class="sr-only">Map loaded</span>{:else}<p class="empty">
 					{data.role === 'dm' ? 'Set a map from the tools to begin.' : 'Waiting for the DM to set a map.'}
 				</p>{/if}
+		{/snippet}
+		{#snippet overlay()}
+			<DiceOverlay roll={room.lastRoll} onDone={(id) => (shownRoll = id)} />
 		{/snippet}
 		{#snippet topLeft()}
 			<header>
@@ -392,7 +392,7 @@
 		flex-wrap: wrap;
 		gap: var(--space-1);
 		align-items: center;
-		max-width: min(35rem, 100%);
+		width: min(35rem, calc(100vw - 2 * var(--gutter)));
 		padding: var(--space-2);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);

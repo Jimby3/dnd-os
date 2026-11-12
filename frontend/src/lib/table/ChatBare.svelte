@@ -35,7 +35,6 @@
 </script>
 
 <section aria-label="Campaign chat">
-	<h2>Chat</h2>
 	{#if more}<Button type="button" onclick={loadOlder}>Load older</Button>{/if}
 	<ol aria-live="polite">
 		{#each messages as message (message.id)}

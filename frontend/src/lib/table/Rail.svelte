@@ -502,6 +502,8 @@
 	}
 	nav {
 		display: grid;
+		max-height: 100%;
+		overflow: auto;
 	}
 	.rail button {
 		min-width: 44px;

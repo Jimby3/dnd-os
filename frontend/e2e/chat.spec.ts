@@ -79,7 +79,7 @@ test('group and private chat reaches only participants and persists', async ({ b
 	for (let i = 0; i < names.length; i++) await login(pages[i], emails[names[i]]);
 	for (const page of pages) {
 		await page.goto(`/campaigns/${campaign}/table`);
-		await expect(page.getByRole('heading', { name: 'Chat' })).toBeVisible();
+		await page.getByRole('tab', { name: /Chat/ }).click();
 		await expect(page.getByText('Connected')).toBeVisible();
 	}
 	const [dm, a, b, c] = pages;

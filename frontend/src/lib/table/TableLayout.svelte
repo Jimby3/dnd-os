@@ -56,18 +56,18 @@
 	.layer {
 		grid-area: 1 / 1 / -1 / -1;
 		position: relative;
+		display: grid;
 		margin: calc(-1 * var(--gutter));
+		padding: var(--gutter);
 		min-width: 0;
 		min-height: 0;
 	}
+	.layer > :global(*) {
+		grid-area: 1 / 1;
+	}
 	.overlay {
 		z-index: var(--z-dice);
-		display: grid;
-		padding: var(--gutter);
 		pointer-events: none;
-	}
-	.overlay > :global(*) {
-		grid-area: 1 / 1;
 	}
 	.region {
 		z-index: var(--z-panel);
@@ -85,8 +85,10 @@
 		grid-area: tl;
 		align-items: start;
 	}
+	/* Rail drawers and the dice tray open over other regions. */
 	.rail {
 		grid-area: rail;
+		z-index: var(--z-popover);
 		align-items: start;
 	}
 	.top-right {
@@ -95,6 +97,7 @@
 	}
 	.bottom-left {
 		grid-area: bl;
+		z-index: var(--z-popover);
 		justify-content: end;
 		align-items: start;
 	}
