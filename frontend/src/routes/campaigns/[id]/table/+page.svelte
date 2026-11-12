@@ -1,13 +1,16 @@
 <script lang="ts">
 	import Button from '#lib/ui/Button.svelte';
 	import { onMount } from 'svelte';
-	import MapCanvas from '../../../../lib/table/MapCanvas.svelte';
-	import Rail from '../../../../lib/table/Rail.svelte';
-	import DiceDock from '../../../../lib/table/DiceDock.svelte';
-	import DiceOverlay from '../../../../lib/table/DiceOverlay.svelte';
-	import DrawPanel from '../../../../lib/table/DrawPanel.svelte';
-	import Initiative from '../../../../lib/table/Initiative.svelte';
-	import ChatBare from '../../../../lib/table/ChatBare.svelte';
+	import MapCanvas from '#lib/table/MapCanvas.svelte';
+	import Rail from '#lib/table/Rail.svelte';
+	import DiceDock from '#lib/table/DiceDock.svelte';
+	import DiceOverlay from '#lib/table/DiceOverlay.svelte';
+	import DrawPanel from '#lib/table/DrawPanel.svelte';
+	import Initiative from '#lib/table/Initiative.svelte';
+	import ChatBare from '#lib/table/ChatBare.svelte';
+	import TableLayout from '#lib/table/TableLayout.svelte';
+	import TopRightTabs from '#lib/table/TopRightTabs.svelte';
+	import TokenMenu from '#lib/table/TokenMenu.svelte';
 	import { connectTable } from '../../../../lib/table/socket';
 	import { type Pen, type State, emptyState } from '../../../../lib/table/state';
 	import type { PageProps } from './$types';
@@ -44,6 +47,30 @@
 	let selectFogMode = $state(false);
 	let hoveredFogId = $state<string | null>(null);
 	let hoveredCombatTokenId = $state<string | null>(null);
+	// Phones start with the side panel closed so the map stays visible.
+	let panelOpen = $state(typeof window === 'undefined' || !window.matchMedia('(max-width: 600px)').matches);
+	let panelTab = $state('initiative');
+	let chatVisible = $derived(panelOpen && panelTab === 'chat');
+	// Last chat message id the user saw. Undefined until the first snapshot.
+	// The effect follows the live message stream, so derived state cannot hold it.
+	let seenChat = $state<string>();
+	$effect(() => {
+		if (chatVisible || (connected && seenChat === undefined)) seenChat = room.messages.at(-1)?.id ?? '';
+	});
+	let unread = $derived.by(() => {
+		if (chatVisible || seenChat === undefined) return 0;
+		const seen = room.messages.findIndex((m) => m.id === seenChat);
+		return seen < 0 ? (seenChat ? 0 : room.messages.length) : room.messages.length - 1 - seen;
+	});
+	let selectedToken = $derived(selectedId ? room.tokens[selectedId] : undefined);
+	// Selecting a token opens its menu tab.
+	const selectToken = (id: string | null) => {
+		selectedId = id;
+		if (id && data.role === 'dm') {
+			panelTab = 'token';
+			panelOpen = true;
+		}
+	};
 	const setTool = (mode: 'move' | 'reveal' | 'hide' | 'wall', shape: 'rect' | 'poly') => {
 		tool = { mode, shape };
 		if (mode === 'reveal' || mode === 'hide') activeTool = 'fog';
@@ -120,263 +147,269 @@
 
 <svelte:head><title>{data.campaign?.name ?? 'Table'} · dnd-os</title></svelte:head>
 {#if data.error}<p role="alert">{data.error}</p>{:else}
-	<main class="table">
-		<MapCanvas
-			{pen}
-			{room}
-			role={data.role}
-			{send}
-			{tool}
-			{measureMode}
-			canMeasure={data.role === 'dm' || room.perms['map.measure'] !== false}
-			canMove={data.role === 'dm' || room.perms['token.move'] !== false}
-			canPointer={data.role === 'dm' || room.perms['map.pointer'] !== false}
-			members={data.members ?? []}
-			panTool={activeTool === 'pan'}
-			{selectedId}
-			selectToken={(id) => (selectedId = id)}
-			{selectFogMode}
-			{selectedFogId}
-			{hoveredFogId}
-			{hoveredCombatTokenId}
-			selectFog={(id) => (selectedFogId = id)}
-		/><DiceOverlay roll={room.lastRoll} onDone={(id) => (shownRoll = id)} /><DrawPanel
-			bind:pen
-			drawings={room.drawings}
-			{send}
-		/><DiceDock
-			rolls={shownRolls}
-			moreRolls={room.moreRolls}
-			error={room.rollError}
-			secret={room.secret}
-			role={data.role}
-			{send}
-		/><ChatBare
-			messages={room.messages}
-			more={room.moreMessages}
-			error={room.chatError}
-			members={data.members ?? []}
-			accountId={data.accountId}
-			canGroup={data.role === 'dm' || room.perms.chat !== false}
-			canPrivate={data.role === 'dm' || room.perms['chat.private'] !== false}
-			{send}
-		/>{#if data.role === 'dm'}<Rail
-				bind:measureMode
-				campaign={data.campaign.id}
+	<TableLayout>
+		{#snippet map()}
+			<MapCanvas
+				{pen}
+				{room}
+				role={data.role}
 				{send}
-				{setTool}
-				active={activeTool}
-				setActiveTool={(active) => (activeTool = active)}
-				map={room.map}
-				tokens={Object.values(room.tokens)}
-				fog={room.fog}
-				drawings={room.drawings.length}
-				walls={room.walls}
-				placements={Object.values(room.assets)}
+				{tool}
+				{measureMode}
+				canMeasure={data.role === 'dm' || room.perms['map.measure'] !== false}
+				canMove={data.role === 'dm' || room.perms['token.move'] !== false}
+				canPointer={data.role === 'dm' || room.perms['map.pointer'] !== false}
+				panTool={activeTool === 'pan'}
 				{selectedId}
-				exploration={room.exploration.length}
-				centerToken={(id) => {
-					selectedId = id;
-					const t = room.tokens[id];
-					if (t) window.dispatchEvent(new CustomEvent('table-center', { detail: { x: t.x, y: t.y } }));
-				}}
-				{lastFogId}
-				{selectedFogId}
+				{selectToken}
 				{selectFogMode}
-				setSelectFogMode={(active) => (selectFogMode = active)}
+				{selectedFogId}
+				{hoveredFogId}
+				{hoveredCombatTokenId}
 				selectFog={(id) => (selectedFogId = id)}
-				hoverFog={(id) => (hoveredFogId = id)}
-			/>{/if}
-		<header>
-			<a href="/campaigns/{data.campaign.id}/">← {data.campaign.name}</a><span
-				>{connected ? 'Connected' : 'Connecting…'}</span
-			>{#if data.role === 'player'}<!-- bare UI for task 325; #362 replaces it --><span
-					>Permissions: {JSON.stringify(room.perms)}</span
-				>{/if}{#if data.role === 'dm'}<button
-					class="table-feedback"
+			/>
+		{/snippet}
+		{#snippet overlay()}
+			<DiceOverlay roll={room.lastRoll} onDone={(id) => (shownRoll = id)} />
+			{#if room.map}<span class="sr-only">Map loaded</span>{:else}<p class="empty">
+					{data.role === 'dm' ? 'Set a map from the tools to begin.' : 'Waiting for the DM to set a map.'}
+				</p>{/if}
+		{/snippet}
+		{#snippet topLeft()}
+			<header>
+				<a href="/campaigns/{data.campaign.id}/">← {data.campaign.name}</a><span
+					>{connected ? 'Connected' : 'Connecting…'}</span
+				>{#if data.role === 'player'}<!-- bare UI for task 325; #362 replaces it --><span
+						>Permissions: {JSON.stringify(room.perms)}</span
+					>{/if}{#if data.role === 'dm'}<button
+						class="tool"
+						type="button"
+						onclick={() => (showEncounters = !showEncounters)}
+						aria-expanded={showEncounters}>Encounters</button
+					>{/if}<button
+					class="tool"
 					type="button"
-					onclick={() => (showEncounters = !showEncounters)}
-					aria-expanded={showEncounters}>Encounters</button
-				>{/if}<button
-				class="table-feedback"
-				type="button"
-				onclick={() => window.dispatchEvent(new Event('table-feedback'))}>Feedback</button
-			>
-		</header>
-		{#if data.role === 'dm' && showEncounters}<section class="encounters" aria-label="Encounter presets">
-				<strong>Encounter presets</strong><select aria-label="Saved encounter" bind:value={selectedEncounter}
-					><option value="">Select a preset</option>{#each encounters as encounter (encounter.id)}<option
-							value={encounter.id}>{encounter.name}</option
-						>{/each}</select
-				><input
-					aria-label="Encounter name"
-					bind:value={encounterName}
-					maxlength="100"
-					placeholder="Encounter name"
-				/><Button size="sm" onclick={() => encounterAction('POST', '', { name: encounterName })}
-					>Save as new</Button
-				><Button
-					size="sm"
-					disabled={!selectedEncounter}
-					onclick={() => encounterAction('PUT', `/${selectedEncounter}`)}>Overwrite</Button
-				><Button
-					size="sm"
-					disabled={!selectedEncounter}
-					onclick={() => encounterAction('PATCH', `/${selectedEncounter}`, { name: encounterName })}
-					>Rename</Button
-				><Button
-					size="sm"
-					disabled={!selectedEncounter}
-					onclick={() => encounterAction('DELETE', `/${selectedEncounter}`)}>Delete</Button
+					onclick={() => window.dispatchEvent(new Event('table-feedback'))}>Feedback</button
 				>
-				<p>Load replaces the live table and autosaves it. The previous live table has no recovery copy.</p>
-				<Button
-					size="sm"
-					disabled={!selectedEncounter}
-					onclick={() => encounterAction('POST', `/${selectedEncounter}/load`)}>Load</Button
-				>{#if encounterError}<p role="alert">{encounterError}</p>{/if}{#if encounterNotice}<p role="status">
-						{encounterNotice}
-					</p>{/if}
-			</section>{/if}{#if data.role === 'player'}<nav class="measure" aria-label="Measure map">
+			</header>
+			{#if data.role === 'dm' && showEncounters}<section class="encounters" aria-label="Encounter presets">
+					<strong>Encounter presets</strong><select
+						aria-label="Saved encounter"
+						bind:value={selectedEncounter}
+						><option value="">Select a preset</option>{#each encounters as encounter (encounter.id)}<option
+								value={encounter.id}>{encounter.name}</option
+							>{/each}</select
+					><input
+						aria-label="Encounter name"
+						bind:value={encounterName}
+						maxlength="100"
+						placeholder="Encounter name"
+					/><Button size="sm" onclick={() => encounterAction('POST', '', { name: encounterName })}
+						>Save as new</Button
+					><Button
+						size="sm"
+						disabled={!selectedEncounter}
+						onclick={() => encounterAction('PUT', `/${selectedEncounter}`)}>Overwrite</Button
+					><Button
+						size="sm"
+						disabled={!selectedEncounter}
+						onclick={() => encounterAction('PATCH', `/${selectedEncounter}`, { name: encounterName })}
+						>Rename</Button
+					><Button
+						size="sm"
+						disabled={!selectedEncounter}
+						onclick={() => encounterAction('DELETE', `/${selectedEncounter}`)}>Delete</Button
+					>
+					<p>Load replaces the live table and autosaves it. The previous live table has no recovery copy.</p>
+					<Button
+						size="sm"
+						disabled={!selectedEncounter}
+						onclick={() => encounterAction('POST', `/${selectedEncounter}/load`)}>Load</Button
+					>{#if encounterError}<p role="alert">{encounterError}</p>{/if}{#if encounterNotice}<p role="status">
+							{encounterNotice}
+						</p>{/if}
+				</section>{/if}{#if data.role === 'player'}<nav class="measure" aria-label="Measure map">
+					<button
+						class="tool"
+						disabled={room.perms['map.measure'] === false}
+						aria-pressed={measureMode === 'line'}
+						onclick={() => (measureMode = measureMode === 'line' ? 'none' : 'line')}>Line</button
+					><button
+						class="tool"
+						disabled={room.perms['map.measure'] === false}
+						aria-pressed={measureMode === 'range'}
+						onclick={() => (measureMode = measureMode === 'range' ? 'none' : 'range')}>Range</button
+					>
+				</nav>{/if}
+		{/snippet}
+		{#snippet rail()}
+			{#if data.role === 'dm'}<Rail
+					bind:measureMode
+					campaign={data.campaign.id}
+					{send}
+					{setTool}
+					active={activeTool}
+					setActiveTool={(active) => (activeTool = active)}
+					map={room.map}
+					tokens={Object.values(room.tokens)}
+					fog={room.fog}
+					drawings={room.drawings.length}
+					walls={room.walls}
+					placements={Object.values(room.assets)}
+					{selectedId}
+					exploration={room.exploration.length}
+					centerToken={(id) => {
+						selectedId = id;
+						const t = room.tokens[id];
+						if (t) window.dispatchEvent(new CustomEvent('table-center', { detail: { x: t.x, y: t.y } }));
+					}}
+					{lastFogId}
+					{selectedFogId}
+					{selectFogMode}
+					setSelectFogMode={(active) => (selectFogMode = active)}
+					selectFog={(id) => (selectedFogId = id)}
+					hoverFog={(id) => (hoveredFogId = id)}
+				/>{/if}
+		{/snippet}
+		{#snippet topRight()}
+			<TopRightTabs
+				bind:active={panelTab}
+				bind:open={panelOpen}
+				tabs={[
+					{ id: 'initiative', label: 'Initiative', panel: initiativePanel },
+					{ id: 'chat', label: 'Chat', badge: unread, panel: chatPanel },
+					...(data.role === 'dm' && selectedToken ? [{ id: 'token', label: 'Token', panel: tokenPanel }] : [])
+				]}
+			/>
+		{/snippet}
+		{#snippet bottomLeft()}
+			<DiceDock
+				rolls={shownRolls}
+				moreRolls={room.moreRolls}
+				error={room.rollError}
+				secret={room.secret}
+				role={data.role}
+				{send}
+			/>
+		{/snippet}
+		{#snippet bottomCenter()}
+			<DrawPanel bind:pen drawings={room.drawings} {send} />
+		{/snippet}
+		{#snippet bottomRight()}
+			<nav class="view" aria-label="Map view">
 				<button
-					disabled={room.perms['map.measure'] === false}
-					aria-pressed={measureMode === 'line'}
-					onclick={() => (measureMode = measureMode === 'line' ? 'none' : 'line')}>Line</button
+					class="tool"
+					aria-label="Zoom out"
+					onclick={() => window.dispatchEvent(new CustomEvent('table-zoom', { detail: -1 }))}>−</button
 				><button
-					disabled={room.perms['map.measure'] === false}
-					aria-pressed={measureMode === 'range'}
-					onclick={() => (measureMode = measureMode === 'range' ? 'none' : 'range')}>Range</button
+					class="tool"
+					aria-label="Fit map"
+					onclick={() => window.dispatchEvent(new CustomEvent('table-fit'))}>Fit</button
+				><button
+					class="tool"
+					aria-label="Zoom in"
+					onclick={() => window.dispatchEvent(new CustomEvent('table-zoom', { detail: 1 }))}>+</button
 				>
-			</nav>{/if}<Initiative
-			combat={room.combat}
-			tokens={Object.values(room.tokens)}
-			role={data.role}
-			accountId={data.accountId}
-			canCombat={data.role === 'dm' || room.perms.combat !== false}
-			error={room.combatError}
-			hoverToken={(id) => (hoveredCombatTokenId = id)}
-			locate={(token) =>
-				window.dispatchEvent(new CustomEvent('table-center', { detail: { x: token.x, y: token.y } }))}
-			{send}
-		/>
-		<nav class="view" aria-label="Map view">
-			<button
-				aria-label="Zoom out"
-				onclick={() => window.dispatchEvent(new CustomEvent('table-zoom', { detail: -1 }))}>−</button
-			><button aria-label="Fit map" onclick={() => window.dispatchEvent(new CustomEvent('table-fit'))}
-				>Fit</button
-			><button
-				aria-label="Zoom in"
-				onclick={() => window.dispatchEvent(new CustomEvent('table-zoom', { detail: 1 }))}>+</button
-			>
-		</nav>
-		{#if room.map}<span class="sr-only">Map loaded</span>{:else}<p class="empty">
-				{data.role === 'dm' ? 'Set a map from the tools to begin.' : 'Waiting for the DM to set a map.'}
-			</p>{/if}
-	</main>
+			</nav>
+		{/snippet}
+	</TableLayout>
 {/if}
 
+{#snippet initiativePanel()}
+	<Initiative
+		combat={room.combat}
+		tokens={Object.values(room.tokens)}
+		role={data.role}
+		accountId={data.accountId}
+		canCombat={data.role === 'dm' || room.perms.combat !== false}
+		error={room.combatError}
+		hoverToken={(id) => (hoveredCombatTokenId = id)}
+		locate={(token) =>
+			window.dispatchEvent(new CustomEvent('table-center', { detail: { x: token.x, y: token.y } }))}
+		{send}
+	/>
+{/snippet}
+{#snippet chatPanel()}
+	<ChatBare
+		messages={room.messages}
+		more={room.moreMessages}
+		error={room.chatError}
+		members={data.members ?? []}
+		accountId={data.accountId}
+		canGroup={data.role === 'dm' || room.perms.chat !== false}
+		canPrivate={data.role === 'dm' || room.perms['chat.private'] !== false}
+		{send}
+	/>
+{/snippet}
+{#snippet tokenPanel()}
+	{#if selectedToken}<TokenMenu
+			token={selectedToken}
+			members={data.members ?? []}
+			{send}
+			close={() => (selectedId = null)}
+		/>{/if}
+{/snippet}
+
 <style>
-	.table {
-		position: fixed;
-		inset: 0;
-		background: var(--surface-table);
-		color: var(--paper);
-		font: 14px system-ui;
-		overflow: hidden;
-	}
-	.table header,
-	.view {
-		position: absolute;
-		z-index: var(--z-panel);
-		right: 18px;
-		top: 18px;
+	header,
+	.view,
+	.measure {
 		display: flex;
-		gap: 12px;
+		flex-wrap: wrap;
+		gap: var(--space-2);
 		align-items: center;
-		padding: 10px 14px;
+	}
+	header,
+	.view {
+		padding: var(--space-2) var(--space-3);
 		border: 1px solid var(--line);
-		border-radius: 13px;
+		border-radius: var(--radius-lg);
 		background: var(--surface-table-raised);
 	}
-	.table a {
+	header a {
 		color: var(--paper);
 		text-decoration: none;
 	}
-	.measure {
-		position: absolute;
-		z-index: var(--z-panel);
-		left: 18px;
-		top: 18px;
-		display: flex;
-		gap: 6px;
-	}
-	.measure button {
-		min-width: 60px;
-		min-height: 44px;
+	/* Shared table tool button. */
+	.tool {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
 		border: 1px solid var(--line);
-		border-radius: 8px;
+		border-radius: var(--radius-sm);
+		padding: 0 var(--space-2);
 		background: var(--paper);
 		color: var(--ink);
 	}
-	.measure button:hover:not(:disabled) {
+	.tool:hover:not(:disabled) {
 		background: var(--paper-deep);
 	}
-	.measure button[aria-pressed='true'] {
+	.tool[aria-pressed='true'] {
 		background: var(--accent);
 		color: var(--on-accent);
 	}
 	.encounters {
-		position: absolute;
-		z-index: var(--z-popover);
-		right: 18px;
-		top: 82px;
 		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
+		gap: var(--space-1);
 		align-items: center;
-		max-width: 560px;
-		padding: 10px;
+		max-width: min(35rem, 100%);
+		padding: var(--space-2);
 		border: 1px solid var(--line);
-		border-radius: 12px;
+		border-radius: var(--radius-lg);
 		background: var(--surface-table-raised);
 	}
 	.encounters p {
 		width: 100%;
-		margin: 2px 0;
+		margin: 0;
 	}
 	.encounters input,
-	.encounters select,
-	.table-feedback {
-		min-height: 38px;
-		border: 1px solid var(--line);
-		border-radius: 9px;
-		padding: 0 10px;
-		background: var(--paper);
-		color: var(--ink);
-		cursor: pointer;
-	}
-	.view {
-		top: auto;
-		bottom: 18px;
-	}
-	.view button {
-		min-width: 44px;
-		min-height: 44px;
-		border: 1px solid var(--line);
-		border-radius: 8px;
-		background: var(--paper);
-		color: var(--ink);
-	}
-	.view button:hover:not(:disabled) {
-		background: var(--paper-deep);
+	.encounters select {
+		width: auto;
+		min-height: 2.4rem;
 	}
 	.empty {
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		pointer-events: none;
+		align-self: center;
+		justify-self: center;
 		color: var(--paper);
 	}
 	.sr-only {
@@ -389,20 +422,5 @@
 		clip: rect(0, 0, 0, 0);
 		white-space: nowrap;
 		border: 0;
-	}
-	@media (max-width: 900px) {
-		.encounters {
-			left: 8px;
-			right: 8px;
-			top: 130px;
-			max-width: none;
-		}
-	}
-	@media (max-width: 600px) {
-		.view {
-			top: 80px;
-			right: 8px;
-			bottom: auto;
-		}
 	}
 </style>

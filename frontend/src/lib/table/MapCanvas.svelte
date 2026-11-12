@@ -19,8 +19,7 @@
 		selectedFogId,
 		hoveredFogId,
 		hoveredCombatTokenId,
-		selectFog,
-		members = []
+		selectFog
 	}: {
 		pen: Pen;
 		room: State;
@@ -39,7 +38,6 @@
 		hoveredFogId: string | null;
 		hoveredCombatTokenId: string | null;
 		selectFog: (id: string | null) => void;
-		members?: { account_id: string; display_name: string; role: string }[];
 	} = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
@@ -82,11 +80,6 @@
 	let onVisibility: EventListener;
 	let onPointerLeave: EventListener;
 	let polygonPoints: number[][] = [];
-	let rename = $state('');
-	let hp = $state(0),
-		maxHp = $state(0),
-		lightRadius = $state(0),
-		visionRadius = $state(0);
 	let zoomEvent: EventListener;
 	let fitEvent: EventListener;
 	let keydown: EventListener;
@@ -838,15 +831,6 @@
 			void measurements;
 		}
 	});
-	let selectedToken = $derived(selectedId ? room.tokens[selectedId] : undefined);
-	$effect(() => {
-		if (selectedToken) {
-			hp = selectedToken.currentHp ?? 0;
-			maxHp = selectedToken.maxHp ?? 0;
-			lightRadius = selectedToken.lightRadius ?? 0;
-			visionRadius = selectedToken.visionRadius ?? 0;
-		}
-	});
 </script>
 
 <div bind:this={host} class="canvas" role="application" aria-label="Campaign map"></div>
@@ -872,132 +856,6 @@
 			{measurement.owner} measures {measurement.kind}: {measurement.feet.toFixed(1)} feet
 		</li>{/each}
 </ul>
-{#if role === 'dm' && selectedToken}
-	<div class="token-menu">
-		<b>{selectedToken.name}</b><input
-			aria-label="New token name"
-			bind:value={rename}
-			placeholder={selectedToken.name}
-		/><button
-			onclick={() => {
-				if (selectedId && rename.trim()) send('token.update', { id: selectedId, name: rename.trim() });
-				rename = '';
-			}}>Rename</button
-		>
-		<label
-			>Owner<select
-				value={selectedToken.ownerAccountId ?? ''}
-				onchange={(e) =>
-					send('token.update', { id: selectedToken.id, ownerAccountId: e.currentTarget.value })}
-				><option value="">Unassigned</option
-				>{#each members.filter((member) => member.role === 'player') as member (member.account_id)}<option
-						value={member.account_id}>{member.display_name}</option
-					>{/each}</select
-			></label
-		>
-		<div class="pair">
-			<label
-				>Current HP<input
-					type="number"
-					min="0"
-					max={maxHp}
-					bind:value={hp}
-					onchange={() =>
-						send('token.update', { id: selectedToken.id, currentHp: Math.min(Number(hp), Number(maxHp)) })}
-				/></label
-			><label
-				>Max HP<input
-					type="number"
-					min="0"
-					bind:value={maxHp}
-					onchange={() => {
-						maxHp = Math.max(0, Number(maxHp));
-						hp = Math.min(Number(hp), Number(maxHp));
-						send('token.update', { id: selectedToken.id, currentHp: Number(hp), maxHp: Number(maxHp) });
-					}}
-				/></label
-			>
-		</div>
-		<label
-			>Light radius (squares)<input
-				type="number"
-				min="0"
-				step="0.5"
-				bind:value={lightRadius}
-				onchange={() => send('token.update', { id: selectedToken.id, lightRadius: Number(lightRadius) })}
-			/></label
-		><label
-			>Vision radius (squares)<input
-				type="number"
-				min="0"
-				step="0.5"
-				bind:value={visionRadius}
-				onchange={() => send('token.update', { id: selectedToken.id, visionRadius: Number(visionRadius) })}
-			/></label
-		>
-		<h3>Auras</h3>
-		{#each selectedToken.auras ?? [] as aura, index (index)}<div class="pair">
-				<label
-					>Radius<input
-						type="number"
-						min="0"
-						step="0.5"
-						value={aura.radius}
-						onchange={(e) =>
-							send('token.update', {
-								id: selectedToken.id,
-								auras: (selectedToken.auras ?? []).map((item, i) =>
-									i === index ? { ...item, radius: e.currentTarget.valueAsNumber } : item
-								)
-							})}
-					/></label
-				><label
-					>Color<input
-						type="color"
-						value={aura.color}
-						onchange={(e) =>
-							send('token.update', {
-								id: selectedToken.id,
-								auras: (selectedToken.auras ?? []).map((item, i) =>
-									i === index ? { ...item, color: e.currentTarget.value } : item
-								)
-							})}
-					/></label
-				><button
-					aria-label="Remove aura"
-					onclick={() =>
-						send('token.update', {
-							id: selectedToken.id,
-							auras: (selectedToken.auras ?? []).filter((_, i) => i !== index)
-						})}>×</button
-				>
-			</div>{/each}<button
-			onclick={() =>
-				send('token.update', {
-					id: selectedToken.id,
-					auras: [...(selectedToken.auras ?? []), { radius: 5, color: '#ffcc66' }]
-				})}>Add aura</button
-		>
-		<button
-			onclick={() => {
-				if (selectedId)
-					send('token.update', {
-						id: selectedId,
-						image: `/tokens/${selectedToken.image?.split('/').at(-1) === 'knight.svg' ? 'ranger' : selectedToken.image?.split('/').at(-1) === 'ranger.svg' ? 'mage' : 'knight'}.svg`
-					});
-			}}>Change image</button
-		><button
-			onclick={() => {
-				if (selectedId) send('token.update', { id: selectedId, hidden: !selectedToken.hidden });
-			}}>{selectedToken.hidden ? 'Show token' : 'Hide token'}</button
-		><button
-			onclick={() => {
-				if (selectedId) send('token.remove', { id: selectedId });
-				selectToken(null);
-			}}>Delete token</button
-		>
-	</div>
-{/if}
 
 <style>
 	.canvas {
@@ -1019,56 +877,5 @@
 		clip: rect(0, 0, 0, 0);
 		white-space: nowrap;
 		border: 0;
-	}
-	.token-menu {
-		position: absolute;
-		z-index: var(--z-popover);
-		right: 390px;
-		bottom: 100px;
-		display: grid;
-		gap: 7px;
-		min-width: 260px;
-		max-width: min(340px, 90vw);
-		max-height: 70vh;
-		overflow: auto;
-		padding: 12px;
-		border: 1px solid var(--surface-table-line);
-		border-radius: 14px;
-		background: var(--surface-table-scrim);
-		color: var(--table-ink);
-		backdrop-filter: blur(16px);
-		font: 13px system-ui;
-	}
-	.token-menu input,
-	.token-menu select,
-	.token-menu button {
-		min-width: 0;
-		padding: 7px;
-		border: 1px solid var(--surface-table-line);
-		border-radius: 8px;
-		background: var(--surface-table);
-		color: inherit;
-	}
-	.token-menu label {
-		display: grid;
-		gap: 3px;
-	}
-	.pair {
-		display: flex;
-		align-items: end;
-		gap: 6px;
-	}
-	.pair > * {
-		flex: 1;
-	}
-	.token-menu button {
-		cursor: pointer;
-	}
-	@media (max-width: 800px) {
-		.token-menu {
-			z-index: var(--z-popover);
-			right: 8px;
-			bottom: 8px;
-		}
 	}
 </style>

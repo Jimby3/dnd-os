@@ -116,15 +116,14 @@
 		opacity: 0;
 	}
 	.banner {
-		position: absolute;
 		z-index: var(--z-banner);
-		top: 18px;
-		left: 50%;
-		transform: translateX(-50%);
+		align-self: start;
+		justify-self: center;
+		pointer-events: auto;
 		display: flex;
 		align-items: center;
 		gap: 14px;
-		max-width: min(520px, calc(100vw - 32px));
+		max-width: min(520px, 100%);
 		min-height: 0;
 		padding: 10px 18px;
 		border: 1px solid var(--table-accent);
@@ -196,7 +195,7 @@
 	}
 	@media (max-width: 600px) {
 		.banner {
-			top: 74px;
+			align-self: center;
 			gap: 8px;
 			padding: 6px 14px;
 		}
@@ -213,7 +212,7 @@
 		}
 		@keyframes drop {
 			from {
-				transform: translate(-50%, -16px);
+				transform: translateY(-16px);
 				opacity: 0;
 			}
 		}

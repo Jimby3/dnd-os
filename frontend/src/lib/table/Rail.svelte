@@ -479,11 +479,9 @@
 <style>
 	.rail {
 		pointer-events: none;
-		position: absolute;
-		z-index: var(--z-panel);
-		left: 14px;
-		top: 70px;
 		display: flex;
+		min-height: 0;
+		max-height: 100%;
 		gap: 10px;
 		align-items: flex-start;
 		color: var(--ink);
@@ -528,7 +526,7 @@
 	}
 	section {
 		width: 270px;
-		max-height: min(75vh, calc(100vh - 400px));
+		max-height: 100%;
 		min-height: 120px;
 		overflow: auto;
 	}
@@ -584,9 +582,6 @@
 	}
 	@media (max-width: 600px) {
 		.rail {
-			left: 8px;
-			top: 80px;
-			display: flex;
 			flex-direction: column;
 		}
 		.rail nav {
@@ -595,7 +590,8 @@
 		}
 		section {
 			width: min(86vw, 340px);
-			max-height: 50vh;
+			max-height: none;
+			min-height: 0;
 		}
 	}
 </style>

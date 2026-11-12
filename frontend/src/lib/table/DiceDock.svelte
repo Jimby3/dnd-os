@@ -220,10 +220,8 @@
 
 <style>
 	.dice {
-		position: absolute;
+		position: relative;
 		z-index: var(--z-popover);
-		left: 18px;
-		bottom: 18px;
 		display: grid;
 		justify-items: start;
 		gap: 10px;
@@ -256,9 +254,8 @@
 		stroke-linejoin: round;
 	}
 	.badge {
-		position: absolute;
-		top: 2px;
-		right: 6px;
+		grid-area: 1 / 1;
+		place-self: start end;
 		min-width: 20px;
 		height: 20px;
 		padding: 0 5px;
@@ -291,14 +288,17 @@
 		stroke-width: 1.6;
 	}
 	.fab .badge {
-		top: -4px;
-		right: -4px;
+		translate: 25% -25%;
 		background: var(--table-ink);
 		color: var(--table-on-accent);
 	}
+	/* The tray is a popover above the dice button. */
 	.tray {
-		position: relative;
-		width: min(340px, calc(100vw - 36px));
+		position: absolute;
+		bottom: 100%;
+		left: 0;
+		margin-bottom: var(--space-2);
+		width: min(340px, calc(100vw - 2 * var(--gutter)));
 		max-height: calc(100dvh - 120px);
 		overflow: hidden auto;
 		overflow-wrap: anywhere;
@@ -500,12 +500,8 @@
 		border-bottom: 1px solid var(--surface-table-line);
 	}
 	@media (max-width: 600px) {
-		.dice {
-			left: 8px;
-			bottom: 8px;
-		}
 		.tray {
-			width: calc(100vw - 16px);
+			width: calc(100vw - 2 * var(--gutter));
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {

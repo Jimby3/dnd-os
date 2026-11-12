@@ -1,0 +1,121 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	// The table page owns placement. Each panel renders into one named region.
+	// The map fills the back layer. The overlay layer holds dice and toasts.
+	type Region = Snippet | undefined;
+	let {
+		map,
+		overlay,
+		topLeft,
+		topRight,
+		rail,
+		bottomLeft,
+		bottomCenter,
+		bottomRight
+	}: {
+		map: Snippet;
+		overlay?: Region;
+		topLeft?: Region;
+		topRight?: Region;
+		rail?: Region;
+		bottomLeft?: Region;
+		bottomCenter?: Region;
+		bottomRight?: Region;
+	} = $props();
+</script>
+
+<main class="table">
+	<div class="layer map">{@render map()}</div>
+	{#if topLeft}<div class="region top-left">{@render topLeft()}</div>{/if}
+	{#if rail}<div class="region rail">{@render rail()}</div>{/if}
+	{#if topRight}<div class="region top-right">{@render topRight()}</div>{/if}
+	{#if bottomLeft}<div class="region bottom-left">{@render bottomLeft()}</div>{/if}
+	{#if bottomCenter}<div class="region bottom-center">{@render bottomCenter()}</div>{/if}
+	{#if bottomRight}<div class="region bottom-right">{@render bottomRight()}</div>{/if}
+	{#if overlay}<div class="layer overlay">{@render overlay()}</div>{/if}
+</main>
+
+<style>
+	.table {
+		position: fixed;
+		inset: 0;
+		display: grid;
+		grid-template:
+			'tl . tr' auto
+			'rail . tr' minmax(0, 1fr)
+			'bl bc br' auto
+			/ auto minmax(0, 1fr) auto;
+		gap: var(--gutter);
+		padding: var(--gutter);
+		overflow: hidden;
+		background: var(--surface-table);
+		color: var(--paper);
+		font: 14px system-ui;
+	}
+	.layer {
+		grid-area: 1 / 1 / -1 / -1;
+		position: relative;
+		margin: calc(-1 * var(--gutter));
+		min-width: 0;
+		min-height: 0;
+	}
+	.overlay {
+		z-index: var(--z-dice);
+		display: grid;
+		padding: var(--gutter);
+		pointer-events: none;
+	}
+	.overlay > :global(*) {
+		grid-area: 1 / 1;
+	}
+	.region {
+		z-index: var(--z-panel);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		min-width: 0;
+		min-height: 0;
+		pointer-events: none;
+	}
+	.region > :global(*) {
+		pointer-events: auto;
+	}
+	.top-left {
+		grid-area: tl;
+		align-items: start;
+	}
+	.rail {
+		grid-area: rail;
+		align-items: start;
+	}
+	.top-right {
+		grid-area: tr;
+		align-items: end;
+	}
+	.bottom-left {
+		grid-area: bl;
+		justify-content: end;
+		align-items: start;
+	}
+	.bottom-center {
+		grid-area: bc;
+		justify-content: end;
+		align-items: center;
+	}
+	.bottom-right {
+		grid-area: br;
+		justify-content: end;
+		align-items: end;
+	}
+	@media (max-width: 600px) {
+		.table {
+			grid-template:
+				'tl tl tl' auto
+				'rail tr tr' minmax(0, 1fr)
+				'bc bc bc' auto
+				'bl . br' auto
+				/ auto minmax(0, 1fr) auto;
+		}
+	}
+</style>

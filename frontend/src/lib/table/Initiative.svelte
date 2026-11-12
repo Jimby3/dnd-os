@@ -84,10 +84,10 @@
 	});
 </script>
 
-<details class="tracker" open>
-	<summary
-		>Initiative <span>{combat.round > 0 ? `Round ${combat.round} · ${activeName}` : 'DM turn'}</span></summary
-	>
+<section class="tracker" aria-label="Initiative">
+	<p class="status">
+		Initiative <span>{combat.round > 0 ? `Round ${combat.round} · ${activeName}` : 'DM turn'}</span>
+	</p>
 	<p class="sr-only" aria-live="polite">
 		{combat.round === 0 ? 'Combat has not started' : combat.masked ? 'DM turn' : `${activeName}’s turn`}
 	</p>
@@ -171,29 +171,17 @@
 				</div>{/if}
 		{/if}
 	{/if}
-</details>
+</section>
 
 <style>
 	.tracker {
-		position: absolute;
-		z-index: var(--z-panel);
-		right: 18px;
-		top: 70px;
-		width: min(360px, calc(100vw - 36px));
-		max-height: calc(100vh - 90px);
-		overflow: auto;
-		padding: var(--space-3);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-lg);
-		background: var(--paper);
 		color: var(--ink);
-		box-shadow: var(--shadow);
 	}
-	summary {
+	.status {
 		display: flex;
 		justify-content: space-between;
 		gap: 0.5rem;
-		cursor: pointer;
+		margin: 0;
 		font-weight: 700;
 	}
 	.tracker ol {
@@ -242,12 +230,5 @@
 		clip: rect(0, 0, 0, 0);
 		white-space: nowrap;
 		border: 0;
-	}
-	@media (max-width: 800px) {
-		.tracker {
-			right: 8px;
-			width: min(360px, calc(100vw - 100px));
-			max-height: calc(100vh - 90px);
-		}
 	}
 </style>

@@ -66,20 +66,6 @@
 </section>
 
 <style>
-	section {
-		position: absolute;
-		z-index: var(--z-panel);
-		top: 5rem;
-		right: 1rem;
-		width: min(22rem, calc(100vw - 2rem));
-		max-height: 65vh;
-		overflow: auto;
-		padding: 0.75rem;
-		border: 1px solid var(--line);
-		border-radius: 8px;
-		background: var(--paper);
-		color: var(--ink);
-	}
 	ol {
 		max-height: 14rem;
 		overflow: auto;
@@ -94,13 +80,5 @@
 		display: grid;
 		max-height: 8rem;
 		overflow: auto;
-	}
-	@media (max-width: 600px) {
-		section {
-			top: auto;
-			right: 0.5rem;
-			bottom: 4rem;
-			max-height: 45vh;
-		}
 	}
 </style>

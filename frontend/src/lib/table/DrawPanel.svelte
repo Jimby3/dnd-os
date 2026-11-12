@@ -45,13 +45,9 @@
 
 <style>
 	.draw {
-		position: absolute;
-		z-index: var(--z-panel);
-		left: max(518px, calc(50% - 110px));
-		bottom: 18px;
 		display: grid;
 		gap: 6px;
-		width: 220px;
+		width: min(220px, 100%);
 		max-height: 40vh;
 		overflow: auto;
 		padding: 8px;
@@ -90,12 +86,5 @@
 	input {
 		min-height: 36px;
 		padding: 4px;
-	}
-	@media (max-width: 600px) {
-		.draw {
-			right: 8px;
-			bottom: 140px;
-			width: min(86vw, 220px);
-		}
 	}
 </style>
