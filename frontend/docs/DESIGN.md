@@ -79,13 +79,25 @@ Keep the bottom right for the zoom cluster and the top right for initiative.
 
 ## Table layout
 
-Target state (task 386). Until it lands, do not add new panels with ad hoc positions.
+`lib/table/TableLayout.svelte` owns placement on the table page. It is a CSS grid over the map. Each panel renders into one named region snippet.
 
-- The table page owns placement. It defines regions: top-left, top-center, top-right, left rail, bottom-left, bottom-center, and bottom-right. Each panel renders into one region.
-- Each region holds one panel, or stacks its panels with a gap. Two panels never share a corner by overlap.
-- Use one z-index scale from `app.css`: map, panels, popovers, dice canvas, banner, modal.
-- Gutters come from tokens: 18px on desktop, 8px on phones.
-- Dice: the dice button is in bottom-left. The roll banner is in top-center. Zoom is in bottom-right. Initiative and chat share top-right as a stack or as tabs.
+| Region | Panel |
+|---|---|
+| `map` (back layer) | `MapCanvas` and the empty-map hint |
+| `topLeft` | Header (back link, status, Encounters, Feedback), encounter presets, player measure tools |
+| `rail` | DM `Rail`. Its drawers open beside it. |
+| `topRight` | `TopRightTabs`: Initiative, Chat (unread badge), and Token (DM, when a token is selected) |
+| `bottomLeft` | `DiceDock`. The tray is a popover above the dice button. |
+| `bottomCenter` | `DrawPanel` |
+| `bottomRight` | Zoom controls |
+| `overlay` (front layer) | `DiceOverlay`: dice canvas and roll banner. It ignores pointer events except the banner. |
+
+- A region stacks its panels with a gap. Panels never overlap by position. Popovers (dice tray, rail drawers) may cover other regions.
+- Do not use `position: absolute` or pixel offsets on a panel. `npm run lint` rejects them.
+- Z-index tokens: `--z-panel` for regions, `--z-popover` for the rail and dice regions, `--z-dice` for the overlay, `--z-banner`, `--z-chrome`.
+- `--gutter` sets the outer padding and the gap between regions: 18px on desktop, 8px on phones.
+- On phones (600px and less) the header spans the top row. The tabs sit beside the rail and start closed. The draw panel gets its own row above the dice button and zoom.
+- A new table panel goes into a region snippet in the table page. Add a region to `TableLayout` only when no region fits.
 
 ## Review
 

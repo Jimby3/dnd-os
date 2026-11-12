@@ -407,7 +407,9 @@
 		width: auto;
 		min-height: 2.4rem;
 	}
+	/* Positioned so it paints above the map canvas. */
 	.empty {
+		position: relative;
 		align-self: center;
 		justify-self: center;
 		color: var(--paper);
