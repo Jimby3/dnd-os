@@ -1,6 +1,6 @@
 import process from 'node:process';
 import type { PageServerLoad } from './$types';
-import { api } from '../../../../lib/server/api';
+import { api } from '#lib/server/api.ts';
 export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 	const { response, data } = await api(`/api/campaigns/${params.id}`, cookies.get('session'));
 	const wsURL = process.env.PUBLIC_WS_URL ?? 'ws://127.0.0.1:3111/ws';
