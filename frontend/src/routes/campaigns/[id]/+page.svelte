@@ -13,6 +13,16 @@
 	let members = $derived(data.members as Member[]);
 	let dms = $derived(members.filter((member) => member.role === 'dm'));
 	let players = $derived(members.filter((member) => member.role === 'player'));
+	const capabilities = [
+		['token.move', 'Move tokens'],
+		['dice.roll', 'Roll dice'],
+		['combat', 'Use combat tracker'],
+		['map.measure', 'Measure distances'],
+		['map.pointer', 'Point at the map'],
+		['quest.status', 'Change quest status'],
+		['chat', 'Send chat messages'],
+		['chat.private', 'Send private messages']
+	] as const;
 	const focusError = () =>
 		requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
 </script>
@@ -100,9 +110,8 @@
 				<form method="POST" action="?/permissions">
 					<fieldset>
 						<legend>Campaign defaults</legend>
-						{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'map.pointer', 'quest.status', 'chat', 'chat.private'] as capability (capability)}<label
-								class="permission-row"
-								><span>{capability}</span><input
+						{#each capabilities as [capability, label] (capability)}<label class="permission-row"
+								><span>{label}</span><input
 									type="checkbox"
 									name="default:{capability}"
 									checked={data.permissions?.defaults?.[capability] ?? true}
@@ -111,9 +120,8 @@
 					</fieldset>
 					{#each players as player (player.account_id)}<fieldset>
 							<legend>{player.display_name}</legend>
-							{#each ['token.move', 'dice.roll', 'combat', 'map.measure', 'map.pointer', 'quest.status', 'chat', 'chat.private'] as capability (capability)}<label
-									class="permission-row"
-									><span>{capability}</span><select name="player:{player.account_id}:{capability}"
+							{#each capabilities as [capability, label] (capability)}<label class="permission-row"
+									><span>{label}</span><select name="player:{player.account_id}:{capability}"
 										><option value="default">Campaign default</option><option
 											value="allow"
 											selected={data.permissions?.overrides?.[player.account_id]?.[capability] === true}
@@ -213,11 +221,17 @@
 		margin-bottom: var(--space-3);
 	}
 	.permission-row {
-		display: flex;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 10rem;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-3);
 		padding: 0.45rem 0;
+	}
+	.permission-row select {
+		width: 100%;
+	}
+	.permission-row input[type='checkbox'] {
+		justify-self: start;
 	}
 	fieldset {
 		margin: var(--space-3) 0;
