@@ -75,24 +75,13 @@ function cleanupAccounts(emails: string[]) {
 
 test.afterAll(() => cleanupAccounts([ownerEmail, playerEmail, otherEmail, thirdEmail, emptyEmail]));
 
-test('dark theme toggle persists the selected theme', async ({ page }) => {
+test('the app has one dark theme and no theme toggle', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'light' });
 	await navigate(page, '/login');
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-	await page.getByRole('button', { name: 'Switch to dark mode' }).click();
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-	await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(23, 25, 22)');
-	await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(23, 25, 22)');
-	await page.setViewportSize({ width: 1280, height: 900 });
-	await page.screenshot({ path: 'test-results/task-369-login-dark-desktop.png', fullPage: true });
+	await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 18, 31)');
+	await expect(page.getByRole('button', { name: /(light|dark) mode/i })).toHaveCount(0);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
-	await page.screenshot({ path: 'test-results/task-369-login-dark-phone.png', fullPage: true });
-	await page.reload();
-	await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible();
-	await page.getByRole('button', { name: 'Switch to light mode' }).click();
-	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-	await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(242, 238, 229)');
 });
 
 async function login(page: Page, email: string) {

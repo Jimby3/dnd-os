@@ -11,7 +11,7 @@
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
 		padding: clamp(1.25rem, 4vw, 2rem);
-		background: var(--paper-raised);
+		background: var(--surface);
 		box-shadow: var(--shadow);
 	}
 	@media (max-width: 600px) {

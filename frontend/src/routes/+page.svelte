@@ -31,7 +31,6 @@
 {:else}
 	<Card
 		><div class="empty">
-			<span aria-hidden="true" class="mark">✦</span>
 			<h2>No campaigns yet</h2>
 			<p>Accept an invite from your Dungeon Master to join your first campaign.</p>
 		</div></Card
@@ -85,12 +84,6 @@
 		max-width: 28rem;
 		margin: 0 auto;
 		color: var(--ink-muted);
-	}
-	.mark {
-		display: block;
-		margin-bottom: 0.5rem;
-		color: var(--accent);
-		font-size: 1.5rem;
 	}
 	@media (max-width: 500px) {
 		.heading {

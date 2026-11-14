@@ -14,22 +14,12 @@
 	let feedback = $state('');
 	let status = $state('');
 	let pending = $state(false);
-	let isDark = $state(false);
 
 	onMount(() => {
 		const onTableFeedback = () => void openFeedback();
 		window.addEventListener('table-feedback', onTableFeedback);
-		const saved = localStorage.getItem('dnd-os-theme');
-		isDark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-		document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
 		return () => window.removeEventListener('table-feedback', onTableFeedback);
 	});
-
-	function toggleTheme() {
-		isDark = !isDark;
-		document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
-		localStorage.setItem('dnd-os-theme', isDark ? 'dark' : 'light');
-	}
 
 	async function openFeedback() {
 		opener = document.activeElement as HTMLElement | null;
@@ -76,7 +66,6 @@
 </svelte:head>
 
 {#snippet controls()}
-	<Button variant="secondary" onclick={toggleTheme}>{isDark ? 'Light mode' : 'Dark mode'}</Button>
 	{#if user}<Button variant="secondary" onclick={openFeedback}>Feedback</Button>{/if}
 {/snippet}
 
@@ -127,11 +116,11 @@
 	}
 	.feedback-dialog {
 		width: min(26rem, calc(100vw - 2rem));
-		border: 1px solid var(--line-strong);
-		border-radius: 0.75rem;
-		padding: 1rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		padding: var(--space-3);
 		color: var(--ink);
-		background: var(--paper-raised);
+		background: var(--surface);
 		box-shadow: var(--shadow-modal);
 	}
 	.feedback-dialog::backdrop {
@@ -148,18 +137,19 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: 1.2rem;
+		font-size: var(--text-lg);
 	}
 	.close-button {
-		min-width: 2.75rem;
-		min-height: 2.75rem;
-		border-radius: var(--radius-sm);
+		min-width: var(--control-height);
+		min-height: var(--control-height);
+		border-radius: var(--radius-md);
 		color: var(--ink-muted);
-		font-size: 1.5rem;
+		font-size: var(--text-xl);
+		line-height: 1;
 		cursor: pointer;
 	}
 	.close-button:hover {
-		background: var(--paper-deep);
+		background: var(--control);
 		color: var(--ink);
 	}
 	textarea {
@@ -167,9 +157,9 @@
 		width: 100%;
 		resize: vertical;
 		border: 1px solid var(--line-strong);
-		border-radius: 0.5rem;
-		padding: 0.7rem;
-		background: var(--paper);
+		border-radius: var(--radius-md);
+		padding: var(--space-2);
+		background: var(--bg);
 		color: var(--ink);
 		font: inherit;
 	}
