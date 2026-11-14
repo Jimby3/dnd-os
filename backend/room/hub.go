@@ -3,6 +3,7 @@ package room
 import (
 	"context"
 	"sync"
+	"time"
 )
 
 type Loader interface {
@@ -19,9 +20,33 @@ type Hub struct {
 	mu    sync.Mutex
 	rooms map[string]*Room
 	store Loader
+	ctx   context.Context
+	stop  context.CancelFunc
 }
 
-func NewHub(store Loader) *Hub { return &Hub{rooms: map[string]*Room{}, store: store} }
+func NewHub(store Loader) *Hub {
+	ctx, stop := context.WithCancel(context.Background())
+	return &Hub{rooms: map[string]*Room{}, store: store, ctx: ctx, stop: stop}
+}
+
+// Shutdown stops every room, which saves its state first. It waits up to 10 seconds.
+func (h *Hub) Shutdown() {
+	h.stop()
+	h.mu.Lock()
+	rooms := make([]*Room, 0, len(h.rooms))
+	for _, r := range h.rooms {
+		rooms = append(rooms, r)
+	}
+	h.mu.Unlock()
+	deadline := time.After(10 * time.Second)
+	for _, r := range rooms {
+		select {
+		case <-r.done:
+		case <-deadline:
+			return
+		}
+	}
+}
 func (h *Hub) Get(ctx context.Context, id string) (*Room, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -49,7 +74,7 @@ func (h *Hub) Get(ctx context.Context, id string) (*Room, error) {
 	r := NewWithRolls(id, state, rolls, perms, h.store)
 	h.rooms[id] = r
 	go func() {
-		r.Run(context.Background())
+		r.Run(h.ctx)
 		h.mu.Lock()
 		if h.rooms[id] == r {
 			delete(h.rooms, id)

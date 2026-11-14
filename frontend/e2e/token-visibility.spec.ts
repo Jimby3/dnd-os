@@ -16,7 +16,7 @@ const forwardedHeaders = {
 let campaignId = '';
 
 test.afterAll(() => {
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	execFileSync(
 		'docker',
 		[
@@ -57,7 +57,7 @@ async function joinPlayer(page: Page, invite: string, email: string, name: strin
 
 test('DM assigns token vision to one player and server filters the other player', async ({ browser }) => {
 	test.setTimeout(240000);
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	const output = execFileSync(
 		'docker',
 		[

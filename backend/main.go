@@ -8,10 +8,13 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"dnd-os/backend/room"
@@ -45,6 +48,36 @@ func (l *failureLimiter) failed(ip string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.entries[ip] = append(l.entries[ip], now)
+	for k, v := range l.entries { // prune keys whose last failure has expired
+		if now.Sub(v[len(v)-1]) >= 15*time.Minute {
+			delete(l.entries, k)
+		}
+	}
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return w.ResponseWriter.(http.Hijacker).Hijack()
+}
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: 200}
+		next.ServeHTTP(sw, r)
+		if r.URL.Path != "/healthz" {
+			log.Printf("%s %s %d %s", r.Method, r.URL.Path, sw.status, time.Since(start).Round(time.Millisecond))
+		}
+	})
 }
 
 func main() {
@@ -59,7 +92,14 @@ func main() {
 	defer store.Close()
 	a := &app{store: store, hub: room.NewHub(store), failures: newFailureLimiter()}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := store.pool.Ping(r.Context()); err != nil {
+			log.Printf("healthz: %v", err)
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	})
 	mux.HandleFunc("GET /ws", a.ws)
 	mux.HandleFunc("POST /api/login", a.login)
 	mux.HandleFunc("POST /api/logout", a.logout)
@@ -100,7 +140,19 @@ func main() {
 	mux.HandleFunc("GET /api/invites/{token}", a.inviteInfo)
 	mux.HandleFunc("POST /api/invites/{token}/register", a.registerInvite)
 	mux.HandleFunc("POST /api/invites/{token}/join", a.joinInvite)
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	srv := &http.Server{Addr: ":8080", Handler: logRequests(mux), ReadHeaderTimeout: 10 * time.Second}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
+	go func() {
+		<-stop
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}()
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+	a.hub.Shutdown()
 }
 func (a *app) sceneDM(w http.ResponseWriter, r *http.Request) (Account, bool) {
 	u, ok := a.account(w, r)

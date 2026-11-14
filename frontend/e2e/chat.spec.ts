@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
-const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os-task-317';
+const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const appBase = process.env.DNDOS_BASE_URL ?? 'http://127.0.0.1:3310';
 const appURL = new URL(appBase);
 const wsBase =
