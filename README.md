@@ -186,3 +186,31 @@ cd frontend && npm run check && npm run build
 Run client state tests with `cd frontend && npm test`. Run the browser test
 against the running Compose stack with `cd frontend && npm run test:e2e`.
 The browser test creates throwaway DM and player accounts and a campaign.
+
+## Backup and restore
+
+A system timer, `dnd-os-backup.timer`, runs `scripts/backup.sh` daily at 04:45.
+It writes `db.sql.gz` and `assets.tar.gz` to `/home/jimby/backups/dnd-os/<YYYYMMDD-HHMMSS>/`.
+It deletes backups older than 14 days.
+Run one backup now with `sudo systemctl start dnd-os-backup.service`.
+
+Test a restore in a throwaway container first:
+
+```bash
+B=$(ls -d /home/jimby/backups/dnd-os/2* | tail -1)
+docker network create dndos-restore
+docker run -d --name dndos-restore --network dndos-restore -e POSTGRES_PASSWORD=throwaway -e POSTGRES_USER=dndos -e POSTGRES_DB=dndos postgres:17-alpine
+sleep 5
+gunzip -c $B/db.sql.gz | docker exec -i dndos-restore psql -v ON_ERROR_STOP=1 -U dndos -d dndos
+docker exec dndos-restore psql -U dndos -d dndos -c 'select count(*) from accounts'
+docker rm -f dndos-restore && docker network rm dndos-restore
+```
+
+Restore into production only after you stop the backend, and into an empty database:
+
+```bash
+docker compose stop backend frontend
+gunzip -c $B/db.sql.gz | docker exec -i dnd-os-db-1 sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker run --rm -v dnd-os-assets:/assets -v $B:/b:ro alpine tar -C /assets -xzf /b/assets.tar.gz
+docker compose start backend frontend
+```
