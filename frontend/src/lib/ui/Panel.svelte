@@ -6,7 +6,7 @@
 
 <style>
 	.panel {
-		width: min(100%, 31rem);
+		width: min(100% - 2 * var(--space-3), 31rem);
 		margin: 8vh auto;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);

@@ -57,14 +57,14 @@
 	}
 	.campaign-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
 		gap: var(--space-3);
 	}
 	.campaign-grid :global(.card) {
 		display: grid;
 		align-content: space-between;
-		gap: var(--space-4);
-		min-height: 11rem;
+		gap: var(--space-3);
+		min-height: 8rem;
 	}
 	.campaign-link {
 		color: var(--ink);

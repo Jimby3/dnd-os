@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from '#lib/ui/Button.svelte';
+	import { ChevronDown } from '@lucide/svelte';
 	let {
 		user,
 		breadcrumb,
@@ -16,7 +17,7 @@
 <header class="topbar">
 	<a class="brand" href="/">dnd-os</a>
 	<details>
-		<summary>{user.display_name}</summary>
+		<summary><span>{user.display_name}</span><ChevronDown size={16} aria-hidden="true" /></summary>
 		<div class="menu">
 			<span>{user.display_name}</span>
 			{@render controls()}
@@ -51,20 +52,45 @@
 		position: relative;
 	}
 	summary {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
 		max-width: 12rem;
-		overflow: hidden;
 		border-radius: var(--radius-md);
 		padding: var(--space-1) var(--space-2);
 		color: var(--ink);
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		list-style: none;
 		cursor: pointer;
 	}
-	summary:hover,
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary > span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	summary > :global(svg) {
+		flex: none;
+		color: var(--ink-muted);
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		summary > :global(svg) {
+			transition: transform var(--motion) ease-out;
+		}
+	}
+	details[open] > summary > :global(svg) {
+		transform: rotate(180deg);
+	}
 	details[open] > summary {
 		background: var(--control);
+	}
+	@media (hover: hover) {
+		summary:hover {
+			background: var(--control);
+		}
 	}
 	.menu {
 		position: absolute;
@@ -86,6 +112,7 @@
 		font-size: var(--text-sm);
 	}
 	.menu :global(.button) {
+		justify-content: start;
 		width: 100%;
 	}
 	.menu form {
