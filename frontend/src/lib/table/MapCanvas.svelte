@@ -701,9 +701,9 @@
 						send('token.move', { id: drop.id, x: drop.cx, y: drop.cy });
 						settle = drop;
 						// A rejected move, or a move back to the same cell, sends no change.
+						// A newer drop replaces `settle`, so redraw this token even then.
 						setTimeout(() => {
-							if (settle !== drop) return;
-							settle = null;
+							if (settle === drop) settle = null;
 							redrawTokens();
 						}, 1500);
 					}
