@@ -6,8 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 func TestDeleteAssetRoleComesFromUploadCampaign(t *testing.T) {
@@ -102,4 +105,20 @@ func TestExpiredSessionAndInviteAreRejected(t *testing.T) {
 	if err = store.AcceptInviteExisting(ctx, invite, owner.ID); err == nil {
 		t.Fatal("expired invite accepted")
 	}
+}
+
+func TestLogRequestsKeepsWebSocketUpgrade(t *testing.T) {
+	srv := httptest.NewServer(logRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		c.Close(websocket.StatusNormalClosure, "")
+	})))
+	defer srv.Close()
+	c, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatalf("dial through logRequests: %v", err)
+	}
+	c.Close(websocket.StatusNormalClosure, "")
 }
