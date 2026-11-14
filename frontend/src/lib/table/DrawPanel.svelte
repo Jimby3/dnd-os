@@ -1,17 +1,28 @@
 <script lang="ts">
 	// The pen controls live in the tool bar. Task 359 replaces this drawing list.
 	import type { Drawing } from './state';
-	let { drawings, send }: { drawings: Drawing[]; send: (type: string, payload: unknown) => void } = $props();
+	let {
+		drawings,
+		send,
+		role,
+		accountId
+	}: {
+		drawings: Drawing[];
+		send: (type: string, payload: unknown) => void;
+		role: string;
+		accountId: string;
+	} = $props();
 </script>
 
 {#if drawings.length}
 	<section class="draw" aria-label="Drawings">
 		<b>Drawings</b>
 		{#each drawings as d, i (d.id)}<div class="row">
-				<span>{d.kind === 'text' ? `Note: ${d.text}` : `Stroke ${i + 1}`}</span><button
-					aria-label="Remove {d.kind} {d.id}"
-					onclick={() => send('drawing.remove', { id: d.id })}>✕</button
-				>
+				<span>{d.kind === 'text' ? `Note: ${d.text}` : `Stroke ${i + 1}`}</span>
+				{#if role === 'dm' || (d.owner && d.owner === accountId)}<button
+						aria-label="Remove {d.kind} {d.id}"
+						onclick={() => send('drawing.remove', { id: d.id })}>✕</button
+					>{/if}
 			</div>{/each}
 	</section>
 {/if}
@@ -36,6 +47,8 @@
 		justify-content: space-between;
 	}
 	.row span {
+		/* Keeps the row height when the remove button is hidden. */
+		line-height: 36px;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

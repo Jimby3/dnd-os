@@ -135,10 +135,15 @@ type Drawing struct {
 	X      float64     `json:"x,omitempty"`
 	Y      float64     `json:"y,omitempty"`
 	Text   string      `json:"text,omitempty"`
+	Owner  string      `json:"owner,omitempty"` // account that drew it; empty on drawings from before task 464
 }
 
 const (
 	maxDrawings     = 200
+	maxTokens       = 500
+	maxPlacements   = 500
+	maxFog          = 500
+	maxWalls        = 2000
 	maxStrokePoints = 500
 	maxNoteRunes    = 200
 )
@@ -223,7 +228,34 @@ func (s State) ForAccount(role Role, account string) State {
 			delete(out.Tokens, id)
 		}
 	}
+	// Players get no wall geometry and only the placements they can see now.
+	out.Walls = []Wall{}
+	if s.Map != nil {
+		grid := s.Map.Grid
+		if grid <= 0 {
+			grid = 70
+		}
+		out.Assets = map[string]AssetPlacement{}
+		for id, a := range s.Assets {
+			half := float64(a.Size) * grid / 2
+			if anyCell(visible, a.X-half, a.Y-half, a.X+half, a.Y+half) {
+				out.Assets[id] = a
+			}
+		}
+	}
 	return out
+}
+
+// anyCell reports whether the set has a vision cell that overlaps the rectangle.
+func anyCell(set map[string]bool, x1, y1, x2, y2 float64) bool {
+	for y := int(math.Floor(y1 / visionCell)); float64(y)*visionCell < y2; y++ {
+		for x := int(math.Floor(x1 / visionCell)); float64(x)*visionCell < x2; x++ {
+			if set[cellKey(x, y)] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 const visionCell = 20.0
@@ -418,6 +450,9 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if decode(&p) != nil || invalidNull(value, "size") || p.ID == "" || p.AssetID == "" || p.Image == "" || (p.Kind != "effect" && p.Kind != "prop") || !validSize(s.Map, p.Size) || !finite(p.X) || !finite(p.Y) {
 			return Event{}, errors.New("invalid asset placement")
 		}
+		if len(s.Assets) >= maxPlacements {
+			return Event{}, errors.New("too many placements")
+		}
 		if _, ok := s.Assets[p.ID]; ok {
 			return Event{}, errors.New("asset placement already exists")
 		}
@@ -489,6 +524,9 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 		if t.Auras == nil {
 			t.Auras = []Aura{}
+		}
+		if len(s.Tokens) >= maxTokens {
+			return Event{}, errors.New("too many tokens")
 		}
 		if _, ok := s.Tokens[t.ID]; ok {
 			return Event{}, errors.New("token already exists")
@@ -619,6 +657,9 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if decode(&f) != nil || f.ID == "" || (f.Mode != "reveal" && f.Mode != "hide") || (f.Shape != "rect" && f.Shape != "poly") || len(f.Points) < 1 {
 			return Event{}, errors.New("invalid fog shape")
 		}
+		if len(s.Fog) >= maxFog {
+			return Event{}, errors.New("too many fog shapes")
+		}
 		for _, existing := range s.Fog {
 			if existing.ID == f.ID {
 				return Event{}, errors.New("fog shape already exists")
@@ -655,6 +696,9 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		var w Wall
 		if decode(&w) != nil || w.ID == "" || !finite(w.X1) || !finite(w.Y1) || !finite(w.X2) || !finite(w.Y2) || w.X1 == w.X2 && w.Y1 == w.Y2 {
 			return Event{}, errors.New("invalid wall")
+		}
+		if len(s.Walls) >= maxWalls {
+			return Event{}, errors.New("too many walls")
 		}
 		for _, old := range s.Walls {
 			if old.ID == w.ID {
@@ -695,6 +739,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 				return Event{}, errors.New("drawing already exists")
 			}
 		}
+		d.Owner = account
 		s.Drawings = append(s.Drawings, d)
 		payload = d
 	case "drawing.remove":
@@ -707,6 +752,9 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		found := false
 		for i := range s.Drawings {
 			if s.Drawings[i].ID == p.ID {
+				if role != DM && (s.Drawings[i].Owner == "" || s.Drawings[i].Owner != account) {
+					return Event{}, errors.New("players may only remove their own drawings")
+				}
 				s.Drawings = append(s.Drawings[:i], s.Drawings[i+1:]...)
 				found = true
 				break

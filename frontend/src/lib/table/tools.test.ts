@@ -14,6 +14,8 @@ describe('tools', () => {
 		expect(toolEnabled(tool('measure'), 'player', {})).toBe(true);
 		expect(toolEnabled(tool('measure'), 'dm', { 'map.measure': false })).toBe(true);
 		expect(toolEnabled(tool('draw'), 'player', {})).toBe(true);
+		expect(toolEnabled(tool('draw'), 'player', { drawing: false })).toBe(false);
+		expect(toolEnabled(tool('text'), 'player', { drawing: false })).toBe(false);
 	});
 	it('maps letter keys by role', () => {
 		expect(keyToTool('F', 'dm')?.id).toBe('fog');

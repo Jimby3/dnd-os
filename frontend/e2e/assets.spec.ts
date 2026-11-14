@@ -126,14 +126,13 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 	await dm.getByRole('button', { name: 'Upload' }).click();
 	const privateItem = dm.locator('.asset').filter({ hasText: privateName });
 	await expect(privateItem).toBeVisible();
-	const privateResults = await player.evaluate(
-		async ([campaign, query]) => {
-			const response = await fetch(`/api/campaigns/${campaign}/assets?name=${encodeURIComponent(query)}`);
-			return (await response.json()).assets;
-		},
+	// Task 462: the asset library is DM only.
+	const libraryStatus = await player.evaluate(
+		async ([campaign, query]) =>
+			(await fetch(`/api/campaigns/${campaign}/assets?name=${encodeURIComponent(query)}`)).status,
 		[campaignId, privateName]
 	);
-	expect(privateResults).toHaveLength(0);
+	expect(libraryStatus).toBe(403);
 	await privateItem.getByRole('button', { name: 'Place' }).click();
 	await expect(player.getByLabel('Placed assets').getByText(/prop asset at/)).toBeVisible();
 	const privateURL = await privateItem.locator('img').getAttribute('src');
