@@ -18,7 +18,26 @@ type Client struct {
 	Send        chan []byte
 	Done        chan struct{}
 	once        sync.Once
+	tokens      float64 // message bucket; only the room loop touches it
+	refilled    time.Time
 }
+
+const (
+	msgBurst     = 80
+	msgPerSecond = 40 // a measure drag sends 25 per second
+)
+
+// allow takes one message from the client's bucket. A new client starts with a full bucket.
+func (c *Client) allow(now time.Time) bool {
+	c.tokens = min(msgBurst, c.tokens+now.Sub(c.refilled).Seconds()*msgPerSecond)
+	c.refilled = now
+	if c.tokens < 1 {
+		return false
+	}
+	c.tokens--
+	return true
+}
+
 type request struct {
 	client *Client
 	msg    *Message
@@ -156,6 +175,14 @@ func (r *Room) Run(ctx context.Context) {
 					r.send(req.client, map[string]any{"type": "pointer.set", "pointer": pointer})
 				}
 				continue
+			}
+			switch req.msg.Type {
+			case "pointer.set", "sync", "dice.history", "chat.history": // pointer.set has its own limit; the others only read
+			default:
+				if !req.client.allow(time.Now()) {
+					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": "rate limited"})
+					continue
+				}
 			}
 			if req.client.Role == Player {
 				capability := capabilityFor(req.msg.Type)

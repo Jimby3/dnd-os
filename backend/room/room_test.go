@@ -1402,3 +1402,29 @@ func TestPlayerGetsPlacementOnlyWhenACellUnderItIsVisible(t *testing.T) {
 		r.Leave(c)
 	}
 }
+
+func TestMessageRateLimit(t *testing.T) {
+	r := New("c", Empty(), &memoryStore{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	r.Join(dm)
+	<-dm.Send
+	// measure.clear with no active measurement sends nothing back.
+	for i := 0; i < msgBurst+1; i++ {
+		r.Submit(dm, Message{Type: "measure.clear", Payload: json.RawMessage(`{}`)})
+	}
+	got := expectMessage(t, dm, "error")
+	if got["error"] != "rate limited" || got["for"] != "measure.clear" {
+		t.Fatalf("got %v", got)
+	}
+	// Reads do not count, and the client stays connected.
+	r.Submit(dm, Message{Type: "sync", Payload: json.RawMessage(`{}`)})
+	expectMessage(t, dm, "snapshot")
+	select {
+	case <-dm.Done:
+		t.Fatal("rate limited client was disconnected")
+	default:
+	}
+}

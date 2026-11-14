@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -535,5 +536,43 @@ func TestPlayerViewHasNoWallsAndNoDarkPlacements(t *testing.T) {
 	s.Map = nil
 	if got := s.ForAccount(Player, "other"); len(got.Assets) != 3 {
 		t.Fatal("no map: player should get all placements")
+	}
+}
+
+func TestCollectionCaps(t *testing.T) {
+	s := Empty()
+	for i := 0; i < maxTokens; i++ {
+		s.Tokens[strconv.Itoa(i)] = Token{}
+	}
+	for i := 0; i < maxPlacements; i++ {
+		s.Assets[strconv.Itoa(i)] = AssetPlacement{}
+	}
+	s.Fog = make([]Fog, maxFog)
+	s.Walls = make([]Wall, maxWalls)
+	s.Drawings = make([]Drawing, maxDrawings)
+	s.Combat.Entries = make([]Entry, maxCombatEntries)
+	for typ, c := range map[string][2]string{
+		"token.add":   {`{"id":"new","name":"n"}`, "too many tokens"},
+		"asset.add":   {`{"id":"new","asset_id":"asset","kind":"effect","image":"/image","x":70,"y":70}`, "too many placements"},
+		"fog.add":     {`{"id":"new","mode":"reveal","shape":"rect","points":[[0,0],[1,1]]}`, "too many fog shapes"},
+		"wall.add":    {`{"id":"new","x1":0,"y1":0,"x2":1,"y2":1}`, "too many walls"},
+		"drawing.add": {`{"id":"new","kind":"text","color":"#f5f5f5","x":1,"y":2,"text":"hi"}`, "too many drawings"},
+		"combat.add":  {`{"id":"new","name":"n","init":1}`, "too many combat entries"},
+	} {
+		if _, err := Apply(&s, DM, "dm", Message{Type: typ, Payload: json.RawMessage(c[0])}); err == nil || err.Error() != c[1] {
+			t.Errorf("%s at the cap: got %v, want %q", typ, err, c[1])
+		}
+	}
+	// One under each cap, the same adds pass.
+	delete(s.Tokens, "0")
+	delete(s.Assets, "0")
+	s.Fog, s.Walls, s.Drawings, s.Combat.Entries = s.Fog[1:], s.Walls[1:], s.Drawings[1:], s.Combat.Entries[1:]
+	for typ, p := range map[string]string{
+		"token.add": `{"id":"new","name":"n"}`,
+		"wall.add":  `{"id":"new","x1":0,"y1":0,"x2":1,"y2":1}`,
+	} {
+		if _, err := Apply(&s, DM, "dm", Message{Type: typ, Payload: json.RawMessage(p)}); err != nil {
+			t.Errorf("%s under the cap: %v", typ, err)
+		}
 	}
 }
