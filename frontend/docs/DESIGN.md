@@ -55,10 +55,15 @@ Use one main heading per page. Group related content with clear section headings
 
 ## Table
 
-The table uses the dark ink surface. DM tools sit in a left rail. The rail
-opens map, token, and fog controls beside it on desktop and below it on phones.
-Players do not see the DM rail. Everyone gets zoom and fit controls at the
-lower right. Keep the canvas interactive area full-screen and preserve its
+The table uses the dark ink surface. A vertical tool bar sits at the left
+(`lib/table/tools.ts` defines the tools). Everyone gets Move, Pan, Draw,
+Measure, Pointer, Text, Undo, and Redo. The DM also gets Fog and Walls below an
+accent line, and panel buttons for Tokens, Asset library, Map, Scenes, and
+Shapes. A
+tool the DM turned off stays visible with `aria-disabled`. Each tool has a
+letter key and each mode a digit key. The active tool's options show at the
+top center. DM panels open beside the tool bar on desktop and above it on
+phones. Everyone gets zoom and fit controls at the lower right. Keep the canvas interactive area full-screen and preserve its
 screen-reader token list and map-rendered status.
 
 The initiative tracker sits on the right in a parchment panel. Its native
@@ -93,11 +98,12 @@ Keep the bottom right for the zoom cluster and the top right for initiative.
 | Region | Panel |
 |---|---|
 | `map` (back layer) | `MapCanvas` and the empty-map hint |
-| `topLeft` | Header (back link, status, Feedback), player measure tools |
-| `rail` | DM `Rail`. Its drawers open beside it, including Scenes. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
+| `topLeft` | Header (back link, status, Feedback) |
+| `topCenter` | `ToolOptions`: the mode groups and settings of the active tool |
+| `rail` | `ToolBar` for every role, then the DM `Rail` panels (Tokens, Asset library, Map, Scenes, Shapes) beside it. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
 | `topRight` | `TopRightTabs`: Initiative, Chat (unread badge), and Token (DM, when a token is selected) |
 | `bottomLeft` | `DiceDock`. The tool column and flyouts are popovers beside the dice button. |
-| `bottomCenter` | `DrawPanel` |
+| `bottomCenter` | `DrawPanel` (drawings list) |
 | `bottomRight` | Zoom controls |
 | `overlay` (front layer) | `DiceOverlay`: dice canvas and roll banner. It ignores pointer events except the banner. |
 
@@ -105,7 +111,8 @@ Keep the bottom right for the zoom cluster and the top right for initiative.
 - Do not use `position: absolute` or pixel offsets on a panel. `npm run lint` rejects them.
 - Z-index tokens: `--z-panel` for regions, `--z-popover` for the rail and dice regions, `--z-dice` for the overlay, `--z-banner`, `--z-chrome`.
 - `--gutter` sets the outer padding and the gap between regions: 18px on desktop, 8px on phones.
-- On phones (600px and less) the header spans the top row. The tabs sit beside the rail and start closed. The draw panel gets its own row above the dice button and zoom.
+- On desktop, `topCenter` spans the first two rows and `rail` spans the left and center columns. Tall tool options do not move the tool bar, and an open DM panel does not widen the left column.
+- On phones (600px and less) the header spans the top row. Tool options get the next row. The tool bar is a horizontal row that scrolls sideways, with DM panels above it. The draw panel gets its own row above the dice button and zoom.
 - A new table panel goes into a region snippet in the table page. Add a region to `TableLayout` only when no region fits.
 
 ## Review
