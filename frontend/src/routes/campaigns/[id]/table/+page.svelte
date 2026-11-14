@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { MessageSquare, Minus, Plus, Scan, Swords, UserPen } from '@lucide/svelte';
 	import MapCanvas from '#lib/table/MapCanvas.svelte';
 	import Rail from '#lib/table/Rail.svelte';
 	import ToolBar from '#lib/table/ToolBar.svelte';
@@ -10,7 +12,12 @@
 	import Initiative from '#lib/table/Initiative.svelte';
 	import ChatBare from '#lib/table/ChatBare.svelte';
 	import TableLayout from '#lib/table/TableLayout.svelte';
-	import TopRightTabs from '#lib/table/TopRightTabs.svelte';
+	import TablePanel from '#lib/table/TablePanel.svelte';
+	import PanelButtons from '#lib/table/PanelButtons.svelte';
+	import HeaderChip from '#lib/table/HeaderChip.svelte';
+	import TurnStrip from '#lib/table/TurnStrip.svelte';
+	import Toasts from '#lib/table/Toasts.svelte';
+	import Tooltip from '#lib/table/Tooltip.svelte';
 	import TokenMenu from '#lib/table/TokenMenu.svelte';
 	import { createRoom } from '#lib/table/room.svelte.ts';
 	import { History } from '#lib/table/history.svelte.ts';
@@ -26,7 +33,6 @@
 	const send = history.send;
 	let activeTool = $state<ToolId>('move');
 	let choice = $state(defaultChoice());
-	let panel = $state<string | null>(null);
 	let pen = $state<Pen>({ tool: 'off', color: '#e5484d', width: 4, text: '' });
 	let isDM = $derived(data.role === 'dm');
 	const allowed = (perm: string) => isDM || room.perms[perm] !== false;
@@ -42,6 +48,7 @@
 		...pen,
 		tool: activeTool === 'draw' ? 'stroke' : activeTool === 'text' ? 'text' : 'off'
 	});
+	let drawingsOpen = $state(false);
 	const setActive = (id: ToolId) => {
 		activeTool = id;
 		if (id !== 'fog') table.selectFogMode = false;
@@ -53,10 +60,30 @@
 			? room.rolls.filter((r) => r.id !== room.lastRoll!.id)
 			: room.rolls
 	);
-	// Phones start with the side panel closed so the map stays visible.
-	let panelOpen = $state(typeof window === 'undefined' || !window.matchMedia('(max-width: 600px)').matches);
-	let panelTab = $state('initiative');
-	let chatVisible = $derived(panelOpen && panelTab === 'chat');
+
+	// One panel per side. The left side holds a DM panel or the dice tray.
+	// The right side holds initiative, chat, or the token menu. A phone shows one panel at a time.
+	const phone = new MediaQuery('max-width: 600px');
+	let left = $state<string | null>(null);
+	let right = $state<string | null>(null);
+	let shownRight = $derived(right === 'token' && !table.selectedToken ? null : right);
+	function setLeft(id: string | null) {
+		left = id;
+		if (id && phone.current) right = null;
+	}
+	function setRight(id: string | null) {
+		right = id;
+		if (id && phone.current) left = null;
+	}
+	// Closing a panel from the keyboard returns focus to the button that opened it.
+	async function closeSide(side: 'left' | 'right') {
+		const id = side === 'left' ? left : shownRight;
+		if (side === 'left') left = null;
+		else right = null;
+		await tick();
+		document.getElementById(`open-${id}`)?.focus();
+	}
+	let chatVisible = $derived(shownRight === 'chat');
 	// Last chat message id the user saw. Undefined until the first snapshot.
 	// The effect follows the live message stream, so derived state cannot hold it.
 	let seenChat = $state<string>();
@@ -68,19 +95,41 @@
 		const seen = room.messages.findIndex((m) => m.id === seenChat);
 		return seen < 0 ? (seenChat ? 0 : room.messages.length) : room.messages.length - 1 - seen;
 	});
-	// Selecting a token opens its menu tab.
+	// Clearing the selection closes the token menu.
 	const selectToken = (id: string | null) => {
 		table.selectedId = id;
-		if (id && data.role === 'dm') {
-			panelTab = 'token';
-			panelOpen = true;
-		}
+		if (!id && right === 'token') right = null;
 	};
+	let panelButtons = $derived([
+		{ id: 'initiative', label: 'Initiative', tip: 'Initiative (I)', icon: Swords },
+		{ id: 'chat', label: 'Chat', tip: 'Chat (C)', icon: MessageSquare, badge: unread },
+		...(isDM && table.selectedToken
+			? [{ id: 'token', label: `Edit ${table.selectedToken.name}`, icon: UserPen }]
+			: [])
+	]);
+
+	// The DM header names the active scene. Players cannot list scenes.
+	let scene = $state('');
+	$effect(() => {
+		void room.map?.url;
+		if (!isDM || !data.campaign?.id) return;
+		fetch(`/api/campaigns/${data.campaign.id}/scenes`)
+			.then((r) => (r.ok ? r.json() : {}))
+			.then((r: { scenes?: { name: string; active: boolean }[] }) => {
+				scene = r.scenes?.find((s) => s.active)?.name ?? '';
+			})
+			.catch(() => {});
+	});
+	// The Map panel shows a preview. The empty state hides while it shows.
+	let previewing = $state(false);
+
 	onMount(() => {
 		if (!data.campaign?.id) return;
 		const key = (e: KeyboardEvent) => {
-			if (e.key === 'Escape' && panel) {
-				panel = null;
+			if (e.key === 'Escape') {
+				if (e.defaultPrevented || document.querySelector('dialog[open]') || left === 'dice') return;
+				if (shownRight) void closeSide('right');
+				else if (left) void closeSide('left');
 				return;
 			}
 			if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]'))
@@ -92,6 +141,11 @@
 				return;
 			}
 			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			const panelKey = { i: 'initiative', c: 'chat' }[e.key.toLowerCase()];
+			if (panelKey) {
+				setRight(right === panelKey ? null : panelKey);
+				return;
+			}
 			const next = keyToTool(e.key, data.role);
 			if (next) {
 				if (toolEnabled(next, data.role, room.perms)) setActive(next.id);
@@ -103,10 +157,16 @@
 			);
 			if (mode) choice[mode.group] = mode.mode;
 		};
+		const preview = () => (previewing = true);
+		const clear = () => (previewing = false);
 		window.addEventListener('keydown', key);
+		window.addEventListener('table-map-preview', preview);
+		window.addEventListener('table-map-preview-clear', clear);
 		const close = table.connect();
 		return () => {
 			window.removeEventListener('keydown', key);
+			window.removeEventListener('table-map-preview', preview);
+			window.removeEventListener('table-map-preview-clear', clear);
 			close();
 		};
 	});
@@ -114,7 +174,13 @@
 
 <svelte:head><title>{data.campaign?.name ?? 'Table'} · dnd-os</title></svelte:head>
 {#if data.error}<p role="alert">{data.error}</p>{:else}
-	<TableLayout>
+	<Tooltip />
+	<TableLayout
+		onmapdown={() => {
+			left = null;
+			if (right !== 'token') right = null;
+		}}
+	>
 		{#snippet map()}
 			<MapCanvas
 				pen={activePen}
@@ -135,21 +201,25 @@
 				hoveredCombatTokenId={table.hoveredCombatTokenId}
 				selectFog={(id) => (table.selectedFogId = id)}
 			/>
-			{#if room.map}<span class="sr-only">Map loaded</span>{:else}<p class="empty">
-					{data.role === 'dm' ? 'Set a map from the tools to begin.' : 'Waiting for the DM to set a map.'}
-				</p>{/if}
+			{#if room.map}<span class="sr-only">Map loaded</span>{:else if !previewing && table.connected}
+				<div class="empty">
+					{#if isDM}
+						<p>No map yet. Drop an image on the table or pick a map.</p>
+						<button type="button" onclick={() => setLeft('map')}>Choose a map</button>
+					{:else}<p>Waiting for the DM to set a map.</p>{/if}
+				</div>
+			{/if}
 		{/snippet}
 		{#snippet overlay()}
 			<DiceOverlay roll={room.lastRoll} onDone={(id) => (shownRoll = id)} />
 		{/snippet}
 		{#snippet topLeft()}
-			<header>
-				<a href="/campaigns/{data.campaign.id}/">← {data.campaign.name}</a><span
-					>{table.connected ? 'Connected' : 'Connecting…'}</span
-				><button class="tool" type="button" onclick={() => window.dispatchEvent(new Event('table-feedback'))}
-					>Feedback</button
-				>
-			</header>
+			<HeaderChip
+				campaign={data.campaign}
+				{scene}
+				connected={table.connected}
+				started={seenChat !== undefined}
+			/>
 		{/snippet}
 		{#snippet topCenter()}
 			<ToolOptions
@@ -157,8 +227,15 @@
 				bind:choice
 				bind:pen
 				bind:selectFogMode={table.selectFogMode}
+				bind:listOpen={drawingsOpen}
+				drawings={room.drawings.length}
 				clearFog={() => send('fog.clear', {})}
 			/>
+			{#if (activeTool === 'draw' || activeTool === 'text') && drawingsOpen}<DrawPanel
+					drawings={room.drawings}
+					{send}
+				/>{/if}
+			<Toasts />
 		{/snippet}
 		{#snippet rail()}
 			<div class="rail-row">
@@ -166,14 +243,16 @@
 					role={data.role}
 					perms={room.perms}
 					bind:active={() => activeTool, setActive}
-					bind:panel
+					bind:panel={() => (left === 'dice' ? null : left), setLeft}
 					canUndo={history.canUndo}
 					canRedo={history.canRedo}
 					undo={history.undo}
 					redo={history.redo}
 				/>
 				{#if isDM}<Rail
-						bind:active={panel}
+						bind:active={
+							() => (left === 'dice' ? null : left), (id) => (id ? setLeft(id) : void closeSide('left'))
+						}
 						campaign={data.campaign.id}
 						{send}
 						map={room.map}
@@ -197,20 +276,67 @@
 			</div>
 		{/snippet}
 		{#snippet topRight()}
-			<TopRightTabs
-				bind:active={panelTab}
-				bind:open={panelOpen}
-				tabs={[
-					{ id: 'initiative', label: 'Initiative', panel: initiativePanel },
-					{ id: 'chat', label: 'Chat', badge: unread, panel: chatPanel },
-					...(data.role === 'dm' && table.selectedToken
-						? [{ id: 'token', label: 'Token', panel: tokenPanel }]
-						: [])
-				]}
+			<PanelButtons items={panelButtons} bind:active={() => shownRight, setRight} />
+		{/snippet}
+		{#snippet side()}
+			<TurnStrip
+				combat={room.combat}
+				role={data.role}
+				accountId={data.accountId}
+				canCombat={isDM || room.perms.combat !== false}
+				showStrip={shownRight !== 'initiative'}
+				open={() => setRight('initiative')}
+				{send}
 			/>
+			<TablePanel
+				label="Initiative"
+				id="panel-initiative"
+				hidden={shownRight !== 'initiative'}
+				close={() => closeSide('right')}
+			>
+				<Initiative
+					combat={room.combat}
+					tokens={Object.values(room.tokens)}
+					role={data.role}
+					accountId={data.accountId}
+					canCombat={isDM || room.perms.combat !== false}
+					hoverToken={(id) => (table.hoveredCombatTokenId = id)}
+					locate={(token) =>
+						window.dispatchEvent(new CustomEvent('table-center', { detail: { x: token.x, y: token.y } }))}
+					{send}
+				/>
+			</TablePanel>
+			<TablePanel
+				label="Chat"
+				id="panel-chat"
+				hidden={shownRight !== 'chat'}
+				close={() => closeSide('right')}
+			>
+				<ChatBare
+					messages={room.messages}
+					more={room.moreMessages}
+					error={room.chatError}
+					members={data.members ?? []}
+					accountId={data.accountId}
+					canGroup={isDM || room.perms.chat !== false}
+					canPrivate={isDM || room.perms['chat.private'] !== false}
+					{send}
+				/>
+			</TablePanel>
+			{#if shownRight === 'token' && table.selectedToken}
+				<TablePanel label="Token" id="panel-token" close={() => closeSide('right')}>
+					<TokenMenu
+						token={table.selectedToken}
+						members={data.members ?? []}
+						{send}
+						close={() => selectToken(null)}
+					/>
+				</TablePanel>
+			{/if}
 		{/snippet}
 		{#snippet bottomLeft()}
 			<DiceDock
+				bind:open={() => left === 'dice', (on) => (on ? setLeft('dice') : left === 'dice' && (left = null))}
 				rolls={shownRolls}
 				moreRolls={room.moreRolls}
 				error={room.rollError}
@@ -220,82 +346,56 @@
 				{send}
 			/>
 		{/snippet}
-		{#snippet bottomCenter()}
-			<DrawPanel drawings={room.drawings} {send} />
-		{/snippet}
 		{#snippet bottomRight()}
 			<nav class="view" aria-label="Map view">
 				<button
-					class="tool"
+					type="button"
 					aria-label="Zoom out"
-					onclick={() => window.dispatchEvent(new CustomEvent('table-zoom', { detail: -1 }))}>−</button
+					data-tip="Zoom out"
+					data-tip-side="top"
+					onclick={() => window.dispatchEvent(new CustomEvent('table-zoom', { detail: -1 }))}
+					><Minus size={18} aria-hidden="true" /></button
 				><button
-					class="tool"
+					type="button"
 					aria-label="Fit map"
-					onclick={() => window.dispatchEvent(new CustomEvent('table-fit'))}>Fit</button
+					data-tip="Fit map"
+					data-tip-side="top"
+					onclick={() => window.dispatchEvent(new CustomEvent('table-fit'))}
+					><Scan size={18} aria-hidden="true" /></button
 				><button
-					class="tool"
+					type="button"
 					aria-label="Zoom in"
-					onclick={() => window.dispatchEvent(new CustomEvent('table-zoom', { detail: 1 }))}>+</button
+					data-tip="Zoom in"
+					data-tip-side="top"
+					onclick={() => window.dispatchEvent(new CustomEvent('table-zoom', { detail: 1 }))}
+					><Plus size={18} aria-hidden="true" /></button
 				>
 			</nav>
 		{/snippet}
 	</TableLayout>
 {/if}
 
-{#snippet initiativePanel()}
-	<Initiative
-		combat={room.combat}
-		tokens={Object.values(room.tokens)}
-		role={data.role}
-		accountId={data.accountId}
-		canCombat={data.role === 'dm' || room.perms.combat !== false}
-		error={room.combatError}
-		hoverToken={(id) => (table.hoveredCombatTokenId = id)}
-		locate={(token) =>
-			window.dispatchEvent(new CustomEvent('table-center', { detail: { x: token.x, y: token.y } }))}
-		{send}
-	/>
-{/snippet}
-{#snippet chatPanel()}
-	<ChatBare
-		messages={room.messages}
-		more={room.moreMessages}
-		error={room.chatError}
-		members={data.members ?? []}
-		accountId={data.accountId}
-		canGroup={data.role === 'dm' || room.perms.chat !== false}
-		canPrivate={data.role === 'dm' || room.perms['chat.private'] !== false}
-		{send}
-	/>
-{/snippet}
-{#snippet tokenPanel()}
-	{#if table.selectedToken}<TokenMenu
-			token={table.selectedToken}
-			members={data.members ?? []}
-			{send}
-			close={() => (table.selectedId = null)}
-		/>{/if}
-{/snippet}
-
 <style>
-	header,
 	.view {
 		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		align-items: center;
-	}
-	header,
-	.view {
-		padding: var(--space-2) var(--space-3);
+		gap: var(--space-1);
+		padding: var(--space-1);
 		border: 1px solid var(--surface-table-line);
 		border-radius: var(--radius-lg);
-		background: var(--surface-table-raised);
+		background: var(--table-panel);
+		backdrop-filter: var(--table-blur);
+		box-shadow: var(--table-shadow);
 	}
-	header a {
+	.view button {
+		display: grid;
+		place-items: center;
+		width: var(--table-control-size);
+		height: var(--table-control-size);
+		border-radius: var(--radius-md);
 		color: var(--table-ink);
-		text-decoration: none;
+	}
+	.view button:hover {
+		background: var(--table-control);
 	}
 	.rail-row {
 		display: flex;
@@ -315,25 +415,37 @@
 			width: 100%;
 		}
 	}
-	/* Shared table tool button. */
-	.tool {
-		min-width: 2.75rem;
-		min-height: 2.75rem;
-		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
-		padding: 0 var(--space-2);
-		background: var(--paper);
-		color: var(--ink);
-	}
-	.tool:hover:not(:disabled) {
-		background: var(--paper-deep);
-	}
 	/* Positioned so it paints above the map canvas. */
 	.empty {
 		position: relative;
+		display: grid;
+		justify-items: center;
+		gap: var(--space-3);
 		align-self: center;
 		justify-self: center;
+		max-width: min(22rem, calc(100% - 2 * var(--gutter)));
+		padding: var(--space-4);
+		border: 1px solid var(--surface-table-line);
+		border-radius: var(--radius-lg);
+		background: var(--table-panel);
+		backdrop-filter: var(--table-blur);
 		color: var(--table-ink);
+		text-align: center;
+	}
+	.empty p {
+		margin: 0;
+		text-wrap: balance;
+	}
+	.empty button {
+		min-height: var(--table-control-size);
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-md);
+		background: var(--table-accent);
+		color: var(--table-on-accent);
+		font-weight: 600;
+	}
+	.empty button:hover {
+		background: var(--table-accent-bright);
 	}
 	.sr-only {
 		position: absolute;

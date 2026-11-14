@@ -1,56 +1,64 @@
 <script lang="ts">
-	// The pen controls live in the tool bar. Task 359 replaces this drawing list.
+	// The drawings list. It opens from the Draw and Text tool options. Task 359 replaces it.
+	import { Trash2 } from '@lucide/svelte';
 	import type { Drawing } from './state';
 	let { drawings, send }: { drawings: Drawing[]; send: (type: string, payload: unknown) => void } = $props();
 </script>
 
-{#if drawings.length}
-	<section class="draw" aria-label="Drawings">
-		<b>Drawings</b>
-		{#each drawings as d, i (d.id)}<div class="row">
-				<span>{d.kind === 'text' ? `Note: ${d.text}` : `Stroke ${i + 1}`}</span><button
-					aria-label="Remove {d.kind} {d.id}"
-					onclick={() => send('drawing.remove', { id: d.id })}>✕</button
-				>
-			</div>{/each}
-	</section>
-{/if}
+<section id="drawings-list" class="draw" aria-label="Drawings">
+	{#each drawings as d, i (d.id)}<div class="row">
+			<span>{d.kind === 'text' ? `Note: ${d.text}` : `Stroke ${i + 1}`}</span><button
+				type="button"
+				aria-label="Remove {d.kind} {d.id}"
+				data-tip="Remove"
+				onclick={() => send('drawing.remove', { id: d.id })}><Trash2 size={16} aria-hidden="true" /></button
+			>
+		</div>{:else}<p>No drawings yet.</p>{/each}
+</section>
 
 <style>
 	.draw {
 		display: grid;
-		gap: 6px;
-		width: min(220px, 100%);
+		gap: var(--space-1);
+		width: min(18rem, 100%);
 		max-height: 40vh;
 		overflow: auto;
-		padding: 8px;
-		border: 1px solid var(--line);
-		border-radius: 12px;
-		background: var(--surface-table-raised);
-		font: 13px system-ui;
+		padding: var(--space-1);
+		border: 1px solid var(--surface-table-line);
+		border-radius: var(--radius-lg);
+		background: var(--table-panel);
+		backdrop-filter: var(--table-blur);
+		box-shadow: var(--table-shadow);
+		color: var(--table-ink);
 	}
 	.row {
 		display: flex;
-		gap: 4px;
 		align-items: center;
 		justify-content: space-between;
+		gap: var(--space-1);
+		padding-inline-start: var(--space-2);
 	}
 	.row span {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	button {
-		padding: 0 var(--space-2);
-		min-width: 36px;
-		min-height: 36px;
-		border: 1px solid var(--line);
-		border-radius: 8px;
-		background: var(--paper);
-		color: var(--ink);
-		cursor: pointer;
+	p {
+		margin: 0;
+		padding: var(--space-2);
+		color: var(--table-ink-muted);
 	}
-	button:hover:not(:disabled) {
-		background: var(--paper-deep);
+	button {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: var(--table-control-size);
+		height: var(--table-control-size);
+		border-radius: var(--radius-md);
+		color: var(--table-ink-muted);
+	}
+	button:hover {
+		background: var(--table-control);
+		color: var(--table-ink);
 	}
 </style>

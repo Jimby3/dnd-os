@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import {
 		BrickWall,
 		Crosshair,
@@ -63,6 +64,23 @@
 	const hint = (label: string, key: string, off: boolean) =>
 		off ? `${label} (${key.toUpperCase()}) is turned off by the DM` : `${label} (${key.toUpperCase()})`;
 
+	// On phones the bar scrolls sideways. A fade marks each side that has more tools.
+	let more = $state({ start: false, end: false });
+	const watchScroll: Attachment<HTMLElement> = (el) => {
+		const update = () => {
+			const max = el.scrollWidth - el.clientWidth;
+			more = { start: el.scrollLeft > 1, end: max > 1 && el.scrollLeft < max - 1 };
+		};
+		update();
+		const observer = new ResizeObserver(update);
+		observer.observe(el);
+		el.addEventListener('scroll', update, { passive: true });
+		return () => {
+			observer.disconnect();
+			el.removeEventListener('scroll', update);
+		};
+	};
+
 	// Arrow keys move focus between the bar's buttons.
 	function arrows(e: KeyboardEvent) {
 		const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
@@ -84,13 +102,15 @@
 		aria-label={tool.label}
 		aria-pressed={active === id}
 		aria-disabled={off}
-		title={hint(tool.label, tool.key, off)}
+		data-tip={hint(tool.label, tool.key, off)}
+		data-tip-side="right"
 		onclick={() => !off && (active = id)}><Icon /></button
 	>
 {/snippet}
 
 <div
-	class="bar"
+	class={['bar', { 'more-start': more.start, 'more-end': more.end }]}
+	{@attach watchScroll}
 	role="toolbar"
 	aria-label="Table tools"
 	aria-orientation="vertical"
@@ -104,20 +124,32 @@
 		</div>
 	{/if}
 	<hr />
-	<button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onclick={undo}
-		><Undo2 /></button
+	<button
+		type="button"
+		aria-label="Undo"
+		data-tip="Undo (Ctrl+Z)"
+		data-tip-side="right"
+		disabled={!canUndo}
+		onclick={undo}><Undo2 /></button
 	>
-	<button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onclick={redo}
-		><Redo2 /></button
+	<button
+		type="button"
+		aria-label="Redo"
+		data-tip="Redo (Ctrl+Shift+Z)"
+		data-tip-side="right"
+		disabled={!canRedo}
+		onclick={redo}><Redo2 /></button
 	>
 	{#if role === 'dm'}
 		<hr />
 		{#each panels as p (p.id)}
 			<button
 				type="button"
+				id="open-{p.id}"
 				aria-label={p.label}
 				aria-pressed={panel === p.id}
-				title={p.label}
+				data-tip={p.label}
+				data-tip-side="right"
 				onclick={() => (panel = panel === p.id ? null : p.id)}><p.icon /></button
 			>
 		{/each}
@@ -134,8 +166,10 @@
 		padding: var(--space-1);
 		border: 1px solid var(--surface-table-line);
 		border-radius: var(--radius-lg);
-		background: var(--surface-table-raised);
+		background: var(--table-panel);
+		backdrop-filter: var(--table-blur);
 		box-shadow: var(--table-shadow);
+		scrollbar-width: none;
 	}
 	.group {
 		display: flex;
@@ -152,22 +186,22 @@
 	}
 	button {
 		display: flex;
+		flex: none;
 		align-items: center;
 		justify-content: center;
-		min-width: 2.25rem;
-		min-height: 2.25rem;
+		width: var(--table-control-size);
+		height: var(--table-control-size);
 		padding: 0;
-		border: 1px solid transparent;
 		border-radius: var(--radius-md);
-		background: var(--table-control);
 		color: var(--table-ink);
 		cursor: pointer;
 	}
-	button:hover:not(:disabled, [aria-disabled='true']) {
-		background: var(--table-control-active);
+	button :global(svg) {
+		width: 1.25rem;
+		height: 1.25rem;
 	}
-	button:focus-visible {
-		outline: 2px solid var(--table-accent-bright);
+	button:hover:not(:disabled, [aria-disabled='true'], [aria-pressed='true']) {
+		background: var(--table-control);
 	}
 	button[aria-pressed='true'] {
 		background: var(--table-accent);
@@ -175,19 +209,44 @@
 	}
 	button:disabled,
 	button[aria-disabled='true'] {
-		opacity: 0.4;
+		opacity: 0.35;
 		cursor: not-allowed;
 	}
-	/* Phones get full touch targets. The bar scrolls sideways there. */
-	@media (max-width: 600px) {
-		button {
-			min-width: 2.75rem;
-			min-height: 2.75rem;
+	/* Short desktop screens: smaller buttons, so the whole bar fits above the dice. */
+	@media (min-width: 601px) and (max-height: 940px) {
+		.bar,
+		.group {
+			gap: calc(var(--space-1) / 2);
 		}
+		button {
+			width: var(--table-control-compact);
+			height: var(--table-control-compact);
+		}
+	}
+	/* Phones: one row that scrolls sideways. A fade shows there is more. */
+	@media (max-width: 600px) {
 		.bar,
 		.group {
 			flex-direction: row;
+		}
+		.bar {
 			overflow-x: auto;
+			overscroll-behavior-x: contain;
+		}
+		.more-end {
+			mask-image: linear-gradient(to right, var(--table-ink) calc(100% - var(--space-6)), transparent);
+		}
+		.more-start {
+			mask-image: linear-gradient(to left, var(--table-ink) calc(100% - var(--space-6)), transparent);
+		}
+		.more-start.more-end {
+			mask-image: linear-gradient(
+				to right,
+				transparent,
+				var(--table-ink) var(--space-6),
+				var(--table-ink) calc(100% - var(--space-6)),
+				transparent
+			);
 		}
 		.group {
 			padding-top: 0;
