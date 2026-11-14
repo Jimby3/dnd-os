@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"strconv"
 	"strings"
 	"sync"
@@ -98,7 +99,9 @@ func (r *Room) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			r.save()
+			if err := r.save(); err != nil {
+				log.Printf("room %s save: %v", r.id, err)
+			}
 			for c := range clients {
 				close(c.Send)
 				c.once.Do(func() { close(c.Done) })
@@ -136,7 +139,9 @@ func (r *Room) Run(ctx context.Context) {
 					req.client.once.Do(func() { close(req.client.Done) })
 				}
 				if len(clients) == 0 {
-					r.save()
+					if err := r.save(); err != nil {
+						log.Printf("room %s save: %v", r.id, err)
+					}
 					return
 				}
 				continue
@@ -275,7 +280,9 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			if resolved {
 				// The image endpoint checks saved room state, so players need it saved now.
-				_ = r.save()
+				if err := r.save(); err != nil {
+					log.Printf("room %s save: %v", r.id, err)
+				}
 			}
 			if event.Type == "map.set" {
 				for client := range r.measurements {
@@ -313,8 +320,12 @@ func (r *Room) Run(ctx context.Context) {
 			}
 		case <-timer.C:
 			if dirty {
-				r.save()
-				dirty = false
+				if err := r.save(); err != nil {
+					log.Printf("room %s save: %v", r.id, err)
+					timer.Reset(5 * time.Second)
+				} else {
+					dirty = false
+				}
 			}
 		}
 	}

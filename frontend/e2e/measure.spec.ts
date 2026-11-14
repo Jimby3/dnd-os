@@ -8,7 +8,7 @@ const password = `Task316-${randomUUID()}!`;
 let campaignId = '';
 
 test.afterAll(() => {
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	execFileSync(
 		'docker',
 		[
@@ -61,7 +61,7 @@ test('DM and player share line and range measurements with map scale and permiss
 	browser
 }) => {
 	test.setTimeout(120000);
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	const output = execFileSync(
 		'docker',
 		[

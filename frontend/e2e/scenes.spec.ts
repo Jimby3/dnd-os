@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 const email = `task395-${randomUUID()}@example.invalid`;
 const playerEmail = `task395-player-${randomUUID()}@example.invalid`;
 const password = 'Task395-Test-Password-1!';
-const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
 const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
 const forwardedHeaders = {

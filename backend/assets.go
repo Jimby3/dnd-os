@@ -204,7 +204,7 @@ func (a *app) deleteAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role := ""
-	if campaign := r.URL.Query().Get("campaign"); campaign != "" {
+	if campaign != "" {
 		role, _ = a.store.CampaignRole(r.Context(), campaign, u.ID)
 	}
 	if visibility == "builtin" || (visibility == "private" && owner != u.ID) || (visibility == "shared" && owner != u.ID && role != "dm") {

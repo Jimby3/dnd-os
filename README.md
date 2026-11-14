@@ -184,7 +184,8 @@ cd frontend && npm run check && npm run build
 ```
 
 Run client state tests with `cd frontend && npm test`. Run the browser test
-against the running Compose stack with `cd frontend && npm run test:e2e`.
+against a disposable test stack with `cd frontend && DNDOS_COMPOSE_PROJECT=<test-project> DNDOS_BASE_URL=<test-url> npm run test:e2e`.
+Playwright exits with an error when `DNDOS_COMPOSE_PROJECT` is unset. Never point it at the live stack.
 The browser test creates throwaway DM and player accounts and a campaign.
 
 ## Backup and restore

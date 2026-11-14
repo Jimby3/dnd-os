@@ -91,7 +91,7 @@
 	</button>
 {/if}
 
-{#if !path.endsWith('/table')}<button class="feedback-button" type="button" onclick={openFeedback}
+{#if user && !path.endsWith('/table')}<button class="feedback-button" type="button" onclick={openFeedback}
 		>Feedback</button
 	>{/if}
 <dialog class="feedback-dialog" bind:this={dialog} aria-labelledby="feedback-title" onclose={restoreFocus}>

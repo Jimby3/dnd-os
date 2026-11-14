@@ -12,7 +12,7 @@ const thirdEmail = `task369-third-${id}@example.invalid`;
 const emptyEmail = `task369-empty-${id}@example.invalid`;
 const campaignName = `Task 369 Campaign ${id.slice(0, 8)}`;
 const thirdCampaignName = `Third Campaign ${id.slice(0, 8)}`;
-const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+const project = process.env.DNDOS_COMPOSE_PROJECT!;
 
 async function navigate(page: Page, url: string) {
 	for (let attempt = 0; attempt < 3; attempt++) {

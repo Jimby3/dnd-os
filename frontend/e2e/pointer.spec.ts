@@ -8,7 +8,7 @@ const password = `Task322-${randomUUID()}!`;
 let campaignId = '';
 
 test.afterAll(() => {
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	execFileSync(
 		'docker',
 		[
@@ -49,7 +49,7 @@ async function moveToMap(page: Page, x: number, y: number) {
 
 test('DM and player share live pointers and permissions can disable player pointers', async ({ browser }) => {
 	test.setTimeout(120000);
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	const output = execFileSync(
 		'docker',
 		[

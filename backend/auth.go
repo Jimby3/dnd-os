@@ -42,21 +42,6 @@ func passwordHash(password string) ([]byte, error) {
 	return bcrypt.GenerateFromPassword([]byte(password), 12)
 }
 
-func (s *Store) SetPassword(ctx context.Context, email, password string) error {
-	hash, err := passwordHash(password)
-	if err != nil {
-		return err
-	}
-	result, err := s.pool.Exec(ctx, `UPDATE accounts SET password_hash=$1 WHERE email=$2`, string(hash), strings.ToLower(strings.TrimSpace(email)))
-	if err != nil {
-		return err
-	}
-	if result.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
 func (s *Store) ResetPassword(ctx context.Context, email, password string) error {
 	hash, err := passwordHash(password)
 	if err != nil {
@@ -103,7 +88,7 @@ func (s *Store) SessionAccount(ctx context.Context, value string) (Account, erro
 		return Account{}, err
 	}
 	var account Account
-	err = s.pool.QueryRow(ctx, `SELECT a.id,a.email,a.display_name,a.created_at FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1`, hash).Scan(&account.ID, &account.Email, &account.DisplayName, &account.CreatedAt)
+	err = s.pool.QueryRow(ctx, `SELECT a.id,a.email,a.display_name,a.created_at FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.created_at > now() - interval '90 days'`, hash).Scan(&account.ID, &account.Email, &account.DisplayName, &account.CreatedAt)
 	if err != nil {
 		return Account{}, ErrUnauthorized
 	}
@@ -155,7 +140,7 @@ func (s *Store) InviteInfo(ctx context.Context, value string) (Invite, error) {
 		return Invite{}, ErrNotFound
 	}
 	var info Invite
-	err = s.pool.QueryRow(ctx, `SELECT i.campaign_id,c.name,i.role FROM campaign_invites i JOIN campaigns c ON c.id=i.campaign_id WHERE i.token_hash=$1 AND i.used_at IS NULL`, hash).Scan(&info.CampaignID, &info.CampaignName, &info.Role)
+	err = s.pool.QueryRow(ctx, `SELECT i.campaign_id,c.name,i.role FROM campaign_invites i JOIN campaigns c ON c.id=i.campaign_id WHERE i.token_hash=$1 AND i.used_at IS NULL AND i.created_at > now() - interval '30 days'`, hash).Scan(&info.CampaignID, &info.CampaignName, &info.Role)
 	if err != nil {
 		return Invite{}, ErrNotFound
 	}
@@ -178,7 +163,7 @@ func (s *Store) AcceptInviteNewAccount(ctx context.Context, value, email, name, 
 	defer tx.Rollback(ctx)
 	var campaignID string
 	var role MembershipRole
-	err = tx.QueryRow(ctx, `SELECT campaign_id,role FROM campaign_invites WHERE token_hash=$1 AND used_at IS NULL FOR UPDATE`, hash).Scan(&campaignID, &role)
+	err = tx.QueryRow(ctx, `SELECT campaign_id,role FROM campaign_invites WHERE token_hash=$1 AND used_at IS NULL AND created_at > now() - interval '30 days' FOR UPDATE`, hash).Scan(&campaignID, &role)
 	if err != nil {
 		return Account{}, ErrNotFound
 	}
@@ -208,7 +193,7 @@ func (s *Store) AcceptInviteExisting(ctx context.Context, value, accountID strin
 	defer tx.Rollback(ctx)
 	var campaignID string
 	var role MembershipRole
-	err = tx.QueryRow(ctx, `SELECT campaign_id,role FROM campaign_invites WHERE token_hash=$1 AND used_at IS NULL FOR UPDATE`, hash).Scan(&campaignID, &role)
+	err = tx.QueryRow(ctx, `SELECT campaign_id,role FROM campaign_invites WHERE token_hash=$1 AND used_at IS NULL AND created_at > now() - interval '30 days' FOR UPDATE`, hash).Scan(&campaignID, &role)
 	if err != nil {
 		return ErrNotFound
 	}
