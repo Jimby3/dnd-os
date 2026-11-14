@@ -9,7 +9,9 @@
 	let pending = $state(false);
 	let showPassword = $state(false);
 	const focusError = () =>
-		requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+		requestAnimationFrame(() =>
+			document.querySelector<HTMLElement>('[aria-invalid="true"], .summary')?.focus()
+		);
 </script>
 
 <svelte:head><title>Log in · dnd-os</title></svelte:head>

@@ -24,8 +24,8 @@ export const actions: Actions = {
 			return fail(response.status, {
 				error: data.error ?? 'Login failed',
 				email,
-				emailError: data.error === 'invalid email or password' ? 'Check your email.' : undefined,
-				passwordError: data.error === 'invalid email or password' ? 'Check your password.' : undefined
+				emailError: undefined,
+				passwordError: undefined
 			});
 		cookies.set('session', data.token, {
 			httpOnly: true,
