@@ -99,12 +99,15 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await dm.getByRole('textbox', { name: 'Name', exact: true }).fill('Hero');
 	await dm.getByRole('button', { name: 'Add token' }).click();
 	await dm.getByRole('button', { name: 'Hero', exact: true }).click();
+	await dm.getByRole('button', { name: 'Edit Hero' }).click();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 331 player' });
 	await dm.getByLabel('Vision radius (squares)').fill('3');
 	await dm.getByLabel('Vision radius (squares)').press('Tab');
 	await dm.getByLabel('Selected token size (squares)').fill('2');
 	await dm.getByLabel('Selected token size (squares)').press('Tab');
 	await expect(player.getByLabel('Visible tokens').getByText(/Hero at 770, 490/)).toBeVisible();
+	await dm.keyboard.press('Escape');
+	await dm.keyboard.press('Escape');
 	await dm.getByRole('button', { name: 'Fit map' }).click();
 	const canvas = dm.locator('canvas:not(.dice-canvas)');
 	const box = await canvas.boundingBox();
@@ -113,10 +116,10 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	const originX = box!.x + (box!.width - 1400 * scale) / 2;
 	const originY = box!.y + (box!.height - 900 * scale) / 2;
 	await dm.mouse.click(originX + 400 * scale, originY + 300 * scale);
-	await expect(dm.getByRole('button', { name: 'Change image' })).toHaveCount(0);
+	await expect(dm.getByRole('button', { name: 'Edit Hero' })).toHaveCount(0);
 	await dm.mouse.move(originX + 770 * scale, originY + 490 * scale);
 	await dm.mouse.down();
-	await expect(dm.getByRole('button', { name: 'Change image' })).toBeVisible();
+	await expect(dm.getByRole('button', { name: 'Edit Hero' })).toBeVisible();
 	await dm.mouse.move(originX + 910 * scale, originY + 490 * scale);
 	await dm.mouse.up();
 	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at 910, 490', {

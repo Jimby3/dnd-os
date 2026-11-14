@@ -97,7 +97,7 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 		buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')
 	});
 	await dm.getByRole('button', { name: 'Upload' }).click();
-	await expect(dm.locator('.rail').getByRole('status')).toContainText('only PNG, JPEG, and WebP');
+	await expect(dm.getByRole('alert').filter({ hasText: 'only PNG, JPEG, and WebP' })).toBeVisible();
 	const png = Buffer.from(
 		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=',
 		'base64'
@@ -149,7 +149,7 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 	await dm.waitForTimeout(1200);
 	await openPanel(dm, 'Asset library');
 	await dm.locator('.asset').filter({ hasText: assetName }).getByRole('button', { name: 'Remove' }).click();
-	await expect(dm.locator('.rail').getByRole('status')).toHaveText('Asset removed from search');
+	await expect(dm.getByRole('status').filter({ hasText: 'Asset removed from search' })).toBeVisible();
 	const imageCheck = await player.evaluate(async (path) => {
 		const response = await fetch(path);
 		return { status: response.status, body: await response.text() };

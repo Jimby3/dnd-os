@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { openSide } from './panels';
 
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const appBase = process.env.DNDOS_BASE_URL ?? 'http://127.0.0.1:3310';
@@ -79,8 +80,8 @@ test('group and private chat reaches only participants and persists', async ({ b
 	for (let i = 0; i < names.length; i++) await login(pages[i], emails[names[i]]);
 	for (const page of pages) {
 		await page.goto(`/campaigns/${campaign}/table`);
-		await page.getByRole('tab', { name: /Chat/ }).click();
 		await expect(page.getByText('Connected')).toBeVisible();
+		await openSide(page, 'Chat');
 	}
 	const [dm, a, b, c] = pages;
 	await a.getByLabel('Message').fill('Group hello');
@@ -94,17 +95,22 @@ test('group and private chat reaches only participants and persists', async ({ b
 	await expect(c.getByText('Private note')).toHaveCount(0);
 	await expect(dm.getByText('Private note')).toHaveCount(0);
 	await b.reload();
+	await expect(b.getByText('Connected')).toBeVisible();
+	await openSide(b, 'Chat');
 	await expect(b.getByText('Private note')).toBeVisible();
 
 	const aTab = await contexts[1].newPage();
 	await aTab.goto(`/campaigns/${campaign}/table`);
 	await expect(aTab.getByText('Connected')).toBeVisible();
+	await openSide(aTab, 'Chat');
 	await expect(aTab.getByText('Private note')).toBeVisible();
 	await dm.goto(`/campaigns/${campaign}`);
 	await dm.locator(`select[name="player:${accounts.a}:chat.private"]`).selectOption('deny');
 	await dm.getByRole('button', { name: 'Save permissions' }).click();
 	await expect(dm.getByText('Permissions saved.')).toBeVisible();
 	await a.reload();
+	await expect(a.getByText('Connected')).toBeVisible();
+	await openSide(a, 'Chat');
 	await a.getByLabel(`${emails.b} (player)`).check();
 	await expect(a.getByRole('button', { name: 'Send private' })).toBeDisabled();
 	const denied = await a.evaluate(
