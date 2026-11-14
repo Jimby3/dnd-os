@@ -39,7 +39,7 @@ describe('feedback endpoint', () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
-	it('allows guest requests and creates a labeled issue with a masked path', async () => {
+	it('redirects guests to login and creates a labeled issue with a masked path', async () => {
 		const resolve = vi.fn(async () => new Response('ok'));
 		const event = {
 			cookies: { get: () => undefined },
@@ -47,8 +47,11 @@ describe('feedback endpoint', () => {
 			url: new URL('http://localhost/api/feedback'),
 			request: new Request('http://localhost/api/feedback', { method: 'POST' })
 		} as never;
-		await handle({ event, resolve } as never);
-		expect(resolve).toHaveBeenCalled();
+		await expect(handle({ event, resolve } as never)).rejects.toMatchObject({
+			status: 303,
+			location: '/login'
+		});
+		expect(resolve).not.toHaveBeenCalled();
 
 		const response = await POST(
 			requestEvent({ feedback: 'A bug\nDetails', pagePath: '/invite/secret?token=hidden' }, '192.0.2.2')

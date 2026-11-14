@@ -26,7 +26,7 @@ async function navigate(page: Page, url: string) {
 }
 
 test.afterAll(() => {
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	execFileSync(
 		'docker',
 		[
@@ -58,7 +58,7 @@ async function login(page: Page, address: string) {
 
 test('DM and player share map and token changes, including hidden tokens', async ({ browser }) => {
 	test.setTimeout(540000);
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	const output = execFileSync(
 		'docker',
 		[

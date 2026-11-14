@@ -14,7 +14,7 @@ const forwardedHeaders = {
 let campaignId = '';
 
 test.afterAll(() => {
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	execFileSync(
 		'docker',
 		[
@@ -46,7 +46,7 @@ async function login(page: Page, address: string) {
 
 test('asset upload, search, favorite, placement, sync, and retained image', async ({ browser }) => {
 	test.setTimeout(240000);
-	const project = process.env.DNDOS_COMPOSE_PROJECT ?? 'dnd-os';
+	const project = process.env.DNDOS_COMPOSE_PROJECT!;
 	const result = execFileSync(
 		'docker',
 		[
