@@ -27,6 +27,7 @@
 	>('select');
 	let measureMode = $state<'none' | 'line' | 'range'>('none');
 	let pen = $state<Pen>({ tool: 'off', color: '#e5484d', width: 4, text: '' });
+	let canDraw = $derived(data.role === 'dm' || room.perms.drawing !== false);
 	let shownRoll = $state('');
 	// A live roll appears in the dock only after its dice come to rest.
 	let shownRolls = $derived(
@@ -85,7 +86,7 @@
 	<TableLayout>
 		{#snippet map()}
 			<MapCanvas
-				{pen}
+				pen={canDraw ? pen : { ...pen, tool: 'off' }}
 				{room}
 				role={data.role}
 				{send}
@@ -186,7 +187,14 @@
 			/>
 		{/snippet}
 		{#snippet bottomCenter()}
-			<DrawPanel bind:pen drawings={room.drawings} {send} />
+			<DrawPanel
+				bind:pen
+				drawings={room.drawings}
+				{send}
+				{canDraw}
+				role={data.role}
+				accountId={data.accountId}
+			/>
 		{/snippet}
 		{#snippet bottomRight()}
 			<nav class="view" aria-label="Map view">

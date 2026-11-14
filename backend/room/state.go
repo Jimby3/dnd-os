@@ -135,6 +135,7 @@ type Drawing struct {
 	X      float64     `json:"x,omitempty"`
 	Y      float64     `json:"y,omitempty"`
 	Text   string      `json:"text,omitempty"`
+	Owner  string      `json:"owner,omitempty"` // account that drew it; empty on drawings from before task 464
 }
 
 const (
@@ -688,6 +689,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 				return Event{}, errors.New("drawing already exists")
 			}
 		}
+		d.Owner = account
 		s.Drawings = append(s.Drawings, d)
 		payload = d
 	case "drawing.remove":
@@ -700,6 +702,9 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		found := false
 		for i := range s.Drawings {
 			if s.Drawings[i].ID == p.ID {
+				if role != DM && (s.Drawings[i].Owner == "" || s.Drawings[i].Owner != account) {
+					return Event{}, errors.New("players may only remove their own drawings")
+				}
 				s.Drawings = append(s.Drawings[:i], s.Drawings[i+1:]...)
 				found = true
 				break

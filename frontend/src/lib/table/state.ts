@@ -65,6 +65,7 @@ export type Drawing = {
 	x?: number;
 	y?: number;
 	text?: string;
+	owner?: string;
 };
 export type Pen = { tool: 'off' | 'stroke' | 'text'; color: string; width: number; text: string };
 export const drawColors = ['#f5f5f5', '#e5484d', '#f5a524', '#30a46c', '#3e63dd', '#8e4ec6'];

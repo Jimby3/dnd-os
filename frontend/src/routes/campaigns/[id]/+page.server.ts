@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { api, requestOrigin } from '../../../lib/server/api';
+import { capabilities } from '../../../lib/capabilities';
 import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 	const { response, data } = await api(`/api/campaigns/${params.id}`, cookies.get('session'));
@@ -41,9 +42,8 @@ export const actions: Actions = {
 	},
 	permissions: async ({ request, params, cookies }) => {
 		const form = await request.formData();
-		const capabilities = ['token.move', 'dice.roll', 'combat', 'map.measure', 'map.pointer', 'quest.status'];
 		const defaults = Object.fromEntries(
-			capabilities.map((capability) => [capability, form.get(`default:${capability}`) === 'on'])
+			capabilities.map(([capability]) => [capability, form.get(`default:${capability}`) === 'on'])
 		);
 		const overrides: Record<string, Record<string, boolean>> = {};
 		for (const [name, value] of form.entries()) {

@@ -6,6 +6,7 @@
 	import Card from '#lib/ui/Card.svelte';
 	import CopyField from '#lib/ui/CopyField.svelte';
 	import Field from '#lib/ui/Field.svelte';
+	import { capabilities } from '#lib/capabilities.ts';
 	import type { PageProps } from './$types';
 	type Member = { account_id: string; display_name: string; email: string; role: 'dm' | 'player' };
 	let { data, form }: PageProps = $props();
@@ -13,16 +14,6 @@
 	let members = $derived(data.members as Member[]);
 	let dms = $derived(members.filter((member) => member.role === 'dm'));
 	let players = $derived(members.filter((member) => member.role === 'player'));
-	const capabilities = [
-		['token.move', 'Move tokens'],
-		['dice.roll', 'Roll dice'],
-		['combat', 'Use combat tracker'],
-		['map.measure', 'Measure distances'],
-		['map.pointer', 'Point at the map'],
-		['quest.status', 'Change quest status'],
-		['chat', 'Send chat messages'],
-		['chat.private', 'Send private messages']
-	] as const;
 	const focusError = () =>
 		requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
 </script>

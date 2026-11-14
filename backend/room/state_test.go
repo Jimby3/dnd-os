@@ -470,3 +470,35 @@ func TestGridOffsetSnapMeasureAndSettings(t *testing.T) {
 		t.Fatalf("old map offset = %+v err=%v", old, err)
 	}
 }
+
+func TestDrawingOwnership(t *testing.T) {
+	s := Empty()
+	s.Drawings = []Drawing{{ID: "old", Kind: "text", Color: "#f5f5f5", Text: "from before owners"}}
+	do := func(role Role, account, typ, p string) error {
+		_, err := Apply(&s, role, account, Message{Type: typ, Payload: json.RawMessage(p)})
+		return err
+	}
+	if err := do(DM, "dm", "drawing.add", `{"id":"d","kind":"text","color":"#f5f5f5","x":1,"y":1,"text":"dm"}`); err != nil {
+		t.Fatal(err)
+	}
+	// a client cannot claim another owner
+	if err := do(Player, "p1", "drawing.add", `{"id":"p","kind":"text","color":"#f5f5f5","x":1,"y":1,"text":"p1","owner":"dm"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Drawings[2].Owner; got != "p1" {
+		t.Fatalf("owner=%q, want the sender", got)
+	}
+	for _, c := range []struct{ account, id string }{{"p1", "d"}, {"p1", "old"}, {"p2", "p"}} {
+		if do(Player, c.account, "drawing.remove", `{"id":"`+c.id+`"}`) == nil {
+			t.Fatalf("player %s removed drawing %s", c.account, c.id)
+		}
+	}
+	if err := do(Player, "p1", "drawing.remove", `{"id":"p"}`); err != nil {
+		t.Fatalf("player could not remove own drawing: %v", err)
+	}
+	for _, id := range []string{"old", "d"} {
+		if err := do(DM, "dm", "drawing.remove", `{"id":"`+id+`"}`); err != nil {
+			t.Fatalf("DM could not remove %s: %v", id, err)
+		}
+	}
+}

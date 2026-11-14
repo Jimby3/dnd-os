@@ -697,6 +697,8 @@ func capabilityFor(messageType string) string {
 		return CapMapPointer
 	case stringsHas(messageType, "combat."):
 		return CapCombat
+	case stringsHas(messageType, "drawing."):
+		return CapDrawing
 	default:
 		return ""
 	}
