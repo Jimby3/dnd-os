@@ -147,6 +147,8 @@ DMs add objectives with `POST /api/campaigns/{id}/quests/{quest}/objectives`, up
 
 The roller's client runs a deterministic physics simulation and reports the landed faces. The server cannot verify the physics. It validates the report and does not roll.
 
+Trust: a modified client can choose its faces. The server checks only that each face is in range. This risk is accepted (Jimmy, 2026-11-14, task 377), because campaigns are invite-only and the table is friendly. Decide again before dnd-os gets public sign-up.
+
 Notation is one or more `NdS` terms joined by `+`, then one optional signed modifier, for example `2d20+1d6+3`. It allows 1 to 20 dice in total, 2 to 100 sides, and modifiers from -100 to 100. `2d20kh1` and `2d20kl1` keep the higher or lower die. `mode` is `"adv"` or `"dis"`. It needs a pool of one d20 and rolls 2d20, so `d20` with `mode:"adv"` becomes `2d20kh1`. The notation and `mode` must agree.
 
 `faces` holds one value per die, each from 1 to the die sides. A d100 is one value from 1 to 100. `throws` is the client's simulation record (seed, start poses, step count). It is optional, must be valid JSON, and may be up to 64 KB. Other clients replay it. The server stores it unchanged.
