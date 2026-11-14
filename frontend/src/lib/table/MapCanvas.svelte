@@ -221,6 +221,10 @@
 		if (pointerActive) send('pointer.clear', {});
 		pointerActive = false;
 	}
+	// Leaving the Pointer tool clears the shared pointer.
+	$effect(() => {
+		if (!canPointer) clearPointer();
+	});
 	function clearActiveMeasurement() {
 		if (!measureStart) return;
 		send('measure.clear', {});

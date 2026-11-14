@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { History } from './history.svelte';
+import { emptyState } from './state';
+
+function setup() {
+	const state = emptyState();
+	const sent: [string, unknown][] = [];
+	// Fake server: applies the message to the state.
+	const send = (type: string, p: unknown) => {
+		sent.push([type, p]);
+		const o = p as { id: string };
+		const [c, op] = type.split('.');
+		const arr = (c === 'fog' ? state.fog : c === 'wall' ? state.walls : state.drawings) as { id: string }[];
+		if (op === 'add') arr.push(o);
+		else
+			arr.splice(
+				arr.findIndex((x) => x.id === o.id),
+				1
+			);
+	};
+	return { state, sent, h: new History(send, () => state) };
+}
+
+describe('History', () => {
+	it('undoes and redoes an add', () => {
+		const { state, h } = setup();
+		h.send('fog.add', { id: 'a', mode: 'reveal' });
+		expect(h.canUndo).toBe(true);
+		h.undo();
+		expect(state.fog).toHaveLength(0);
+		expect(h.canRedo).toBe(true);
+		h.redo();
+		expect(state.fog[0]).toMatchObject({ id: 'a', mode: 'reveal' });
+	});
+	it('restores a removed wall with its full object', () => {
+		const { state, h } = setup();
+		state.walls.push({ id: 'w', x1: 1, y1: 2, x2: 3, y2: 4 });
+		h.send('wall.remove', { id: 'w' });
+		h.undo();
+		expect(state.walls[0]).toEqual({ id: 'w', x1: 1, y1: 2, x2: 3, y2: 4 });
+	});
+	it('a new action clears redo', () => {
+		const { h } = setup();
+		h.send('drawing.add', { id: 'd1' });
+		h.undo();
+		h.send('drawing.add', { id: 'd2' });
+		expect(h.canRedo).toBe(false);
+	});
+	it('skips a target another user already removed', () => {
+		const { state, sent, h } = setup();
+		h.send('fog.add', { id: 'a' });
+		h.send('fog.add', { id: 'b' });
+		state.fog.splice(1, 1);
+		h.undo();
+		expect(state.fog).toHaveLength(0);
+		expect(sent.at(-1)).toEqual(['fog.remove', { id: 'a' }]);
+	});
+	it('ignores untracked messages', () => {
+		const { h } = setup();
+		h.send('token.move', { id: 't' });
+		expect(h.canUndo).toBe(false);
+	});
+});
