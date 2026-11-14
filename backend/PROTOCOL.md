@@ -90,9 +90,9 @@ Invalid or forbidden messages return `{type:"error",for:<message type>,error}`. 
 
 ## Visibility
 
-Player changes use `view.set` with visible tokens, current visibility cells, explored cells, walls, and fog shapes. This event uses the same revision as the change.
+Player changes use `view.set` with visible tokens, visible props and effects (`assets`), current visibility cells, explored cells, and fog shapes. Players never receive walls. Their snapshot has an empty `walls` list. This event uses the same revision as the change.
 
-The server sends `view.set` after token, wall, fog, and map changes. Map setting changes also send `view.set`. A map replacement `view.set` also contains `drawings`. Players receive all other events unchanged. The server never sends tokens outside current visibility.
+The server sends `view.set` after token, wall, fog, asset, and map changes. Map setting changes also send `view.set`. A map replacement `view.set` also contains `drawings`. Players receive all other events unchanged. The server never sends tokens outside current visibility. It sends a prop or effect only when a visible cell overlaps its footprint. Without a map, players get all tokens, props, and effects.
 
 Owned tokens provide vision to their owner. Token light provides shared vision. Radii use map grid squares. Walls block dynamic vision and light.
 

@@ -224,7 +224,34 @@ func (s State) ForAccount(role Role, account string) State {
 			delete(out.Tokens, id)
 		}
 	}
+	// Players get no wall geometry and only the placements they can see now.
+	out.Walls = []Wall{}
+	if s.Map != nil {
+		grid := s.Map.Grid
+		if grid <= 0 {
+			grid = 70
+		}
+		out.Assets = map[string]AssetPlacement{}
+		for id, a := range s.Assets {
+			half := float64(a.Size) * grid / 2
+			if anyCell(visible, a.X-half, a.Y-half, a.X+half, a.Y+half) {
+				out.Assets[id] = a
+			}
+		}
+	}
 	return out
+}
+
+// anyCell reports whether the set has a vision cell that overlaps the rectangle.
+func anyCell(set map[string]bool, x1, y1, x2, y2 float64) bool {
+	for y := int(math.Floor(y1 / visionCell)); float64(y)*visionCell < y2; y++ {
+		for x := int(math.Floor(x1 / visionCell)); float64(x)*visionCell < x2; x++ {
+			if set[cellKey(x, y)] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 const visionCell = 20.0

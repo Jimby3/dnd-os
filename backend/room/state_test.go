@@ -502,3 +502,38 @@ func TestDrawingOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestPlayerViewHasNoWallsAndNoDarkPlacements(t *testing.T) {
+	s := Empty()
+	s.Map = &Map{URL: "map", Width: 200, Height: 60, Grid: 10}
+	s.Tokens["seer"] = Token{ID: "seer", Name: "Seer", X: 10, Y: 10, OwnerAccountID: "owner", VisionRadius: 2}
+	s.Walls = []Wall{{ID: "wall", X1: 100, Y1: 0, X2: 100, Y2: 50}}
+	s.Assets["near"] = AssetPlacement{ID: "near", AssetID: "a", Kind: "prop", Image: "/a", X: 15, Y: 15, Size: 1}
+	s.Assets["far"] = AssetPlacement{ID: "far", AssetID: "a", Kind: "prop", Image: "/a", X: 155, Y: 15, Size: 1}
+	// A large placement shows when one cell of its footprint is lit.
+	s.Assets["wide"] = AssetPlacement{ID: "wide", AssetID: "a", Kind: "effect", Image: "/a", X: 60, Y: 30, Size: 6}
+	player := s.ForAccount(Player, "owner")
+	if len(player.Walls) != 0 {
+		t.Fatalf("player got walls: %+v", player.Walls)
+	}
+	if _, ok := player.Assets["near"]; !ok {
+		t.Fatal("lit placement missing")
+	}
+	if _, ok := player.Assets["wide"]; !ok {
+		t.Fatal("partly lit placement missing")
+	}
+	if _, ok := player.Assets["far"]; ok {
+		t.Fatal("dark placement sent to player")
+	}
+	if other := s.ForAccount(Player, "other"); len(other.Assets) != 0 {
+		t.Fatalf("player with no vision got placements: %+v", other.Assets)
+	}
+	dm := s.ForAccount(DM, "dm")
+	if len(dm.Walls) != 1 || len(dm.Assets) != 3 || len(s.Assets) != 3 || len(s.Walls) != 1 {
+		t.Fatal("DM view or stored state changed")
+	}
+	s.Map = nil
+	if got := s.ForAccount(Player, "other"); len(got.Assets) != 3 {
+		t.Fatal("no map: player should get all placements")
+	}
+}

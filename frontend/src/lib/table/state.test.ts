@@ -242,14 +242,16 @@ describe('table state', () => {
 						{ x: 0, y: 0 },
 						{ x: 1, y: 0 }
 					],
-					walls: [{ id: 'w', x1: 0, y1: 0, x2: 5, y2: 5 }]
+					assets: {
+						chest: { id: 'chest', asset_id: 'a', kind: 'prop', image: '/c.png', x: 5, y: 5, size: 1 }
+					}
 				}
 			})
 		).toBe(true);
 		expect(Object.keys(s.tokens)).toEqual(['visible']);
 		expect(s.visibility).toEqual([{ x: 0, y: 0 }]);
 		expect(s.exploration).toHaveLength(2);
-		expect(s.walls).toHaveLength(1);
+		expect(Object.keys(s.assets)).toEqual(['chest']);
 		expect(
 			applyEvent(s, { type: 'map.set', rev: 2, payload: { url: 'next', width: 10, height: 10, grid: 5 } })
 		).toBe(true);
