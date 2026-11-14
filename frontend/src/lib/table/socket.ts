@@ -16,10 +16,17 @@ import {
 	type State
 } from './state';
 
+/** Socket URL for the page origin. `override` wins. HTTPS pages use the same-origin `/ws` (tunnel route). */
+export function tableSocketURL(location: Pick<Location, 'protocol' | 'host' | 'hostname'>, override = '') {
+	if (override) return override;
+	// shortcut: port 3111 is fixed in compose.yaml, make it configurable if the backend port moves.
+	return location.protocol === 'https:' ? `wss://${location.host}/ws` : `ws://${location.hostname}:3111/ws`;
+}
+
 export function connectTable(
 	campaign: string,
 	onChange: (state: State) => void,
-	base = 'ws://127.0.0.1:3111/ws',
+	override = '',
 	// Called when the socket drops, and with each server error.
 	events: { onClose?: () => void; onError?: (error: { for?: string; error?: string }) => void } = {}
 ) {
@@ -30,7 +37,7 @@ export function connectTable(
 	let timer: ReturnType<typeof setTimeout>;
 	const outgoing: string[] = [];
 	const connect = () => {
-		const url = new URL(base, window.location.href);
+		const url = new URL(tableSocketURL(window.location, override));
 		url.searchParams.set('campaign', campaign);
 		socket = new WebSocket(url);
 		socket.onopen = () => {

@@ -28,9 +28,9 @@ Open `https://dnd.jimmyohara.com`. The tunnel routes to the internal frontend
 and backend ports. Postgres has no host port. Data is in `dnd-os-pgdata`.
 
 The public app is at `https://dnd.jimmyohara.com`. The tunnel sends all paths
-except `/ws` to the frontend. It sends `/ws` to the backend. Set
-`PUBLIC_WS_URL=wss://dnd.jimmyohara.com/ws` and include the public HTTPS origin
-in `WS_ORIGINS`. The login page is public. Login and campaign membership
+except `/ws` to the frontend. It sends `/ws` to the backend. The table
+derives its socket URL from the page origin: `wss://<host>/ws` on HTTPS, and
+`ws://<host>:3111/ws` on plain HTTP. Include every page origin in `WS_ORIGINS`. The login page is public. Login and campaign membership
 control access to the table.
 
 To check the public route, open the app from outside the LAN and tailnet. Log
@@ -42,7 +42,7 @@ outside the campaign must receive 403.
 The WebSocket room endpoint is `wss://dnd.jimmyohara.com/ws?campaign=<id>`.
 It uses the login `session` cookie. Set `WS_ORIGINS` to the allowed frontend
 origins. See [backend/PROTOCOL.md](backend/PROTOCOL.md) for message types.
-The table route is `/campaigns/<id>/table`. Set `PUBLIC_WS_URL` when the
+The table route is `/campaigns/<id>/table`. Set `PUBLIC_WS_URL` only when the
 browser must connect to a different WebSocket URL. The DM can use either
 bundled sample map or enter a map URL, add preset tokens, and draw fog.
 The DM uses the left tool rail for map, token, and fog controls. The view

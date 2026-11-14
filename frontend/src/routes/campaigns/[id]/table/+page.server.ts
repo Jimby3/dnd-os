@@ -3,7 +3,7 @@ import type { PageServerLoad } from './$types';
 import { api } from '#lib/server/api.ts';
 export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 	const { response, data } = await api(`/api/campaigns/${params.id}`, cookies.get('session'));
-	const wsURL = process.env.PUBLIC_WS_URL ?? 'ws://127.0.0.1:3111/ws';
+	const wsURL = process.env.PUBLIC_WS_URL ?? '';
 	if (!response.ok)
 		return {
 			error: data.error ?? 'Could not load campaign',
