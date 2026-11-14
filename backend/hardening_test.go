@@ -122,3 +122,76 @@ func TestLogRequestsKeepsWebSocketUpgrade(t *testing.T) {
 	}
 	c.Close(websocket.StatusNormalClosure, "")
 }
+
+func TestSharedAssetsStayInUploadCampaign(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	dmA, campaignA, err := store.CreateOwner(ctx, "scope-dm-a-"+suffix+"@example.invalid", "DM A", "password123", "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dmB, campaignB, err := store.CreateOwner(ctx, "scope-dm-b-"+suffix+"@example.invalid", "DM B", "password123", "B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	player, err := store.CreateAccount(ctx, "scope-player-"+suffix+"@example.invalid", "Player")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.AddMembership(ctx, campaignA.ID, player.ID, RolePlayer); err != nil {
+		t.Fatal(err)
+	}
+	image := t.TempDir() + "/map.png"
+	if err = os.WriteFile(image, []byte("\x89PNG\r\n\x1a\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var assetID string
+	if err = store.pool.QueryRow(ctx, `INSERT INTO assets (name,kind,owner_account_id,upload_campaign_id,visibility,image_path,mime_type) VALUES ($1,'map',$2,$3,'shared',$4,'image/png') RETURNING id::text`, "t462-"+suffix, dmA.ID, campaignA.ID, image).Scan(&assetID); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{store: store}
+	call := func(account Account, method, campaign string, handler http.HandlerFunc) *httptest.ResponseRecorder {
+		session, err := store.CreateSession(ctx, account.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(method, "/?campaign="+campaign+"&name=t462-"+suffix, nil)
+		req.Header.Set("Authorization", "Bearer "+session)
+		req.SetPathValue("id", campaign)
+		req.SetPathValue("asset", assetID)
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+		return rec
+	}
+	if rec := call(dmB, http.MethodGet, campaignB.ID, a.assets); rec.Code != 200 || strings.Contains(rec.Body.String(), assetID) {
+		t.Fatalf("DM of another campaign search=%d %s, want 200 without the asset", rec.Code, rec.Body)
+	}
+	if rec := call(dmB, http.MethodGet, campaignB.ID, a.assetImage); rec.Code != http.StatusForbidden {
+		t.Fatalf("DM of another campaign image=%d, want 403", rec.Code)
+	}
+	if _, _, err := store.ResolveAsset(ctx, campaignB.ID, dmB.ID, assetID); err == nil {
+		t.Fatal("DM of another campaign placed the asset")
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		if rec := call(player, method, campaignA.ID, a.assets); rec.Code != http.StatusForbidden {
+			t.Fatalf("player %s library=%d, want 403", method, rec.Code)
+		}
+	}
+	if rec := call(player, http.MethodGet, campaignA.ID, a.assetImage); rec.Code != 200 {
+		t.Fatalf("player of the upload campaign image=%d, want 200", rec.Code)
+	}
+	if rec := call(dmA, http.MethodGet, campaignA.ID, a.assets); rec.Code != 200 || !strings.Contains(rec.Body.String(), assetID) {
+		t.Fatalf("DM search=%d %s, want the asset", rec.Code, rec.Body)
+	}
+	if _, _, err := store.ResolveAsset(ctx, campaignA.ID, dmA.ID, assetID); err != nil {
+		t.Fatalf("DM could not place the asset: %v", err)
+	}
+}

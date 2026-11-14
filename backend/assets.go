@@ -38,13 +38,14 @@ func assetLimit(kind string) int64 {
 
 func validAssetSize(kind string, size int64) bool { return size > 0 && size <= assetLimit(kind) }
 
-func (s *Store) SearchAssets(ctx context.Context, accountID, name, kind string, isDM bool) ([]Asset, error) {
+// SearchAssets lists the library for the DM of campaignID: builtin assets, the DM's own, and shared ones uploaded in that campaign.
+func (s *Store) SearchAssets(ctx context.Context, accountID, campaignID, name, kind string) ([]Asset, error) {
 	rows, err := s.pool.Query(ctx, `SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false)
-		FROM assets a WHERE a.deleted_at IS NULL AND a.visibility IN ('shared','builtin') AND ($2='' OR a.name ILIKE '%'||$2||'%') AND ($3='' OR a.kind=$3)
+		FROM assets a WHERE a.deleted_at IS NULL AND (a.visibility='builtin' OR (a.visibility='shared' AND (a.upload_campaign_id=$4::uuid OR a.owner_account_id=$1))) AND ($2='' OR a.name ILIKE '%'||$2||'%') AND ($3='' OR a.kind=$3)
 		UNION ALL
 		SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false)
 		FROM assets a WHERE a.deleted_at IS NULL AND a.visibility='private' AND a.owner_account_id=$1 AND ($2='' OR a.name ILIKE '%'||$2||'%') AND ($3='' OR a.kind=$3)
-		ORDER BY 2`, accountID, name, kind)
+		ORDER BY 2`, accountID, name, kind, campaignID)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +57,7 @@ func (s *Store) SearchAssets(ctx context.Context, accountID, name, kind string, 
 			return nil, err
 		}
 		a.ImageURL = "/api/assets/" + a.ID + "/image"
-		a.CanDelete = a.Visibility != "builtin" && (a.Owner || (a.Visibility == "shared" && isDM))
+		a.CanDelete = a.Visibility != "builtin" && (a.Owner || a.Visibility == "shared")
 		items = append(items, a)
 	}
 	return items, rows.Err()
@@ -68,8 +69,13 @@ func (a *app) assets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	campaign := r.PathValue("id")
-	if _, err := a.store.CampaignRole(r.Context(), campaign, u.ID); err != nil {
+	role, err := a.store.CampaignRole(r.Context(), campaign, u.ID)
+	if err != nil {
 		writeJSON(w, 403, map[string]string{"error": "campaign membership required"})
+		return
+	}
+	if role != string(RoleDM) {
+		writeJSON(w, 403, map[string]string{"error": "only the DM can use the asset library"})
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -81,8 +87,7 @@ func (a *app) assets(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "invalid asset kind"})
 		return
 	}
-	role, _ := a.store.CampaignRole(r.Context(), campaign, u.ID)
-	items, err := a.store.SearchAssets(r.Context(), u.ID, name, kind, role == string(RoleDM))
+	items, err := a.store.SearchAssets(r.Context(), u.ID, campaign, name, kind)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": "could not search assets"})
 		return
@@ -173,7 +178,7 @@ func (a *app) assetFavorite(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("asset")
 	if r.Method == http.MethodPut {
-		_, err := a.store.pool.Exec(r.Context(), `INSERT INTO asset_favorites(account_id,asset_id) SELECT $1,id FROM assets WHERE id=$2 AND visibility IN ('shared','builtin') AND deleted_at IS NULL ON CONFLICT DO NOTHING`, u.ID, id)
+		_, err := a.store.pool.Exec(r.Context(), `INSERT INTO asset_favorites(account_id,asset_id) SELECT $1,id FROM assets WHERE id=$2 AND deleted_at IS NULL AND (visibility='builtin' OR (visibility='shared' AND (owner_account_id=$1 OR upload_campaign_id IN (SELECT campaign_id FROM campaign_memberships WHERE account_id=$1)))) ON CONFLICT DO NOTHING`, u.ID, id)
 		if err != nil {
 			writeJSON(w, 404, map[string]string{"error": "asset not found"})
 			return
@@ -225,9 +230,9 @@ func (a *app) assetImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, campaign := r.PathValue("asset"), r.URL.Query().Get("campaign")
-	var owner, visibility, path, mimeType string
+	var owner, home, visibility, path, mimeType string
 	var deleted bool
-	err := a.store.pool.QueryRow(r.Context(), `SELECT COALESCE(owner_account_id::text,''),visibility,image_path,mime_type,deleted_at IS NOT NULL FROM assets WHERE id=$1`, id).Scan(&owner, &visibility, &path, &mimeType, &deleted)
+	err := a.store.pool.QueryRow(r.Context(), `SELECT COALESCE(owner_account_id::text,''),COALESCE(upload_campaign_id::text,''),visibility,image_path,mime_type,deleted_at IS NOT NULL FROM assets WHERE id=$1`, id).Scan(&owner, &home, &visibility, &path, &mimeType, &deleted)
 	if err != nil {
 		writeJSON(w, 404, map[string]string{"error": "asset not found"})
 		return
@@ -241,10 +246,12 @@ func (a *app) assetImage(w http.ResponseWriter, r *http.Request) {
 	if campaign != "" {
 		_ = a.store.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM room_state r WHERE r.campaign_id=$1 AND (r.state->'map'->>'asset_id'=$2 OR EXISTS(SELECT 1 FROM jsonb_each(r.state->'assets') a WHERE a.value->>'asset_id'=$2) OR EXISTS(SELECT 1 FROM jsonb_each(r.state->'tokens') t WHERE t.value->>'asset_id'=$2)))`, campaign, id).Scan(&placed)
 	}
-	allowed := member && (visibility == "shared" || visibility == "builtin" || owner == u.ID || placed)
-	if visibility == "private" && owner == u.ID {
-		allowed = true
+	homeMember := false
+	if visibility == "shared" && home != "" {
+		_, e := a.store.CampaignRole(r.Context(), home, u.ID)
+		homeMember = e == nil
 	}
+	allowed := owner == u.ID || homeMember || (member && (visibility == "builtin" || placed))
 	if deleted && !placed {
 		allowed = false
 	}

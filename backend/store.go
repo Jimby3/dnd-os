@@ -246,11 +246,11 @@ func (s *Store) ResolveAsset(ctx context.Context, campaignID, accountID, assetID
 	if _, err := s.CampaignRole(ctx, campaignID, accountID); err != nil {
 		return "", "", ErrForbidden
 	}
-	var visibility, owner, kind, path string
-	if err := s.pool.QueryRow(ctx, `SELECT visibility,COALESCE(owner_account_id::text,''),kind,image_path FROM assets WHERE id=$1 AND deleted_at IS NULL`, assetID).Scan(&visibility, &owner, &kind, &path); err != nil {
+	var visibility, owner, home, kind, path string
+	if err := s.pool.QueryRow(ctx, `SELECT visibility,COALESCE(owner_account_id::text,''),COALESCE(upload_campaign_id::text,''),kind,image_path FROM assets WHERE id=$1 AND deleted_at IS NULL`, assetID).Scan(&visibility, &owner, &home, &kind, &path); err != nil {
 		return "", "", err
 	}
-	if visibility == "private" && owner != accountID {
+	if visibility != "builtin" && owner != accountID && (visibility == "private" || home != campaignID) {
 		return "", "", ErrForbidden
 	}
 	if visibility == "builtin" {
