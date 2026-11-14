@@ -53,7 +53,7 @@ Clients send JSON objects with `type` and `payload` fields:
 
 | Type | Payload | Permission |
 | --- | --- | --- |
-| `token.add` | `{id,name,x,y,size?,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image` |
+| `token.add` | `{id,name,x,y,size?,free?,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image`; see "Free placement" |
 | `token.move` | `{id,x,y}` | DM or player with `token.move`, visible token only |
 | `token.update` | `{id,name?,x?,y?,size?,hidden?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM |
 | `token.remove` | `{id}` | DM |
@@ -101,6 +101,10 @@ DM reveal shapes add visible cells. DM hide shapes mask visible and explored cel
 Visibility and exploration cells each cover 20 map pixels. Room state stores exploration by account. A map change clears walls and exploration. Legacy tokens load with zero numeric properties and empty auras.
 
 The API requires non-negative radii and max HP. Current HP must be between zero and max HP. Aura radius must be non-negative. Aura color must use `#RRGGBB`. Wall segments require distinct finite endpoints.
+
+## Free placement
+
+`token.add` accepts an optional boolean `free`. Without it, the token lands at `x,y` after snapping, even on top of another token. With `free:true`, the server snaps `x,y`, then moves the token to the nearest position in whole grid steps where its footprint overlaps no other token, hidden tokens included, and fits on the map. A tie goes to the lower `x`, then the lower `y`. When no position is free, the token stays at the snapped `x,y`. A non-boolean `free` returns `invalid token`. The event payload holds the final position and does not contain `free`.
 
 ## Map measurements
 

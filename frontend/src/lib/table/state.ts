@@ -364,3 +364,39 @@ export function rejectPending(state: State) {
 	for (const [id, token] of Object.entries(state.pending)) if (state.tokens[id]) state.tokens[id] = token;
 	state.pending = {};
 }
+/** Returns `base`, or `base N` with the lowest N from 2 that no token uses yet. */
+export function uniqueName(base: string, tokens: Pick<Token, 'name'>[]) {
+	const taken = new Set(tokens.map((token) => token.name));
+	if (!taken.has(base)) return base;
+	let n = 2;
+	while (taken.has(`${base} ${n}`)) n++;
+	return `${base} ${n}`;
+}
+/** Returns the center of the one-square cell under a map point, or the point when snap is off. */
+export function dropCell(map: MapData, x: number, y: number) {
+	if (map.snap === false) return { x, y };
+	const g = map.grid > 0 ? map.grid : 70,
+		axis = (v: number, bound: number, offset: number) => {
+			const last = Math.floor((bound - offset - g) / g);
+			return offset + Math.max(0, Math.min(Math.floor((v - offset) / g), last)) * g + g / 2;
+		};
+	return { x: axis(x, map.width, map.gridOffsetX ?? 0), y: axis(y, map.height, map.gridOffsetY ?? 0) };
+}
+/** What a token tile asks the canvas to add. */
+export type TokenRequest = { name: string; image: string; asset_id?: string };
+/** A `token.add` payload with default stats. `free` asks the server for the nearest empty cell. */
+export const newToken = (request: TokenRequest, x: number, y: number, free = false) => ({
+	id: newId(),
+	name: request.name,
+	x,
+	y,
+	...(free ? { free: true } : {}),
+	hidden: false,
+	image: request.image,
+	...(request.asset_id ? { asset_id: request.asset_id } : {}),
+	currentHp: 10,
+	maxHp: 10,
+	lightRadius: 0,
+	visionRadius: 0,
+	auras: []
+});

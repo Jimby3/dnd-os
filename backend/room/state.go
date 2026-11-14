@@ -531,7 +531,14 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if _, ok := s.Tokens[t.ID]; ok {
 			return Event{}, errors.New("token already exists")
 		}
+		var free bool
+		if raw, ok := value["free"]; ok && json.Unmarshal(raw, &free) != nil {
+			return Event{}, errors.New("invalid token")
+		}
 		t.X, t.Y = place(s.Map, t.X, t.Y, t.Size)
+		if free {
+			t.X, t.Y = freeSpot(s, t.X, t.Y, t.Size)
+		}
 		s.Tokens[t.ID] = t
 		payload = t
 	case "token.move":
@@ -892,4 +899,52 @@ func place(m *Map, x, y float64, size int) (float64, float64) {
 // validOffset reports whether a grid offset is finite and inside one cell.
 func validOffset(offset, grid float64) bool {
 	return finite(offset) && offset >= 0 && offset < grid
+}
+
+// freeSpot returns the nearest position to (x, y), in whole grid steps, where a
+// token of the given size overlaps no other token and fits on the map.
+// It returns (x, y) when no such position exists.
+func freeSpot(s *State, x, y float64, size int) (float64, float64) {
+	grid, rings := 70.0, 50
+	if s.Map != nil {
+		if s.Map.Grid > 0 {
+			grid = s.Map.Grid
+		}
+		rings = int(math.Ceil(math.Max(s.Map.Width, s.Map.Height) / grid))
+	}
+	half := float64(size) * grid / 2
+	free := func(cx, cy float64) bool {
+		if s.Map != nil && (cx-half < -1e-6 || cy-half < -1e-6 || cx+half > s.Map.Width+1e-6 || cy+half > s.Map.Height+1e-6) {
+			return false
+		}
+		for _, other := range s.Tokens {
+			reach := float64(size+max(other.Size, 1))*grid/2 - 1e-6
+			if math.Abs(cx-other.X) < reach && math.Abs(cy-other.Y) < reach {
+				return false
+			}
+		}
+		return true
+	}
+	bestX, bestY, best := x, y, math.Inf(1)
+	for r := 0; r <= rings && float64(r)*grid < best; r++ {
+		for i := -r; i <= r; i++ {
+			for j := -r; j <= r; j++ {
+				if max(abs(i), abs(j)) != r {
+					continue
+				}
+				cx, cy := x+float64(i)*grid, y+float64(j)*grid
+				if d := math.Hypot(cx-x, cy-y); d < best && free(cx, cy) {
+					bestX, bestY, best = cx, cy, d
+				}
+			}
+		}
+	}
+	return bestX, bestY
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

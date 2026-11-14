@@ -472,6 +472,53 @@ func TestGridOffsetSnapMeasureAndSettings(t *testing.T) {
 	}
 }
 
+func TestTokenAddFreeFindsNearestEmptyCell(t *testing.T) {
+	var s State
+	add := func(data string) (Event, error) {
+		return Apply(&s, DM, "dm", Message{Type: "token.add", Payload: json.RawMessage(data)})
+	}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "map.set", Payload: json.RawMessage(`{"url":"map","width":50,"height":50,"grid":10,"feetPerGrid":5}`)}); err != nil {
+		t.Fatal(err)
+	}
+	want := [][2]float64{{15, 15}, {5, 15}, {15, 5}, {15, 25}, {25, 15}}
+	for i, w := range want {
+		if _, err := add(fmt.Sprintf(`{"id":"t%d","name":"Goblin","x":15,"y":15,"free":true}`, i)); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Tokens[fmt.Sprintf("t%d", i)]; got.X != w[0] || got.Y != w[1] {
+			t.Fatalf("token %d at %v,%v, want %v", i, got.X, got.Y, w)
+		}
+	}
+	// A size-2 token needs a free 2x2 block.
+	if _, err := add(`{"id":"big","name":"Ogre","x":15,"y":15,"size":2,"free":true}`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"t0", "t1", "t2", "t3", "t4"} {
+		other, big := s.Tokens[id], s.Tokens["big"]
+		if math.Abs(other.X-big.X) < 15 && math.Abs(other.Y-big.Y) < 15 {
+			t.Fatalf("big token %+v overlaps %+v", big, other)
+		}
+	}
+	// Without free, a token may stack on purpose (a drop on an occupied cell).
+	if _, err := add(`{"id":"stack","name":"Goblin","x":15,"y":15}`); err != nil || s.Tokens["stack"].X != 15 {
+		t.Fatalf("plain add moved: %+v %v", s.Tokens["stack"], err)
+	}
+	if _, err := add(`{"id":"bad","name":"Goblin","x":15,"y":15,"free":"yes"}`); err == nil {
+		t.Fatal("accepted a non-boolean free")
+	}
+}
+
+func TestTokenAddFreeKeepsPositionWhenMapIsFull(t *testing.T) {
+	var s State
+	_, _ = Apply(&s, DM, "dm", Message{Type: "map.set", Payload: json.RawMessage(`{"url":"map","width":10,"height":10,"grid":10,"feetPerGrid":5}`)})
+	for i := range 2 {
+		_, err := Apply(&s, DM, "dm", Message{Type: "token.add", Payload: json.RawMessage(fmt.Sprintf(`{"id":"t%d","name":"A","x":5,"y":5,"free":true}`, i))})
+		if got := s.Tokens[fmt.Sprintf("t%d", i)]; err != nil || got.X != 5 || got.Y != 5 {
+			t.Fatalf("token %d: %+v %v", i, got, err)
+		}
+	}
+}
+
 func TestDrawingOwnership(t *testing.T) {
 	s := Empty()
 	s.Drawings = []Drawing{{ID: "old", Kind: "text", Color: "#f5f5f5", Text: "from before owners"}}
