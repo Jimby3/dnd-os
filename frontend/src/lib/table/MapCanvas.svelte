@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
 	import { lines } from './gridAlign';
-	import { newId, topFogAt, type Pen, type State } from './state';
+	import { dropCell, newId, newToken, topFogAt, type Pen, type State, type TokenRequest } from './state';
 	let {
 		pen,
 		room,
@@ -60,15 +60,28 @@
 	const assetViews = new Map<string, Pixi.Sprite>();
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const views = new Map<string, Pixi.Container>();
-	let dragging: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
+	// A token drag moves only its view. The room changes when the server answers the move.
+	// `settle` holds the dropped view in place until then.
+	type TokenDrag = { id: string; dx: number; dy: number; x: number; y: number; cx?: number; cy?: number };
+	let dragging: TokenDrag | null = null;
+	let settle: TokenDrag | null = null;
 	let draggingAsset: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
 	// Uploaded asset URLs have no file extension, so Pixi cannot pick a loader from the URL.
 	const textureSource = (url: string) =>
 		url.startsWith('/api/assets/') ? { src: url, parser: 'texture' } : url;
-	let pan = false;
+	let pan = $state(false);
 	let last = { x: 0, y: 0 };
 	let zoom = 1;
-	let spaceDown = false;
+	let spaceDown = $state(false);
+	let dropHighlight: Pixi.Graphics;
+	let labelZoom = 0;
+	// Canvas colors come from the app.css tokens.
+	let tagInk = '',
+		tagSurface = '',
+		dropColor = '';
+	let tokenDrag: EventListener;
+	let tokenDrop: EventListener;
+	let tokenAdd: EventListener;
 	let ready = $state(false);
 	let renderedMap = $state('');
 	let fogStart: number[] | null = null;
@@ -230,6 +243,33 @@
 		send('measure.clear', {});
 		measureStart = null;
 	}
+	// A name pill under the token. It keeps a readable screen size: 10 to 14 px text.
+	// It hides when the token is under 20 screen px and cuts long names with an ellipsis.
+	function drawNameTag(view: Pixi.Container, token: State['tokens'][string]) {
+		const tag = view.getChildByLabel('name-tag') as Pixi.Container | null;
+		if (!tag) return;
+		const [pill, text] = tag.children as [Pixi.Graphics, Pixi.Text];
+		const z = world.scale.x || 1,
+			cell = (room.map?.grid || 70) * (token.size || 1),
+			screenCell = cell * z,
+			font = Math.max(10, Math.min(14, (room.map?.grid || 70) * z * 0.22)),
+			scale = font / 13 / z,
+			maxWidth = Math.min(160, Math.max(84, screenCell * 1.6)) / (font / 13);
+		tag.visible = screenCell >= 20;
+		if (!tag.visible) return;
+		text.text = token.name;
+		for (let n = token.name.length - 1; text.width > maxWidth && n > 1; n--)
+			text.text = `${token.name.slice(0, n).trimEnd()}…`;
+		const w = text.width + 12,
+			h = text.height + 4;
+		pill
+			.clear()
+			.roundRect(-w / 2, 0, w, h, h / 2)
+			.fill({ color: tagSurface, alpha: 0.85 });
+		text.position.set(0, 2);
+		tag.scale.set(scale);
+		tag.position.set(0, (cell / 2) * 0.92);
+	}
 	function redrawTokens() {
 		if (!ready) return;
 		for (const [id, view] of views)
@@ -257,7 +297,16 @@
 				label.anchor.set(0.5);
 				const auraRing = new PIXI.Graphics();
 				auraRing.label = 'aura-rings';
-				view.addChild(auraRing, activeRing, hoverRing, disk, label);
+				const tag = new PIXI.Container();
+				tag.label = 'name-tag';
+				const tagText = new PIXI.Text({
+					text: '',
+					resolution: 2,
+					style: { fill: tagInk, fontSize: 13, fontWeight: '600', fontFamily: 'system-ui, sans-serif' }
+				});
+				tagText.anchor.set(0.5, 0);
+				tag.addChild(new PIXI.Graphics(), tagText);
+				view.addChild(auraRing, activeRing, hoverRing, disk, label, tag);
 				if (token.image)
 					void PIXI.Assets.load(textureSource(token.image))
 						.then((texture: Pixi.Texture) => {
@@ -265,7 +314,7 @@
 							const sprite = new PIXI.Sprite(texture);
 							sprite.anchor.set(0.5);
 							sprite.label = 'token-image';
-							view.addChild(sprite);
+							view.addChildAt(sprite, view.getChildIndex(disk));
 							disk.visible = false;
 							label.visible = false;
 							redrawTokens();
@@ -274,7 +323,7 @@
 				view.eventMode = 'static';
 				view.cursor = role === 'dm' ? 'grab' : 'grab';
 				view.on('pointerdown', (e) => {
-					if (!canMove || tool.mode !== 'move' || panTool || spaceDown) return;
+					if (e.button !== 0 || !canMove || tool.mode !== 'move' || panTool || spaceDown) return;
 					e.stopPropagation();
 					selectToken(token.id);
 					const p = world.toLocal(e.global);
@@ -283,7 +332,9 @@
 				views.set(token.id, view);
 				tokens.addChild(view);
 			}
-			view.position.set(token.x, token.y);
+			if (settle?.id === token.id && (token.x !== settle.x || token.y !== settle.y)) settle = null;
+			const hold = dragging?.id === token.id ? dragging : settle?.id === token.id ? settle : null;
+			view.position.set(hold?.cx ?? token.x, hold?.cy ?? token.y);
 			view.alpha = role === 'dm' && token.hidden ? 0.4 : 1;
 			view.eventMode = canMove && tool.mode === 'move' && !selectFogMode ? 'static' : 'none';
 			const extent = (room.map?.grid || 70) * (token.size || 1),
@@ -308,6 +359,7 @@
 			view.visible = role === 'dm' || !token.hidden;
 			const label = view.children.find((child) => child instanceof PIXI.Text) as Pixi.Text | undefined;
 			if (label) label.text = token.name.slice(0, 2).toUpperCase();
+			drawNameTag(view, token);
 			const activeRing = view.children.find((child) => child.label === 'active-ring');
 			if (activeRing)
 				activeRing.visible =
@@ -358,7 +410,7 @@
 					sprite.eventMode = 'static';
 					sprite.cursor = role === 'dm' ? 'grab' : 'default';
 					sprite.on('pointerdown', (e) => {
-						if (role !== 'dm' || tool.mode !== 'move' || panTool || spaceDown) return;
+						if (e.button !== 0 || role !== 'dm' || tool.mode !== 'move' || panTool || spaceDown) return;
 						e.stopPropagation();
 						const p = world.toLocal(e.global),
 							a = room.assets[asset.id];
@@ -411,6 +463,11 @@
 		let dead = false;
 		(async () => {
 			PIXI = await import('pixi.js');
+			const css = getComputedStyle(document.documentElement),
+				token = (name: string) => css.getPropertyValue(name).trim();
+			tagInk = token('--table-ink');
+			tagSurface = token('--surface-table');
+			dropColor = token('--table-accent-bright');
 			const instance = new PIXI.Application();
 			await instance.init({
 				resizeTo: host,
@@ -439,8 +496,10 @@
 			measurementsLayer = new PIXI.Container();
 			pointersLayer = new PIXI.Container();
 			ink = new PIXI.Container();
+			dropHighlight = new PIXI.Graphics();
 			world.addChild(
 				assetLayer,
+				dropHighlight,
 				tokens,
 				fog,
 				exploredShade,
@@ -454,6 +513,12 @@
 			instance.stage.eventMode = 'static';
 			instance.stage.hitArea = instance.screen;
 			instance.stage.on('pointerdown', (e) => {
+				// Middle-mouse drag and Space drag pan in every tool.
+				if (e.button === 1 || spaceDown) {
+					pan = true;
+					last = { x: e.global.x, y: e.global.y };
+					return;
+				}
 				const p = world.toLocal(e.global);
 				if (measureMode !== 'none' && canMeasure) {
 					measureStart = [p.x, p.y];
@@ -569,13 +634,10 @@
 						redrawAssets();
 					}
 				} else if (dragging) {
-					const p = world.toLocal(e.global),
-						token = room.tokens[dragging.id];
-					if (token) {
-						token.x = p.x - dragging.dx;
-						token.y = p.y - dragging.dy;
-						redrawTokens();
-					}
+					const p = world.toLocal(e.global);
+					dragging.cx = p.x - dragging.dx;
+					dragging.cy = p.y - dragging.dy;
+					views.get(dragging.id)?.position.set(dragging.cx, dragging.cy);
 				} else if (pan) {
 					world.x += e.global.x - last.x;
 					world.y += e.global.y - last.y;
@@ -583,7 +645,7 @@
 				}
 			});
 			instance.stage.on('pointertap', (e) => {
-				if (selectFogMode) return;
+				if (selectFogMode || e.button !== 0 || spaceDown) return;
 				if (tool.mode !== 'move' && tool.shape === 'poly') {
 					const p = world.toLocal(e.global);
 					const first = polygonPoints[0];
@@ -623,15 +685,18 @@
 					}
 					draggingAsset = null;
 				} else if (dragging) {
-					const token = room.tokens[dragging.id];
-					if (token) {
-						const { x, y } = token;
-						token.x = dragging.x;
-						token.y = dragging.y;
-						send('token.move', { id: token.id, x, y });
-					}
+					const drop = dragging;
 					dragging = null;
-					redrawTokens();
+					if (drop.cx !== undefined && room.tokens[drop.id]) {
+						send('token.move', { id: drop.id, x: drop.cx, y: drop.cy });
+						settle = drop;
+						// A rejected move, or a move back to the same cell, sends no change.
+						setTimeout(() => {
+							if (settle !== drop) return;
+							settle = null;
+							redrawTokens();
+						}, 1500);
+					}
 				} else if (fogStart && tool.mode === 'wall') {
 					last = { x: e.global.x, y: e.global.y };
 					const p = world.toLocal(last);
@@ -735,6 +800,61 @@
 			window.addEventListener('table-map-preview', previewEvent);
 			window.addEventListener('table-map-preview-clear', clearPreviewEvent);
 			window.addEventListener('table-center', centerEvent);
+			// Token tiles in the Tokens panel ask the canvas to place a token.
+			// The canvas calls preventDefault when it sends token.add.
+			const dropPoint = (detail: { x: number; y: number }) => {
+				if (!host.contains(document.elementFromPoint(detail.x, detail.y))) return null;
+				const r = instance.canvas.getBoundingClientRect(),
+					p = world.toLocal({ x: detail.x - r.left, y: detail.y - r.top });
+				if (!room.map) return { x: p.x, y: p.y };
+				if (p.x < 0 || p.y < 0 || p.x > room.map.width || p.y > room.map.height) return null;
+				return dropCell(room.map, p.x, p.y);
+			};
+			tokenDrag = (e: Event) => {
+				const detail = (e as CustomEvent<{ x: number; y: number } | null>).detail,
+					cell = role === 'dm' && detail ? dropPoint(detail) : null,
+					g = room.map?.grid || 70;
+				dropHighlight.clear();
+				if (cell)
+					dropHighlight
+						.rect(cell.x - g / 2, cell.y - g / 2, g, g)
+						.fill({ color: dropColor, alpha: 0.22 })
+						.stroke({ color: dropColor, width: 3 });
+			};
+			tokenDrop = (e: Event) => {
+				const detail = (e as CustomEvent<TokenRequest & { x: number; y: number }>).detail,
+					cell = role === 'dm' ? dropPoint(detail) : null;
+				dropHighlight.clear();
+				if (!cell) return;
+				send('token.add', newToken(detail, cell.x, cell.y));
+				e.preventDefault();
+			};
+			tokenAdd = (e: Event) => {
+				if (role !== 'dm') return;
+				let { x, y } = world.toLocal({ x: app.screen.width / 2, y: app.screen.height / 2 });
+				if (room.map) {
+					x = Math.max(0, Math.min(room.map.width, x));
+					y = Math.max(0, Math.min(room.map.height, y));
+				}
+				send('token.add', newToken((e as CustomEvent<TokenRequest>).detail, x, y, true));
+				e.preventDefault();
+			};
+			window.addEventListener('table-token-drag', tokenDrag);
+			window.addEventListener('table-token-drop', tokenDrop);
+			window.addEventListener('table-token-add', tokenAdd);
+			// Name tags keep their screen size, so they follow every zoom change.
+			instance.ticker.add(() => {
+				if (labelZoom === world.scale.x) return;
+				labelZoom = world.scale.x;
+				for (const [id, view] of views) if (room.tokens[id]) drawNameTag(view, room.tokens[id]);
+			});
+			// A middle click must not start autoscroll or paste.
+			instance.canvas.addEventListener('mousedown', (e) => {
+				if (e.button === 1) e.preventDefault();
+			});
+			instance.canvas.addEventListener('auxclick', (e) => {
+				if (e.button === 1) e.preventDefault();
+			});
 			touchMove = (e: Event) => {
 				const t = e as TouchEvent;
 				if (t.touches.length < 2) return;
@@ -764,8 +884,10 @@
 			instance.canvas.addEventListener('touchend', touchEnd);
 			instance.canvas.addEventListener('touchcancel', touchEnd);
 			keydown = (e: Event) => {
-				const k = e as KeyboardEvent;
-				if (k.code === 'Space') spaceDown = true;
+				const k = e as KeyboardEvent,
+					target = k.target as HTMLElement | null;
+				if (k.code === 'Space' && !target?.closest('input, textarea, select, [contenteditable]'))
+					spaceDown = true;
 				if (k.key === 'Escape') {
 					clearActiveMeasurement();
 					fogStart = null;
@@ -813,6 +935,9 @@
 			window.removeEventListener('table-map-preview', previewEvent);
 			window.removeEventListener('table-map-preview-clear', clearPreviewEvent);
 			window.removeEventListener('table-center', centerEvent);
+			window.removeEventListener('table-token-drag', tokenDrag);
+			window.removeEventListener('table-token-drop', tokenDrop);
+			window.removeEventListener('table-token-add', tokenAdd);
 			window.removeEventListener('pointerup', clearActiveMeasurement);
 			document.removeEventListener('visibilitychange', onVisibility);
 			if (app) app.canvas.removeEventListener('pointerleave', onPointerLeave);
@@ -855,7 +980,12 @@
 	});
 </script>
 
-<div bind:this={host} class="canvas" role="application" aria-label="Campaign map"></div>
+<div
+	bind:this={host}
+	class={['canvas', pan ? 'grabbing' : (spaceDown || panTool) && 'grab']}
+	role="application"
+	aria-label="Campaign map"
+></div>
 {#if renderedMap}<span class="sr-only">Map rendered</span>{/if}
 <ul class="sr-only" aria-label="Visible tokens">
 	{#each Object.values(room.tokens) as token (token.id)}<li data-token-id={token.id}>
@@ -888,6 +1018,13 @@
 	}
 	.canvas :global(canvas) {
 		display: block;
+	}
+	/* Pixi sets an inline cursor on the canvas, so the pan cursor needs !important. */
+	.grab :global(canvas) {
+		cursor: grab !important;
+	}
+	.grabbing :global(canvas) {
+		cursor: grabbing !important;
 	}
 	.sr-only {
 		position: absolute;

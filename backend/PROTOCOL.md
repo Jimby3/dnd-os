@@ -53,7 +53,7 @@ Clients send JSON objects with `type` and `payload` fields:
 
 | Type | Payload | Permission |
 | --- | --- | --- |
-| `token.add` | `{id,name,x,y,size?,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image` |
+| `token.add` | `{id,name,x,y,size?,free?,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image`; see "Free placement" |
 | `token.move` | `{id,x,y}` | DM or player with `token.move`, visible token only |
 | `token.update` | `{id,name?,x?,y?,size?,hidden?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM |
 | `token.remove` | `{id}` | DM |
@@ -62,8 +62,8 @@ Clients send JSON objects with `type` and `payload` fields:
 | `fog.remove` | `{id}` | DM |
 | `wall.add` | `{id,x1,y1,x2,y2}` | DM |
 | `wall.remove` | `{id}` | DM |
-| `drawing.add` | stroke `{id,kind:"stroke",color,width,points}` or note `{id,kind:"text",color,x,y,text}` | DM or player |
-| `drawing.remove` | `{id}` | DM or player |
+| `drawing.add` | stroke `{id,kind:"stroke",color,width,points}` or note `{id,kind:"text",color,x,y,text}` | DM or player with `drawing`; the server sets `owner` to the sender's account |
+| `drawing.remove` | `{id}` | DM, or player with `drawing` for a drawing they own |
 | `map.set` | `{url,width,height,grid,feetPerGrid,gridVisible?,snap?,asset_id?}` | DM; with `asset_id`, the server checks the asset and sets `url` |
 | `map.settings` | `{grid?,gridVisible?,snap?}` | DM; changes current map settings without clearing fog or drawings |
 | `pointer.set` | `{x,y}` | DM or player with `map.pointer`; temporary map coordinates |
@@ -90,9 +90,9 @@ Invalid or forbidden messages return `{type:"error",for:<message type>,error}`. 
 
 ## Visibility
 
-Player changes use `view.set` with visible tokens, current visibility cells, explored cells, walls, and fog shapes. This event uses the same revision as the change.
+Player changes use `view.set` with visible tokens, visible props and effects (`assets`), current visibility cells, explored cells, and fog shapes. Players never receive walls. Their snapshot has an empty `walls` list. This event uses the same revision as the change.
 
-The server sends `view.set` after token, wall, fog, and map changes. Map setting changes also send `view.set`. A map replacement `view.set` also contains `drawings`. Players receive all other events unchanged. The server never sends tokens outside current visibility.
+The server sends `view.set` after token, wall, fog, asset, and map changes. Map setting changes also send `view.set`. A map replacement `view.set` also contains `drawings`. Players receive all other events unchanged. The server never sends tokens outside current visibility. It sends a prop or effect only when a visible cell overlaps its footprint. Without a map, players get all tokens, props, and effects.
 
 Owned tokens provide vision to their owner. Token light provides shared vision. Radii use map grid squares. Walls block dynamic vision and light.
 
@@ -101,6 +101,10 @@ DM reveal shapes add visible cells. DM hide shapes mask visible and explored cel
 Visibility and exploration cells each cover 20 map pixels. Room state stores exploration by account. A map change clears walls and exploration. Legacy tokens load with zero numeric properties and empty auras.
 
 The API requires non-negative radii and max HP. Current HP must be between zero and max HP. Aura radius must be non-negative. Aura color must use `#RRGGBB`. Wall segments require distinct finite endpoints.
+
+## Free placement
+
+`token.add` accepts an optional boolean `free`. Without it, the token lands at `x,y` after snapping, even on top of another token. With `free:true`, the server snaps `x,y`, then moves the token to the nearest position in whole grid steps where its footprint overlaps no other token, hidden tokens included, and fits on the map. A tie goes to the lower `x`, then the lower `y`. When no position is free, the token stays at the snapped `x,y`. A non-boolean `free` returns `invalid token`. The event payload holds the final position and does not contain `free`.
 
 ## Map measurements
 
@@ -122,14 +126,20 @@ Clients send `pointer.set` with map coordinates `{x,y}` while the cursor is over
 
 Clients send `pointer.clear` with `{}` when the cursor leaves the map or the tab becomes hidden. The server sends `{type:"pointer.clear",id}` to every other room member. A disconnect, map change, or permission change that denies `map.pointer` also clears the pointer. New members receive active pointers after their snapshot. Players need `map.pointer` to set a pointer, and can always clear their own pointer. It is allowed by default. DMs bypass the permission check.
 
+## Limits
+
+Each connection has a message budget: 80 messages at once, refilled at 40 per second. The DM has the same budget. `pointer.set`, `sync`, `dice.history`, and `chat.history` do not count. A message over the budget gets `{type:"error",for:<type>,error:"rate limited"}` and has no effect. The connection stays open.
+
+A room holds at most 500 tokens, 500 placements, 500 fog shapes, 2000 walls, 200 drawings, and 100 combat entries. An add over a cap gets an error such as `too many walls`. A room already over a cap keeps its state.
+
 ## Drawings
 
-Snapshots carry `state.drawings`, in creation order. Drawings are in map coordinates, persist with the room, and render above fog. They are not subject to player capabilities. `map.set` clears all drawings in the same revision. Clients treat a missing or null `drawings` as empty.
+Snapshots carry `state.drawings`, in creation order. Drawings are in map coordinates, persist with the room, and render above fog. Each drawing carries `owner`, the account that drew it. A player needs the `drawing` capability to add or remove, and removes only their own drawings. A drawing with no `owner` (from before task 464) is removable by the DM only. `map.set` clears all drawings in the same revision. Clients treat a missing or null `drawings` as empty.
 Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a524 #30a46c #3e63dd #8e4ec6`. Stroke widths: 2, 4, 8. A stroke has 2 to 500 finite points. A note has 1 to 200 characters. Duplicate or unknown IDs, other values, and other kinds return an error. There is no edit. Remove a note and add a new one.
 
 ## Player permissions
 
-The capability keys are `token.move`, `dice.roll`, `combat`, `map.measure`, `map.pointer`, `quest.status`, `chat`, and `chat.private`. Missing campaign defaults allow a capability.
+The capability keys are `token.move`, `dice.roll`, `combat`, `map.measure`, `map.pointer`, `quest.status`, `chat`, `chat.private`, and `drawing`. Missing campaign defaults allow a capability.
 Player overrides take precedence over campaign defaults. DMs bypass these checks.
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
 Players cannot use `combat.move`, `combat.clear`, or `combat.turn` `start`, `prev`, or `end`.

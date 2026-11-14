@@ -96,8 +96,8 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await dm.getByLabel('Snap positions').check();
 	await dm.getByLabel('Show grid').check();
 	await openPanel(dm, 'Tokens');
-	await dm.getByRole('textbox', { name: 'Name', exact: true }).fill('Hero');
-	await dm.getByRole('button', { name: 'Add token' }).click();
+	await dm.getByLabel('Name (optional)').fill('Hero');
+	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
 	await dm.getByRole('button', { name: 'Hero', exact: true }).click();
 	await dm.getByRole('button', { name: 'Edit Hero' }).click();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 331 player' });

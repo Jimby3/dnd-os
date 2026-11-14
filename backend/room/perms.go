@@ -11,9 +11,10 @@ const (
 	CapMapPointer  = "map.pointer"
 	CapChat        = "chat"
 	CapChatPrivate = "chat.private"
+	CapDrawing     = "drawing"
 )
 
-var Known = map[string]bool{CapTokenMove: true, CapDiceRoll: true, CapCombat: true, CapMapMeasure: true, CapQuestStatus: true, CapMapPointer: true, CapChat: true, CapChatPrivate: true}
+var Known = map[string]bool{CapTokenMove: true, CapDiceRoll: true, CapCombat: true, CapMapMeasure: true, CapQuestStatus: true, CapMapPointer: true, CapChat: true, CapChatPrivate: true, CapDrawing: true}
 
 type Perms struct {
 	Defaults  map[string]bool            `json:"defaults"`

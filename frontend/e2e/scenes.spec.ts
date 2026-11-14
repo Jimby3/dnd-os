@@ -111,8 +111,8 @@ test('scenes keep their own tokens, and the DM uploads and aligns a map', async 
 
 	// Scene 1 holds a token. Scene 2 starts blank. The player follows each switch.
 	await dm.getByRole('button', { name: 'Tokens', exact: true }).click();
-	await dm.getByRole('textbox', { name: 'Name', exact: true }).fill('Hero');
-	await dm.getByRole('button', { name: 'Add token' }).click();
+	await dm.getByLabel('Name (optional)').fill('Hero');
+	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
 	await expect(dm.getByRole('button', { name: 'Hero', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Scenes', exact: true }).click();
 	const scenes = dm.getByRole('region', { name: 'Scenes' });

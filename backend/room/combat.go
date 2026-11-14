@@ -28,6 +28,8 @@ type Combat struct {
 	Entries []Entry `json:"entries"`
 }
 
+const maxCombatEntries = 100
+
 func (c Combat) For(role Role) Combat {
 	if role == DM {
 		return c
@@ -82,6 +84,9 @@ func applyCombat(s *State, role Role, account string, msg Message) (any, error) 
 	}
 	switch msg.Type {
 	case "combat.add":
+		if len(c.Entries) >= maxCombatEntries {
+			return nil, errors.New("too many combat entries")
+		}
 		if p.ID == "" || p.Name == nil || strings.TrimSpace(*p.Name) == "" || p.Init == nil || index(p.ID) >= 0 {
 			return nil, errors.New("invalid combat entry")
 		}

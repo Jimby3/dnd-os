@@ -46,7 +46,13 @@
 	);
 	let activePen = $derived<Pen>({
 		...pen,
-		tool: activeTool === 'draw' ? 'stroke' : activeTool === 'text' ? 'text' : 'off'
+		tool: !allowed('drawing')
+			? 'off'
+			: activeTool === 'draw'
+				? 'stroke'
+				: activeTool === 'text'
+					? 'text'
+					: 'off'
 	});
 	let drawingsOpen = $state(false);
 	const setActive = (id: ToolId) => {
@@ -234,6 +240,8 @@
 			{#if (activeTool === 'draw' || activeTool === 'text') && drawingsOpen}<DrawPanel
 					drawings={room.drawings}
 					{send}
+					role={data.role}
+					accountId={data.accountId}
 				/>{/if}
 			<Toasts />
 		{/snippet}

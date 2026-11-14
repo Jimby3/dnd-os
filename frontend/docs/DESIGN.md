@@ -92,6 +92,10 @@ color is not the only cue. Click the card to dismiss it. Kept dice are
 highlighted and dropped dice are dimmed.
 Keep the bottom right for the zoom cluster and the top right for initiative.
 
+### Tokens on the canvas
+
+The DM drags a token tile from the Tokens panel onto the map. A ghost follows the pointer, and the cell under it is outlined. The token lands on that cell. Pressing a tile (click, Enter, or Space) adds the token on the nearest free cell to the view center (`token.add` with `free:true`). The optional name field overrides the preset name. A duplicate name gets a number: Goblin, Goblin 2. Each token shows its name in a dark pill below it, in a sans-serif system stack and table tokens. The pill keeps a 10 to 14 px screen size, hides when the token is under 20 screen px, and cuts long names with an ellipsis. Middle-mouse drag and Space drag pan in every tool.
+
 ## Table layout
 
 `lib/table/TableLayout.svelte` owns placement on the table page. It is a CSS grid over the map. Each panel renders into one named region snippet. The map is the product. Chrome stays thin, at the edges, and closed by default.

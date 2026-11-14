@@ -42,7 +42,7 @@ export const tools: Tool[] = [
 		]
 	},
 	{ id: 'walls', label: 'Walls', key: 'w', dmOnly: true },
-	{ id: 'draw', label: 'Draw', key: 'd' },
+	{ id: 'draw', label: 'Draw', key: 'd', perm: 'drawing' },
 	{
 		id: 'measure',
 		label: 'Measure',
@@ -60,7 +60,7 @@ export const tools: Tool[] = [
 		]
 	},
 	{ id: 'pointer', label: 'Pointer', key: 'q', perm: 'map.pointer' },
-	{ id: 'text', label: 'Text', key: 't' }
+	{ id: 'text', label: 'Text', key: 't', perm: 'drawing' }
 ];
 
 export const defaultChoice = (): Choice => ({ fogMode: 'reveal', fogShape: 'rect', measure: 'line' });

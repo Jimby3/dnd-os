@@ -4,8 +4,17 @@
 	import TablePanel from './TablePanel.svelte';
 	import { toast } from './toast.svelte';
 	import GridAlign from './GridAlign.svelte';
+	import TokenPresets from './TokenPresets.svelte';
 	import type { GridFit } from './gridAlign';
-	import { newId, fogLabel, type AssetPlacement, type Fog, type MapData, type Token } from './state';
+	import {
+		newId,
+		fogLabel,
+		uniqueName,
+		type AssetPlacement,
+		type Fog,
+		type MapData,
+		type Token
+	} from './state';
 	import { filterAssets, type LibraryAsset } from './assets';
 	let {
 		campaign,
@@ -51,8 +60,7 @@
 		uploading = $state(false),
 		feetPerGrid = $state(5),
 		feetDirty = $state(false),
-		tokenName = $state(''),
-		image = $state('/tokens/knight.svg');
+		tokenName = $state('');
 	let mapFile = $state<HTMLInputElement>();
 	let showConfirm = $state(false);
 	let selectedPlacementId = $state<string | null>(null);
@@ -71,14 +79,10 @@
 		shapes: 'Shapes'
 	};
 	const maps = ['/maps/ashen-keep.svg', '/maps/frost-cavern.svg'];
-	const images = [
-		'/tokens/knight.svg',
-		'/tokens/ranger.svg',
-		'/tokens/mage.svg',
-		'/tokens/goblin.svg',
-		'/tokens/orc.svg',
-		'/tokens/skeleton.svg'
-	];
+	const presets = ['Knight', 'Ranger', 'Mage', 'Goblin', 'Orc', 'Skeleton'].map((name) => ({
+		name,
+		image: `/tokens/${name.toLowerCase()}.svg`
+	}));
 	let assets = $state<LibraryAsset[]>([]),
 		search = $state(''),
 		kind = $state(''),
@@ -127,22 +131,10 @@
 			y: (Math.floor((map?.height ?? 700) / 2 / g) + 0.5) * g
 		};
 	};
-	function addToken(name = tokenName.trim(), src = image, asset_id?: string) {
-		if (!name) return;
-		send('token.add', {
-			id: newId(),
-			name,
-			...centerCell(),
-			hidden: false,
-			image: src,
-			...(asset_id ? { asset_id } : {}),
-			currentHp: 10,
-			maxHp: 10,
-			lightRadius: 0,
-			visionRadius: 0,
-			auras: []
-		});
-		tokenName = '';
+	// The canvas adds the token on the nearest free cell to the view center.
+	function addToken(name: string, image: string, asset_id: string) {
+		const detail = { name: uniqueName(name, tokens), image, asset_id };
+		window.dispatchEvent(new CustomEvent('table-token-add', { detail, cancelable: true }));
 	}
 	$effect(() => {
 		if (map && !feetDirty) feetPerGrid = map.feetPerGrid;
@@ -324,20 +316,22 @@
 				</section>{/if}
 			{#if active === 'tokens'}<section aria-label="Tokens">
 					<h2>Tokens</h2>
-					<div class="images">
-						{#each images as src (src)}<button
-								aria-label="Choose {src.split('/').at(-1)}"
-								aria-pressed={image === src}
-								onclick={() => (image = src)}><img {src} alt="" /></button
-							>{/each}
-					</div>
-					<label>Name<input bind:value={tokenName} /></label><button onclick={() => addToken()}
-						><Plus size={16} /> Add token</button
-					>{#each tokens as token (token.id)}<button
-							class="list"
-							aria-pressed={selectedId === token.id}
-							onclick={() => centerToken(token.id)}>{token.name}{token.hidden ? ' (hidden)' : ''}</button
-						>{/each}{#if selectedToken}<label
+					<p class="hint">Drag a token onto the map. Press one to add it near the center.</p>
+					<label>Name (optional)<input bind:value={tokenName} placeholder="Preset name" /></label>
+					<TokenPresets {presets} {tokens} bind:name={tokenName} />
+					<h3>On the map</h3>
+					<ul class="placed" aria-label="Tokens on the map">
+						{#each tokens as token (token.id)}<li>
+								<button
+									class="list"
+									aria-pressed={selectedId === token.id}
+									onclick={() => centerToken(token.id)}
+									><span class="token-name">{token.name}</span>{#if token.hidden}<small>hidden</small
+										>{/if}</button
+								>
+							</li>{:else}<li class="empty">No tokens yet.</li>{/each}
+					</ul>
+					{#if selectedToken}<label
 							>Selected token size (squares)<input
 								type="number"
 								min="1"
@@ -576,14 +570,6 @@
 		margin: 0;
 		color: var(--ink-muted);
 	}
-	.images {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: var(--space-1);
-	}
-	.images img {
-		max-width: 100%;
-	}
 	.rail button {
 		display: flex;
 		align-items: center;
@@ -649,6 +635,31 @@
 	}
 	.list {
 		justify-content: flex-start !important;
+	}
+	.hint {
+		font-size: var(--text-xs);
+	}
+	.placed {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.placed .list {
+		inline-size: 100%;
+		justify-content: space-between !important;
+	}
+	.token-name {
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.placed small {
+		color: inherit;
+		opacity: 0.75;
 	}
 	.rail label {
 		display: grid;

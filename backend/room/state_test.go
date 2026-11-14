@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -468,5 +469,157 @@ func TestGridOffsetSnapMeasureAndSettings(t *testing.T) {
 	var old Map
 	if err := json.Unmarshal([]byte(`{"url":"o","width":10,"height":10,"grid":5}`), &old); err != nil || old.GridOffsetX != 0 || old.GridOffsetY != 0 {
 		t.Fatalf("old map offset = %+v err=%v", old, err)
+	}
+}
+
+func TestTokenAddFreeFindsNearestEmptyCell(t *testing.T) {
+	var s State
+	add := func(data string) (Event, error) {
+		return Apply(&s, DM, "dm", Message{Type: "token.add", Payload: json.RawMessage(data)})
+	}
+	if _, err := Apply(&s, DM, "dm", Message{Type: "map.set", Payload: json.RawMessage(`{"url":"map","width":50,"height":50,"grid":10,"feetPerGrid":5}`)}); err != nil {
+		t.Fatal(err)
+	}
+	want := [][2]float64{{15, 15}, {5, 15}, {15, 5}, {15, 25}, {25, 15}}
+	for i, w := range want {
+		if _, err := add(fmt.Sprintf(`{"id":"t%d","name":"Goblin","x":15,"y":15,"free":true}`, i)); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Tokens[fmt.Sprintf("t%d", i)]; got.X != w[0] || got.Y != w[1] {
+			t.Fatalf("token %d at %v,%v, want %v", i, got.X, got.Y, w)
+		}
+	}
+	// A size-2 token needs a free 2x2 block.
+	if _, err := add(`{"id":"big","name":"Ogre","x":15,"y":15,"size":2,"free":true}`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"t0", "t1", "t2", "t3", "t4"} {
+		other, big := s.Tokens[id], s.Tokens["big"]
+		if math.Abs(other.X-big.X) < 15 && math.Abs(other.Y-big.Y) < 15 {
+			t.Fatalf("big token %+v overlaps %+v", big, other)
+		}
+	}
+	// Without free, a token may stack on purpose (a drop on an occupied cell).
+	if _, err := add(`{"id":"stack","name":"Goblin","x":15,"y":15}`); err != nil || s.Tokens["stack"].X != 15 {
+		t.Fatalf("plain add moved: %+v %v", s.Tokens["stack"], err)
+	}
+	if _, err := add(`{"id":"bad","name":"Goblin","x":15,"y":15,"free":"yes"}`); err == nil {
+		t.Fatal("accepted a non-boolean free")
+	}
+}
+
+func TestTokenAddFreeKeepsPositionWhenMapIsFull(t *testing.T) {
+	var s State
+	_, _ = Apply(&s, DM, "dm", Message{Type: "map.set", Payload: json.RawMessage(`{"url":"map","width":10,"height":10,"grid":10,"feetPerGrid":5}`)})
+	for i := range 2 {
+		_, err := Apply(&s, DM, "dm", Message{Type: "token.add", Payload: json.RawMessage(fmt.Sprintf(`{"id":"t%d","name":"A","x":5,"y":5,"free":true}`, i))})
+		if got := s.Tokens[fmt.Sprintf("t%d", i)]; err != nil || got.X != 5 || got.Y != 5 {
+			t.Fatalf("token %d: %+v %v", i, got, err)
+		}
+	}
+}
+
+func TestDrawingOwnership(t *testing.T) {
+	s := Empty()
+	s.Drawings = []Drawing{{ID: "old", Kind: "text", Color: "#f5f5f5", Text: "from before owners"}}
+	do := func(role Role, account, typ, p string) error {
+		_, err := Apply(&s, role, account, Message{Type: typ, Payload: json.RawMessage(p)})
+		return err
+	}
+	if err := do(DM, "dm", "drawing.add", `{"id":"d","kind":"text","color":"#f5f5f5","x":1,"y":1,"text":"dm"}`); err != nil {
+		t.Fatal(err)
+	}
+	// a client cannot claim another owner
+	if err := do(Player, "p1", "drawing.add", `{"id":"p","kind":"text","color":"#f5f5f5","x":1,"y":1,"text":"p1","owner":"dm"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Drawings[2].Owner; got != "p1" {
+		t.Fatalf("owner=%q, want the sender", got)
+	}
+	for _, c := range []struct{ account, id string }{{"p1", "d"}, {"p1", "old"}, {"p2", "p"}} {
+		if do(Player, c.account, "drawing.remove", `{"id":"`+c.id+`"}`) == nil {
+			t.Fatalf("player %s removed drawing %s", c.account, c.id)
+		}
+	}
+	if err := do(Player, "p1", "drawing.remove", `{"id":"p"}`); err != nil {
+		t.Fatalf("player could not remove own drawing: %v", err)
+	}
+	for _, id := range []string{"old", "d"} {
+		if err := do(DM, "dm", "drawing.remove", `{"id":"`+id+`"}`); err != nil {
+			t.Fatalf("DM could not remove %s: %v", id, err)
+		}
+	}
+}
+
+func TestPlayerViewHasNoWallsAndNoDarkPlacements(t *testing.T) {
+	s := Empty()
+	s.Map = &Map{URL: "map", Width: 200, Height: 60, Grid: 10}
+	s.Tokens["seer"] = Token{ID: "seer", Name: "Seer", X: 10, Y: 10, OwnerAccountID: "owner", VisionRadius: 2}
+	s.Walls = []Wall{{ID: "wall", X1: 100, Y1: 0, X2: 100, Y2: 50}}
+	s.Assets["near"] = AssetPlacement{ID: "near", AssetID: "a", Kind: "prop", Image: "/a", X: 15, Y: 15, Size: 1}
+	s.Assets["far"] = AssetPlacement{ID: "far", AssetID: "a", Kind: "prop", Image: "/a", X: 155, Y: 15, Size: 1}
+	// A large placement shows when one cell of its footprint is lit.
+	s.Assets["wide"] = AssetPlacement{ID: "wide", AssetID: "a", Kind: "effect", Image: "/a", X: 60, Y: 30, Size: 6}
+	player := s.ForAccount(Player, "owner")
+	if len(player.Walls) != 0 {
+		t.Fatalf("player got walls: %+v", player.Walls)
+	}
+	if _, ok := player.Assets["near"]; !ok {
+		t.Fatal("lit placement missing")
+	}
+	if _, ok := player.Assets["wide"]; !ok {
+		t.Fatal("partly lit placement missing")
+	}
+	if _, ok := player.Assets["far"]; ok {
+		t.Fatal("dark placement sent to player")
+	}
+	if other := s.ForAccount(Player, "other"); len(other.Assets) != 0 {
+		t.Fatalf("player with no vision got placements: %+v", other.Assets)
+	}
+	dm := s.ForAccount(DM, "dm")
+	if len(dm.Walls) != 1 || len(dm.Assets) != 3 || len(s.Assets) != 3 || len(s.Walls) != 1 {
+		t.Fatal("DM view or stored state changed")
+	}
+	s.Map = nil
+	if got := s.ForAccount(Player, "other"); len(got.Assets) != 3 {
+		t.Fatal("no map: player should get all placements")
+	}
+}
+
+func TestCollectionCaps(t *testing.T) {
+	s := Empty()
+	for i := 0; i < maxTokens; i++ {
+		s.Tokens[strconv.Itoa(i)] = Token{}
+	}
+	for i := 0; i < maxPlacements; i++ {
+		s.Assets[strconv.Itoa(i)] = AssetPlacement{}
+	}
+	s.Fog = make([]Fog, maxFog)
+	s.Walls = make([]Wall, maxWalls)
+	s.Drawings = make([]Drawing, maxDrawings)
+	s.Combat.Entries = make([]Entry, maxCombatEntries)
+	for typ, c := range map[string][2]string{
+		"token.add":   {`{"id":"new","name":"n"}`, "too many tokens"},
+		"asset.add":   {`{"id":"new","asset_id":"asset","kind":"effect","image":"/image","x":70,"y":70}`, "too many placements"},
+		"fog.add":     {`{"id":"new","mode":"reveal","shape":"rect","points":[[0,0],[1,1]]}`, "too many fog shapes"},
+		"wall.add":    {`{"id":"new","x1":0,"y1":0,"x2":1,"y2":1}`, "too many walls"},
+		"drawing.add": {`{"id":"new","kind":"text","color":"#f5f5f5","x":1,"y":2,"text":"hi"}`, "too many drawings"},
+		"combat.add":  {`{"id":"new","name":"n","init":1}`, "too many combat entries"},
+	} {
+		if _, err := Apply(&s, DM, "dm", Message{Type: typ, Payload: json.RawMessage(c[0])}); err == nil || err.Error() != c[1] {
+			t.Errorf("%s at the cap: got %v, want %q", typ, err, c[1])
+		}
+	}
+	// One under each cap, the same adds pass.
+	delete(s.Tokens, "0")
+	delete(s.Assets, "0")
+	s.Fog, s.Walls, s.Drawings, s.Combat.Entries = s.Fog[1:], s.Walls[1:], s.Drawings[1:], s.Combat.Entries[1:]
+	for typ, p := range map[string]string{
+		"token.add": `{"id":"new","name":"n"}`,
+		"wall.add":  `{"id":"new","x1":0,"y1":0,"x2":1,"y2":1}`,
+	} {
+		if _, err := Apply(&s, DM, "dm", Message{Type: typ, Payload: json.RawMessage(p)}); err != nil {
+			t.Errorf("%s under the cap: %v", typ, err)
+		}
 	}
 }
