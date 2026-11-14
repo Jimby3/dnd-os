@@ -151,6 +151,8 @@ test('DM drags tokens onto cells, presses add without stacking, gets numbered na
 	await page.mouse.up({ button: 'middle' });
 	await page.waitForTimeout(300);
 	expect((await positions(page)).Goblin).toBe('455,315');
+	// The middle-mouse press on the map closed the panel.
+	await openPanel(page, 'Tokens');
 	// The view moved two cells right, so a drop at the old screen point of (1015,595) lands two cells left.
 	await dragTile(page, 'Skeleton', await mapPoint(page, 1015, 595));
 	await expect.poll(async () => (await positions(page)).Skeleton).toBe('875,595');
