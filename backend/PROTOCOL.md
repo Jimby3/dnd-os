@@ -122,6 +122,12 @@ Clients send `pointer.set` with map coordinates `{x,y}` while the cursor is over
 
 Clients send `pointer.clear` with `{}` when the cursor leaves the map or the tab becomes hidden. The server sends `{type:"pointer.clear",id}` to every other room member. A disconnect, map change, or permission change that denies `map.pointer` also clears the pointer. New members receive active pointers after their snapshot. Players need `map.pointer` to set a pointer, and can always clear their own pointer. It is allowed by default. DMs bypass the permission check.
 
+## Limits
+
+Each connection has a message budget: 80 messages at once, refilled at 40 per second. The DM has the same budget. `pointer.set`, `sync`, `dice.history`, and `chat.history` do not count. A message over the budget gets `{type:"error",for:<type>,error:"rate limited"}` and has no effect. The connection stays open.
+
+A room holds at most 500 tokens, 500 placements, 500 fog shapes, 2000 walls, 200 drawings, and 100 combat entries. An add over a cap gets an error such as `too many walls`. A room already over a cap keeps its state.
+
 ## Drawings
 
 Snapshots carry `state.drawings`, in creation order. Drawings are in map coordinates, persist with the room, and render above fog. Each drawing carries `owner`, the account that drew it. A player needs the `drawing` capability to add or remove, and removes only their own drawings. A drawing with no `owner` (from before task 464) is removable by the DM only. `map.set` clears all drawings in the same revision. Clients treat a missing or null `drawings` as empty.
