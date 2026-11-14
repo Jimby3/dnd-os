@@ -55,6 +55,20 @@
 	--table-action: #a8322c;
 	--table-danger: #ff8a80;
 	--table-shadow: 0 8px 28px rgb(0 0 0 / 45%);
+	/* Table chrome: one translucent ink surface in both themes. */
+	--table-panel: rgb(30 31 27 / 94%);
+	--table-blur: blur(12px);
+	--table-ink-muted: #b4ab99;
+	--table-line-strong: #6a6557;
+	--table-success: #8fd19e;
+	--table-warning: #e8b04b;
+	/* One control size for icon buttons on the table, and one panel width. */
+	--table-control-size: 2.5rem;
+	/* The desktop tool bar on a short screen. */
+	--table-control-compact: 2.25rem;
+	--table-panel-width: 21rem;
+	--table-sheet-height: 52dvh;
+	--table-tip-gap: 0.5rem;
 	--table-glow: 0 0 24px rgb(245 215 110 / 55%);
 	--scrim: rgb(5 7 11 / 79%);
 	--shadow-modal: 0 1.25rem 4rem rgb(0 0 0 / 35%);
@@ -63,6 +77,7 @@
 	--z-popover: 20;
 	--z-dice: 30;
 	--z-banner: 40;
+	--z-toast: 45;
 	--z-chrome: 50;
 	--gutter: 1.125rem;
 	/* Minimum touch target. */
@@ -72,7 +87,29 @@
 @media (max-width: 600px) {
 	:root {
 		--gutter: 0.5rem;
+		--table-control-size: var(--tap);
 	}
+}
+
+/* Table chrome reads the paper tokens as ink, so shared components such as
+   Button match the table in light and dark theme. */
+[data-surface='table'] {
+	color-scheme: dark;
+	--ink: var(--table-ink);
+	--ink-muted: var(--table-ink-muted);
+	--paper: var(--surface-table-raised);
+	--paper-raised: var(--table-control);
+	--paper-deep: var(--table-control-active);
+	--paper-highlight: transparent;
+	--line: var(--surface-table-line);
+	--line-strong: var(--table-line-strong);
+	--accent: var(--table-accent);
+	--accent-hover: var(--table-accent-bright);
+	--on-accent: var(--table-on-accent);
+	--danger: var(--table-danger);
+	--success: var(--table-success);
+	--shadow: var(--table-shadow);
+	--focus: 0 0 0 2px var(--surface-table), 0 0 0 4px var(--table-accent-bright);
 }
 
 :root[data-theme='dark'] {

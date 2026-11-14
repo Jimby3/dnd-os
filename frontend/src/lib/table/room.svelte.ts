@@ -1,5 +1,6 @@
 import { connectTable } from './socket';
 import { emptyState, type State } from './state';
+import { toast } from './toast.svelte';
 
 // One live table room: server state, connection status, and local selection.
 export class Room {
@@ -44,7 +45,15 @@ export class Room {
 				};
 				this.connected = true;
 			},
-			this.#wsURL
+			this.#wsURL,
+			{
+				onClose: () => (this.connected = false),
+				// Dice and chat show their errors where the user acts. Every other server error is a toast.
+				onError: (error) => {
+					if (!error.for?.startsWith('dice.') && !error.for?.startsWith('chat.'))
+						toast(error.error ?? 'The table could not do that.', 'error');
+				}
+			}
 		);
 		return () => this.#api?.close();
 	}
