@@ -937,8 +937,9 @@ func TestPlayerReceivesMapAndPassThroughEvents(t *testing.T) {
 		t.Fatalf("map change not in player view: %s %v", typ, p)
 	}
 	_ = r.Submit(dm, Message{Type: "asset.add", Payload: json.RawMessage(`{"id":"p","asset_id":"prop","image":"/forged","x":1,"y":1,"width":1,"height":1}`)})
-	if typ, p := next(); typ != "asset.add" || p["image"] != "/img/prop" || p["kind"] != "prop" {
-		t.Fatalf("asset event not passed through with server image: %s %v", typ, p)
+	// No token lights the cell, so the player view has no placement.
+	if typ, p := next(); typ != "view.set" || len(p["assets"].(map[string]any)) != 0 || p["walls"] != nil {
+		t.Fatalf("dark placement or walls reached the player: %s %v", typ, p)
 	}
 	_ = r.Submit(dm, Message{Type: "token.add", Payload: json.RawMessage(`{"id":"lib","name":"Lib","asset_id":"token","image":"/forged"}`)})
 	for _, bad := range []string{`{"id":"x","asset_id":"map","width":1,"height":1}`, `{"id":"y","image":"/forged","kind":"prop","width":1,"height":1}`} {
@@ -951,6 +952,9 @@ func TestPlayerReceivesMapAndPassThroughEvents(t *testing.T) {
 	defer store.mu.Unlock()
 	if store.state.Tokens["lib"].Image != "/img/token" {
 		t.Fatalf("token asset image not resolved: %+v", store.state.Tokens["lib"])
+	}
+	if a := store.state.Assets["p"]; a.Image != "/img/prop" || a.Kind != "prop" {
+		t.Fatalf("placement did not get the server image: %+v", a)
 	}
 	if len(store.state.Assets) != 1 {
 		t.Fatalf("map kind or missing asset_id was placed: %v", r.state.Assets)
@@ -1345,4 +1349,56 @@ func TestDrawingCapability(t *testing.T) {
 	}
 	r.Submit(dm, Message{Type: "drawing.add", Payload: note})
 	expectMessage(t, dm, "event")
+}
+
+func TestPlayerGetsPlacementOnlyWhenACellUnderItIsVisible(t *testing.T) {
+	state := Empty()
+	state.Map = &Map{URL: "map", Width: 200, Height: 60, Grid: 10}
+	state.Tokens["scout"] = Token{ID: "scout", Name: "Scout", X: 10, Y: 10, OwnerAccountID: "owner", VisionRadius: 2}
+	r := New("campaign", state, &memoryStore{})
+	go r.Run(context.Background())
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	owner := &Client{Role: Player, Account: "owner", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	for _, c := range []*Client{dm, owner} {
+		r.Join(c)
+		<-c.Send
+	}
+	assets := func() (string, map[string]any) {
+		<-dm.Send
+		var e struct {
+			Change struct {
+				Type    string `json:"type"`
+				Payload struct {
+					Assets map[string]any `json:"assets"`
+				} `json:"payload"`
+			} `json:"change"`
+		}
+		select {
+		case b := <-owner.Send:
+			if err := json.Unmarshal(b, &e); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), "walls") {
+				t.Fatalf("walls reached the player: %s", b)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("player got no event")
+		}
+		return e.Change.Type, e.Change.Payload.Assets
+	}
+	r.Submit(dm, Message{Type: "asset.add", Payload: json.RawMessage(`{"id":"chest","asset_id":"prop","x":155,"y":15,"size":1}`)})
+	if typ, got := assets(); typ != "view.set" || len(got) != 0 {
+		t.Fatalf("dark placement reached the player: %s %v", typ, got)
+	}
+	r.Submit(dm, Message{Type: "token.move", Payload: json.RawMessage(`{"id":"scout","x":150,"y":10}`)})
+	if typ, got := assets(); typ != "view.set" || got["chest"] == nil {
+		t.Fatalf("lit placement missing from the player view: %s %v", typ, got)
+	}
+	r.Submit(dm, Message{Type: "asset.remove", Payload: json.RawMessage(`{"id":"chest"}`)})
+	if typ, got := assets(); typ != "view.set" || len(got) != 0 {
+		t.Fatalf("removed placement stayed in the player view: %s %v", typ, got)
+	}
+	for _, c := range []*Client{dm, owner} {
+		r.Leave(c)
+	}
 }

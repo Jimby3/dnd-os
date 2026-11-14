@@ -309,7 +309,7 @@ export function applyEvent(state: State, event: Event): boolean {
 			state.tokens = p.tokens ?? {};
 			state.visibility = p.visibility ?? [];
 			state.exploration = p.exploration ?? [];
-			state.walls = p.walls ?? [];
+			state.assets = p.assets ?? {};
 			state.fog = p.fog ?? state.fog;
 			state.pending = {};
 			break;

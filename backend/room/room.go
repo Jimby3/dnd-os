@@ -307,7 +307,7 @@ func (r *Room) Run(ctx context.Context) {
 					out = Event{Rev: event.Rev, Type: "combat.set", Payload: b}
 				} else if c.Role == Player && changesView(event.Type) {
 					state := r.state.ForAccount(Player, c.Account)
-					view := map[string]any{"map": state.Map, "tokens": state.Tokens, "visibility": state.Visibility, "exploration": state.Exploration, "walls": state.Walls, "fog": state.Fog}
+					view := map[string]any{"map": state.Map, "tokens": state.Tokens, "visibility": state.Visibility, "exploration": state.Exploration, "assets": state.Assets, "fog": state.Fog}
 					if event.Type == "map.set" {
 						view["drawings"] = state.Drawings
 					}
@@ -656,7 +656,7 @@ func (r *Room) visibleChat(account string) ([]ChatMessage, bool) {
 
 // changesView reports whether an event can change what a player sees through fog and walls.
 func changesView(t string) bool {
-	return stringsHas(t, "token.") || stringsHas(t, "wall.") || stringsHas(t, "fog.") || t == "map.set" || t == "map.settings"
+	return stringsHas(t, "token.") || stringsHas(t, "wall.") || stringsHas(t, "asset.") || stringsHas(t, "fog.") || t == "map.set" || t == "map.settings"
 }
 
 func (r *Room) clearMeasurement(client *Client, clients map[*Client]bool) {
