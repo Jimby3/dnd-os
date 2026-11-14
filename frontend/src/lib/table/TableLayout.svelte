@@ -53,7 +53,7 @@
 		padding: var(--gutter);
 		overflow: hidden;
 		background: var(--surface-table);
-		color: var(--paper);
+		color: var(--table-ink);
 		font: 14px system-ui;
 	}
 	.layer {

@@ -176,6 +176,13 @@ test('tool bar splits DM and player tools, keys switch tools, and undo restores 
 	await expect(shape).toHaveCount(0);
 	await dm.keyboard.press('Control+Shift+z');
 	await expect(shape).toBeVisible();
+	// Escape closes the open DM panel.
+	await dm.keyboard.press('Escape');
+	await expect(shape).toHaveCount(0);
+	await expect(dm.getByRole('button', { name: 'Shapes', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'false'
+	);
 	await dmContext.close();
 	await playerContext.close();
 });

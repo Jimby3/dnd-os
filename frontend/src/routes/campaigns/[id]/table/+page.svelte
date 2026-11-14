@@ -79,6 +79,10 @@
 	onMount(() => {
 		if (!data.campaign?.id) return;
 		const key = (e: KeyboardEvent) => {
+			if (e.key === 'Escape' && panel) {
+				panel = null;
+				return;
+			}
 			if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]'))
 				return;
 			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -285,12 +289,12 @@
 	header,
 	.view {
 		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--line);
+		border: 1px solid var(--surface-table-line);
 		border-radius: var(--radius-lg);
 		background: var(--surface-table-raised);
 	}
 	header a {
-		color: var(--paper);
+		color: var(--table-ink);
 		text-decoration: none;
 	}
 	.rail-row {
@@ -329,7 +333,7 @@
 		position: relative;
 		align-self: center;
 		justify-self: center;
-		color: var(--paper);
+		color: var(--table-ink);
 	}
 	.sr-only {
 		position: absolute;
