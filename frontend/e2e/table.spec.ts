@@ -152,8 +152,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Move', exact: true }).click();
 	await dm.screenshot({ path: test.info().outputPath('table-desktop.png') });
 	await openPanel(dm, 'Tokens');
-	await dm.getByRole('textbox', { name: 'Name', exact: true }).fill('Hero');
-	await dm.getByRole('button', { name: 'Add token' }).click();
+	await dm.getByLabel('Name (optional)').fill('Hero');
+	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
 	await expect(dm.getByText(/Hero at/)).toBeVisible();
 	await dm.getByRole('button', { name: 'Fog', exact: true }).click();
 	await dm.getByRole('button', { name: 'Reveal', exact: true }).click();
@@ -179,8 +179,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(player.getByText(/Rogue at/)).toBeVisible();
 	await dm.getByRole('button', { name: 'Change image' }).click();
 	await openPanel(dm, 'Tokens');
-	await dm.getByRole('textbox', { name: 'Name', exact: true }).fill('Temporary');
-	await dm.getByRole('button', { name: 'Add token' }).click();
+	await dm.getByLabel('Name (optional)').fill('Temporary');
+	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
 	await dm.getByRole('button', { name: 'Temporary', exact: true }).click();
 	await dm.getByRole('button', { name: 'Delete token' }).click();
 	await expect(player.getByText(/Temporary at/)).toHaveCount(0);
@@ -387,7 +387,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Hide token' }).click();
 	await expect(player.getByText(/Rogue at/)).toHaveCount(0);
 	await openPanel(dm, 'Tokens');
-	await dm.getByRole('button', { name: 'Rogue (hidden)' }).click();
+	await dm.getByRole('button', { name: /^Rogue\s*hidden$/ }).click();
 	await dm.getByRole('button', { name: 'Show token' }).click();
 	await expect(player.getByText(/Rogue at/)).toBeVisible();
 	await dm.getByRole('button', { name: 'Hide token' }).click();
@@ -441,7 +441,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await dm.getByRole('button', { name: 'Move', exact: true }).click();
 	await openPanel(dm, 'Tokens');
-	await expect(dm.getByRole('button', { name: 'Rogue (hidden)' })).toBeVisible();
+	await expect(dm.getByRole('button', { name: /^Rogue\s*hidden$/ })).toBeVisible();
 	const axeOpen = await new AxeBuilder({ page: dm }).analyze();
 	expect(axeOpen.violations).toEqual([]);
 	await dm.getByRole('tab', { name: 'Initiative' }).click();
@@ -467,7 +467,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await player.getByLabel('Add initiative').fill('10');
 	await player.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect(player.getByText('You', { exact: true })).toBeVisible();
-	const goblinRow = dm.locator('li').filter({ has: dm.getByRole('button', { name: 'Goblin' }) });
+	const goblinRow = dm.locator('li').filter({ has: dm.getByLabel('Initiative for Goblin') });
 	await goblinRow.getByRole('button', { name: 'Goblin' }).click();
 	await goblinRow.getByLabel('Condition rounds for Goblin').fill('2');
 	await goblinRow.getByRole('button', { name: 'Poisoned' }).click();
@@ -494,10 +494,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Confirm' }).last().click();
 	const settings = await dmContext.newPage();
 	await settings.goto(`/campaigns/${campaignId}`);
-	await settings
-		.getByRole('group', { name: 'Campaign defaults' })
-		.getByLabel('combat', { exact: true })
-		.uncheck();
+	await settings.getByRole('group', { name: 'Campaign defaults' }).getByLabel('Use combat tracker').uncheck();
 	await settings.getByRole('button', { name: 'Save permissions' }).click();
 	await expect(settings.getByText('Permissions saved.')).toBeVisible();
 	await settings.close();
