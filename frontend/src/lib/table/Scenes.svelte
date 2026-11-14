@@ -128,24 +128,11 @@
 </section>
 
 <style>
+	/* The table panel shell draws the box and the title. */
 	section {
 		display: grid;
 		align-content: start;
 		gap: var(--space-2);
-		width: min(20rem, 100%);
-		padding: var(--space-2);
-		border: 1px solid var(--line);
-		border-radius: var(--radius-lg);
-		background: var(--paper-raised);
-		box-shadow: var(--shadow);
-		max-height: 100%;
-		min-height: 0;
-		overflow: auto;
-		pointer-events: auto;
-	}
-	h2 {
-		margin: 0;
-		font-size: var(--text-lg);
 	}
 	p {
 		margin: 0;

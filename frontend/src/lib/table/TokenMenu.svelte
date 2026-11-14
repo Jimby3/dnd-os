@@ -22,12 +22,15 @@
 </script>
 
 <div class="token-menu">
-	<b>{token.name}</b><input aria-label="New token name" bind:value={rename} placeholder={token.name} /><button
-		onclick={() => {
-			if (rename.trim()) send('token.update', { id: token.id, name: rename.trim() });
-			rename = '';
-		}}>Rename</button
-	>
+	<h2>{token.name}</h2>
+	<div class="pair">
+		<input aria-label="New token name" bind:value={rename} placeholder={token.name} /><button
+			onclick={() => {
+				if (rename.trim()) send('token.update', { id: token.id, name: rename.trim() });
+				rename = '';
+			}}>Rename</button
+		>
+	</div>
 	<label
 		>Owner<select
 			value={token.ownerAccountId ?? ''}
@@ -143,42 +146,48 @@
 <style>
 	.token-menu {
 		display: grid;
-		gap: 7px;
-		min-width: 260px;
-		max-width: 340px;
-		max-height: 100%;
-		overflow: auto;
-		padding: 12px;
-		border: 1px solid var(--surface-table-line);
-		border-radius: 14px;
-		background: var(--surface-table-scrim);
-		color: var(--table-ink);
-		backdrop-filter: blur(16px);
-		font: 13px system-ui;
+		gap: var(--space-2);
+	}
+	h3 {
+		margin: var(--space-1) 0 0;
 	}
 	.token-menu input,
 	.token-menu select,
 	.token-menu button {
 		min-width: 0;
-		padding: 7px;
+		min-height: var(--table-control-size);
+		padding: var(--space-1) var(--space-2);
 		border: 1px solid var(--surface-table-line);
-		border-radius: 8px;
-		background: var(--surface-table);
-		color: inherit;
+		border-radius: var(--radius-md);
+		background: var(--table-control);
+		color: var(--table-ink);
+		font-size: var(--text-sm);
+	}
+	.token-menu input[type='color'] {
+		padding: var(--space-1);
 	}
 	.token-menu label {
 		display: grid;
-		gap: 3px;
+		gap: var(--space-1);
+		color: var(--table-ink-muted);
+		font-size: var(--text-xs);
+		font-weight: 500;
 	}
 	.pair {
 		display: flex;
 		align-items: end;
-		gap: 6px;
+		gap: var(--space-2);
 	}
 	.pair > * {
 		flex: 1;
 	}
+	.pair > button {
+		flex: none;
+	}
 	.token-menu button {
 		cursor: pointer;
+	}
+	.token-menu button:hover {
+		background: var(--table-control-active);
 	}
 </style>
