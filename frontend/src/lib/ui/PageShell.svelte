@@ -3,8 +3,14 @@
 	let {
 		user,
 		breadcrumb,
+		controls,
 		children
-	}: { user: { display_name: string }; breadcrumb?: string; children: import('svelte').Snippet } = $props();
+	}: {
+		user: { display_name: string };
+		breadcrumb?: string;
+		controls: import('svelte').Snippet;
+		children: import('svelte').Snippet;
+	} = $props();
 </script>
 
 <header class="topbar">
@@ -13,6 +19,7 @@
 		<summary>{user.display_name}</summary>
 		<div class="menu">
 			<span>{user.display_name}</span>
+			{@render controls()}
 			<form method="POST" action="/logout"><Button variant="secondary" type="submit">Log out</Button></form>
 		</div>
 	</details>

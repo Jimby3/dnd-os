@@ -61,8 +61,8 @@ export const actions: Actions = {
 				error: data.error ?? 'Could not accept invite',
 				email,
 				nameError: undefined,
-				emailError: data.error === 'invalid email or password' ? 'Check your email.' : undefined,
-				passwordError: data.error === 'invalid email or password' ? 'Check your password.' : undefined
+				emailError: undefined,
+				passwordError: undefined
 			});
 		cookies.set('session', data.token, {
 			httpOnly: true,

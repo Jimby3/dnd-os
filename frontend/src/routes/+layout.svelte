@@ -32,14 +32,17 @@
 	}
 
 	async function openFeedback() {
+		opener = document.activeElement as HTMLElement | null;
 		status = '';
 		dialog.showModal();
 		await tick();
 		feedbackInput.focus();
 	}
 
+	let opener: HTMLElement | null = null;
+
 	function restoreFocus() {
-		document.querySelector<HTMLButtonElement>('.feedback-button')?.focus();
+		opener?.focus();
 	}
 
 	async function submitFeedback(event: SubmitEvent) {
@@ -72,28 +75,20 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
+{#snippet controls()}
+	<Button variant="secondary" onclick={toggleTheme}>{isDark ? 'Light mode' : 'Dark mode'}</Button>
+	{#if user}<Button variant="secondary" onclick={openFeedback}>Feedback</Button>{/if}
+{/snippet}
+
 {#if user && !plain}
-	<PageShell {user} breadcrumb={campaign?.name}>
+	<PageShell {user} breadcrumb={campaign?.name} {controls}>
 		{@render children()}
 	</PageShell>
 {:else}
+	{#if !path.endsWith('/table')}<div class="utility">{@render controls()}</div>{/if}
 	{@render children()}
 {/if}
 
-{#if !path.endsWith('/table')}
-	<button
-		class="theme-toggle"
-		type="button"
-		onclick={toggleTheme}
-		aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-	>
-		{isDark ? 'Light mode' : 'Dark mode'}
-	</button>
-{/if}
-
-{#if user && !path.endsWith('/table')}<button class="feedback-button" type="button" onclick={openFeedback}
-		>Feedback</button
-	>{/if}
 <dialog class="feedback-dialog" bind:this={dialog} aria-labelledby="feedback-title" onclose={restoreFocus}>
 	<form onsubmit={submitFeedback}>
 		<div class="dialog-heading">
@@ -123,36 +118,12 @@
 </dialog>
 
 <style>
-	.theme-toggle {
-		position: fixed;
-		z-index: var(--z-chrome);
-		left: calc(1rem + env(safe-area-inset-left));
-		bottom: calc(1rem + env(safe-area-inset-bottom));
-		border: 1px solid var(--line-strong);
-		border-radius: 999px;
-		padding: 0.55rem 0.9rem;
-		background: var(--paper-raised);
-		color: var(--ink);
-		box-shadow: var(--shadow);
-	}
-	.theme-toggle:hover {
-		background: var(--paper-deep);
-		color: var(--ink);
-	}
-	.feedback-button {
-		position: fixed;
-		z-index: var(--z-chrome);
-		right: calc(1rem + env(safe-area-inset-right));
-		bottom: calc(1rem + env(safe-area-inset-bottom));
-		border: 0;
-		border-radius: 999px;
-		padding: 0.7rem 1rem;
-		color: var(--on-accent);
-		background: var(--accent);
-		box-shadow: var(--shadow);
-		font: inherit;
-		font-weight: 700;
-		cursor: pointer;
+	.utility {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: var(--space-2);
+		padding: var(--space-3) var(--gutter) 0;
 	}
 	.feedback-dialog {
 		width: min(26rem, calc(100vw - 2rem));
