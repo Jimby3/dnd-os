@@ -156,6 +156,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('textbox', { name: 'Name', exact: true }).fill('Hero');
 	await dm.getByRole('button', { name: 'Add token' }).click();
 	await expect(dm.getByText(/Hero at/)).toBeVisible();
+	await dm.keyboard.press('Escape');
 	await dm.getByRole('button', { name: 'Fog', exact: true }).click();
 	await dm.getByRole('button', { name: 'Reveal', exact: true }).click();
 	await dm.getByRole('button', { name: 'Fit map' }).click();
@@ -201,6 +202,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.mouse.down();
 	await dm.mouse.move(mapOriginX + 820 * scale, mapOriginY + 420 * scale);
 	await dm.mouse.up();
+	// A map click closes the panel, so reopen it.
+	await openPanel(dm, 'Shapes');
 	await expect(dm.getByRole('button', { name: 'Hide rect 3', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(dm.getByRole('button', { name: 'Hide rect 3', exact: true })).toHaveCount(0);
@@ -213,9 +216,11 @@ test('DM and player share map and token changes, including hidden tokens', async
 	])
 		await dm.mouse.click(mapOriginX + x * scale, mapOriginY + y * scale);
 	await dm.keyboard.press('Enter');
+	await openPanel(dm, 'Shapes');
 	await expect(dm.getByRole('button', { name: 'Reveal polygon 3', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Select fog' }).click();
 	await dm.mouse.click(mapOriginX + 520 * scale, mapOriginY + 310 * scale);
+	await openPanel(dm, 'Shapes');
 	await expect(dm.getByRole('button', { name: 'Reveal polygon 3', exact: true })).toHaveAttribute(
 		'aria-pressed',
 		'true'
@@ -386,6 +391,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	for (const page of [dm, player]) await closeDice(page);
 	await openPanel(dm, 'Tokens');
 	await dm.getByRole('button', { name: 'Rogue', exact: true }).click();
+	await openSide(dm, 'Edit Rogue');
 	await dm.getByRole('button', { name: 'Hide token' }).click();
 	await expect(player.getByText(/Rogue at/)).toHaveCount(0);
 	await openPanel(dm, 'Tokens');
