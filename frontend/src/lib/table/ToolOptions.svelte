@@ -1,19 +1,37 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
+	import { Circle, Eye, EyeOff, List, Pentagon, Ruler, Square } from '@lucide/svelte';
 	import { drawColors, drawWidths, type Pen } from './state';
 	import { tools, type Choice, type ToolId } from './tools';
+
+	// Each mode has an icon beside its name.
+	const modeIcons: Record<string, Component> = {
+		reveal: Eye,
+		hide: EyeOff,
+		rect: Square,
+		poly: Pentagon,
+		line: Ruler,
+		range: Circle
+	};
 
 	let {
 		active,
 		choice = $bindable(),
 		pen = $bindable(),
 		selectFogMode = $bindable(),
-		clearFog
+		clearFog,
+		drawings = 0,
+		listOpen = $bindable(false)
 	}: {
 		active: ToolId;
 		choice: Choice;
 		pen: Pen;
 		selectFogMode: boolean;
 		clearFog: () => void;
+		/** How many drawings and notes are on the map. */
+		drawings?: number;
+		/** The drawings list is open below the options. */
+		listOpen?: boolean;
 	} = $props();
 
 	let tool = $derived(tools.find((t) => t.id === active)!);
@@ -31,16 +49,19 @@
 		{#each tool.groups ?? [] as group (group.id)}
 			<div class="row" role="group" aria-label={group.label}>
 				{#each group.modes as m (m.id)}
+					{@const Icon = modeIcons[m.id]}
 					<button
 						type="button"
+						class="mode"
 						aria-pressed={choice[group.id] === m.id}
-						title="{m.label} ({digit[m.id]})"
-						onclick={() => (choice[group.id] = m.id)}>{m.label}</button
+						data-tip="{m.label} ({digit[m.id]})"
+						onclick={() => (choice[group.id] = m.id)}
+						>{#if Icon}<Icon size={16} aria-hidden="true" />{/if}{m.label}</button
 					>
 				{/each}
 			</div>
 		{/each}
-		{#if active === 'walls'}<span>Drag on the map to draw a wall.</span>{/if}
+		{#if active === 'walls'}<span class="hint">Drag on the map to draw a wall.</span>{/if}
 		{#if active === 'draw' || active === 'text'}
 			<div class="row" role="group" aria-label="Color">
 				{#each drawColors as c (c)}
@@ -66,6 +87,17 @@
 					>
 				{/each}
 			</div>
+		{/if}
+		{#if active === 'draw' || active === 'text'}
+			<button
+				type="button"
+				class="mode"
+				aria-expanded={listOpen}
+				aria-controls="drawings-list"
+				data-tip="Drawings on the map"
+				onclick={() => (listOpen = !listOpen)}
+				><List size={16} aria-hidden="true" />Drawings {drawings}</button
+			>
 		{/if}
 		{#if active === 'text'}
 			<input
@@ -107,11 +139,13 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-2);
-		padding: var(--space-1) var(--space-2);
+		gap: var(--space-1) var(--space-2);
+		max-width: 100%;
+		padding: var(--space-1);
 		border: 1px solid var(--surface-table-line);
 		border-radius: var(--radius-lg);
-		background: var(--surface-table-raised);
+		background: var(--table-panel);
+		backdrop-filter: var(--table-blur);
 		box-shadow: var(--table-shadow);
 		color: var(--table-ink);
 	}
@@ -121,26 +155,38 @@
 		align-items: center;
 		gap: var(--space-1);
 	}
+	/* A divider between groups. */
+	.options > .row + .row,
+	.options > .row + .mode,
+	.options > .row + input {
+		padding-inline-start: var(--space-2);
+		border-inline-start: 1px solid var(--surface-table-line);
+	}
 	button {
-		min-width: 2.75rem;
-		min-height: 2.75rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-1);
+		min-width: var(--table-control-size);
+		min-height: var(--table-control-size);
 		padding: 0 var(--space-2);
-		border: 1px solid transparent;
 		border-radius: var(--radius-md);
-		background: var(--table-control);
 		color: var(--table-ink);
-		cursor: pointer;
 	}
 	button:hover {
-		background: var(--table-control-active);
+		background: var(--table-control);
 	}
-	button:focus-visible,
-	input:focus-visible {
-		outline: 2px solid var(--table-accent-bright);
-	}
-	button[aria-pressed='true'] {
+	button[aria-pressed='true'],
+	button[aria-expanded='true'] {
 		background: var(--table-accent);
 		color: var(--table-on-accent);
+	}
+	.swatch {
+		min-width: 1.75rem;
+		min-height: 1.75rem;
+		padding: 0;
+		border: 2px solid var(--surface-table-line);
+		border-radius: 50%;
 	}
 	.swatch[aria-pressed='true'] {
 		outline: 2px solid var(--table-accent-bright);
@@ -149,12 +195,26 @@
 	.danger {
 		background: var(--table-action);
 	}
+	.danger:hover {
+		background: var(--table-action);
+		filter: brightness(1.15);
+	}
+	.hint {
+		padding: 0 var(--space-2);
+		color: var(--table-ink-muted);
+	}
 	input {
-		min-height: 2.75rem;
+		width: 15rem;
+		min-height: var(--table-control-size);
 		padding: 0 var(--space-2);
 		border: 1px solid var(--surface-table-line);
 		border-radius: var(--radius-md);
 		background: var(--table-control);
 		color: var(--table-ink);
+	}
+	@media (max-width: 600px) {
+		input {
+			width: 100%;
+		}
 	}
 </style>

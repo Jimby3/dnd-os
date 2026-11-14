@@ -1,8 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 
 	// The table page owns placement. Each panel renders into one named region.
-	// The map fills the back layer. The overlay layer holds dice and toasts.
+	// The map fills the back layer. The overlay layer holds the dice.
 	type Region = Snippet | undefined;
 	let {
 		map,
@@ -11,9 +12,10 @@
 		topCenter,
 		topRight,
 		rail,
+		side,
 		bottomLeft,
-		bottomCenter,
-		bottomRight
+		bottomRight,
+		onmapdown
 	}: {
 		map: Snippet;
 		overlay?: Region;
@@ -21,20 +23,29 @@
 		topCenter?: Region;
 		topRight?: Region;
 		rail?: Region;
+		side?: Region;
 		bottomLeft?: Region;
-		bottomCenter?: Region;
 		bottomRight?: Region;
+		/** A pointer went down on the map, not on a panel. */
+		onmapdown?: () => void;
 	} = $props();
+
+	// Capture, so the map's own handlers cannot hide the event.
+	const mapDown: Attachment<HTMLElement> = (el) => {
+		const down = () => onmapdown?.();
+		el.addEventListener('pointerdown', down, true);
+		return () => el.removeEventListener('pointerdown', down, true);
+	};
 </script>
 
-<main class="table">
-	<div class="layer map">{@render map()}</div>
+<main class="table" data-surface="table">
+	<div class="layer map" {@attach mapDown}>{@render map()}</div>
 	{#if topLeft}<div class="region top-left">{@render topLeft()}</div>{/if}
 	{#if topCenter}<div class="region top-center">{@render topCenter()}</div>{/if}
 	{#if rail}<div class="region rail">{@render rail()}</div>{/if}
 	{#if topRight}<div class="region top-right">{@render topRight()}</div>{/if}
+	{#if side}<div class="region side">{@render side()}</div>{/if}
 	{#if bottomLeft}<div class="region bottom-left">{@render bottomLeft()}</div>{/if}
-	{#if bottomCenter}<div class="region bottom-center">{@render bottomCenter()}</div>{/if}
 	{#if bottomRight}<div class="region bottom-right">{@render bottomRight()}</div>{/if}
 	{#if overlay}<div class="layer overlay">{@render overlay()}</div>{/if}
 </main>
@@ -46,15 +57,15 @@
 		display: grid;
 		grid-template:
 			'tl tc tr' auto
-			'rail rail tr' minmax(0, 1fr)
-			'bl bc br' auto
+			'rail rail side' minmax(0, 1fr)
+			'bl . br' auto
 			/ auto minmax(0, 1fr) auto;
 		gap: var(--gutter);
 		padding: var(--gutter);
 		overflow: hidden;
 		background: var(--surface-table);
 		color: var(--table-ink);
-		font: 14px system-ui;
+		font: var(--text-sm) system-ui;
 	}
 	.layer {
 		grid-area: 1 / 1 / -1 / -1;
@@ -87,8 +98,8 @@
 		grid-area: tl;
 		align-items: start;
 	}
-	/* Rail drawers and the dice tray open over other regions.
-	   The rail spans the center column, so an open drawer does not widen the left column. */
+	/* An open DM panel and the dice tray cover other regions.
+	   The rail spans the center column, so an open panel does not widen the left column. */
 	.rail {
 		grid-area: rail;
 		z-index: var(--z-popover);
@@ -97,13 +108,18 @@
 	.rail > :global(*) {
 		pointer-events: none;
 	}
-	/* Tool options span two rows, so tall options do not push the rail down. */
+	/* Tool options and toasts span two rows, so tall options do not push the rail down. */
 	.top-center {
 		grid-area: 1 / 2 / 3 / 3;
 		align-items: center;
+		z-index: var(--z-toast);
 	}
 	.top-right {
 		grid-area: tr;
+		align-items: end;
+	}
+	.side {
+		grid-area: side;
 		align-items: end;
 	}
 	.bottom-left {
@@ -112,29 +128,28 @@
 		justify-content: end;
 		align-items: start;
 	}
-	.bottom-center {
-		grid-area: bc;
-		justify-content: end;
-		align-items: center;
-	}
 	.bottom-right {
 		grid-area: br;
 		justify-content: end;
 		align-items: end;
 	}
+	/* Phones: header row, tool options, the map, then one bottom sheet above the tool bar. */
 	@media (max-width: 600px) {
 		.table {
 			grid-template:
-				'tl tl tl' auto
+				'tl tl tr' auto
 				'tc tc tc' auto
-				'tr tr tr' minmax(0, 1fr)
+				'. . .' minmax(0, 1fr)
+				'side side side' auto
 				'rail rail rail' auto
-				'bc bc bc' auto
 				'bl . br' auto
 				/ auto minmax(0, 1fr) auto;
 		}
 		.top-center {
 			grid-area: tc;
+		}
+		.side {
+			align-items: stretch;
 		}
 	}
 </style>

@@ -120,6 +120,7 @@ test('DM assigns token vision to one player and server filters the other player'
 	const originX = box!.x + (box!.width - 1400 * scale) / 2;
 	const originY = box!.y + (box!.height - 900 * scale) / 2;
 	await dm.mouse.click(originX + 735 * scale, originY + 455 * scale);
+	await dm.getByRole('button', { name: 'Edit Warden' }).click();
 	await expect(dm.getByLabel('Owner')).toBeVisible();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 367 Player One' });
 	await dm.getByLabel('Vision radius (squares)').fill('3');

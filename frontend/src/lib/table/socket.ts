@@ -19,7 +19,9 @@ import {
 export function connectTable(
 	campaign: string,
 	onChange: (state: State) => void,
-	base = 'ws://127.0.0.1:3111/ws'
+	base = 'ws://127.0.0.1:3111/ws',
+	// Called when the socket drops, and with each server error.
+	events: { onClose?: () => void; onError?: (error: { for?: string; error?: string }) => void } = {}
 ) {
 	const state = emptyState();
 	let socket: WebSocket | undefined;
@@ -61,12 +63,14 @@ export function connectTable(
 			} else if (data.type === 'error') {
 				rejectPending(state);
 				receiveError(state, data);
+				events.onError?.(data);
 			}
 			if (data.type === 'snapshot') state.lastRoll = null;
 			onChange(state);
 		};
 		socket.onclose = () => {
 			if (!stopped) {
+				events.onClose?.();
 				timer = setTimeout(connect, delay);
 				delay = Math.min(10000, delay * 2);
 			}

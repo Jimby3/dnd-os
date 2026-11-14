@@ -60,7 +60,11 @@
 	const assetViews = new Map<string, Pixi.Sprite>();
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const views = new Map<string, Pixi.Container>();
-	let dragging: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
+	// A token drag moves only its view. The room changes when the server answers the move.
+	// `settle` holds the dropped view in place until then.
+	type TokenDrag = { id: string; dx: number; dy: number; x: number; y: number; cx?: number; cy?: number };
+	let dragging: TokenDrag | null = null;
+	let settle: TokenDrag | null = null;
 	let draggingAsset: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
 	// Uploaded asset URLs have no file extension, so Pixi cannot pick a loader from the URL.
 	const textureSource = (url: string) =>
@@ -328,7 +332,9 @@
 				views.set(token.id, view);
 				tokens.addChild(view);
 			}
-			view.position.set(token.x, token.y);
+			if (settle?.id === token.id && (token.x !== settle.x || token.y !== settle.y)) settle = null;
+			const hold = dragging?.id === token.id ? dragging : settle?.id === token.id ? settle : null;
+			view.position.set(hold?.cx ?? token.x, hold?.cy ?? token.y);
 			view.alpha = role === 'dm' && token.hidden ? 0.4 : 1;
 			view.eventMode = canMove && tool.mode === 'move' && !selectFogMode ? 'static' : 'none';
 			const extent = (room.map?.grid || 70) * (token.size || 1),
@@ -628,13 +634,10 @@
 						redrawAssets();
 					}
 				} else if (dragging) {
-					const p = world.toLocal(e.global),
-						token = room.tokens[dragging.id];
-					if (token) {
-						token.x = p.x - dragging.dx;
-						token.y = p.y - dragging.dy;
-						redrawTokens();
-					}
+					const p = world.toLocal(e.global);
+					dragging.cx = p.x - dragging.dx;
+					dragging.cy = p.y - dragging.dy;
+					views.get(dragging.id)?.position.set(dragging.cx, dragging.cy);
 				} else if (pan) {
 					world.x += e.global.x - last.x;
 					world.y += e.global.y - last.y;
@@ -682,15 +685,18 @@
 					}
 					draggingAsset = null;
 				} else if (dragging) {
-					const token = room.tokens[dragging.id];
-					if (token) {
-						const { x, y } = token;
-						token.x = dragging.x;
-						token.y = dragging.y;
-						send('token.move', { id: token.id, x, y });
-					}
+					const drop = dragging;
 					dragging = null;
-					redrawTokens();
+					if (drop.cx !== undefined && room.tokens[drop.id]) {
+						send('token.move', { id: drop.id, x: drop.cx, y: drop.cy });
+						settle = drop;
+						// A rejected move, or a move back to the same cell, sends no change.
+						// A newer drop replaces `settle`, so redraw this token even then.
+						setTimeout(() => {
+							if (settle === drop) settle = null;
+							redrawTokens();
+						}, 1500);
+					}
 				} else if (fogStart && tool.mode === 'wall') {
 					last = { x: e.global.x, y: e.global.y };
 					const p = world.toLocal(last);

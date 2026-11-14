@@ -11,7 +11,8 @@
 		secret,
 		role,
 		accountId,
-		send
+		send,
+		open = $bindable(false)
 	}: {
 		rolls: DiceRoll[];
 		moreRolls: boolean;
@@ -20,6 +21,7 @@
 		role: 'dm' | 'player' | string;
 		accountId: string;
 		send: (type: string, payload: unknown) => void;
+		open?: boolean;
 	} = $props();
 
 	const D10 = 'M12 2 21 11 12 22 3 11Z M3 11 12 14 21 11 M12 14V22';
@@ -34,7 +36,7 @@
 	const dice = [20, 12, 100, 10, 8, 6, 4];
 	const MAX = 20;
 
-	let open = $state(false);
+	let fab = $state<HTMLButtonElement>();
 	let flyout = $state<'' | 'bonus' | 'history'>('');
 	let pool = $state<Record<number, number>>({});
 	let modText = $state('');
@@ -162,7 +164,10 @@
 	onkeydown={(e) => {
 		if (e.key !== 'Escape' || !open) return;
 		if (flyout) flyout = '';
-		else close();
+		else {
+			close();
+			fab?.focus();
+		}
 	}}
 />
 
@@ -320,6 +325,7 @@
 		{#if secret && secretShown}<p class="secret">{secret.name} rolled in secret.</p>{/if}
 	</div>
 	<button
+		bind:this={fab}
 		class="fab"
 		aria-label="Dice"
 		aria-expanded={open}

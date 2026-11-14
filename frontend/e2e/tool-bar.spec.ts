@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel } from './panels';
+import { openPanel, openSide } from './panels';
 
 const dmEmail = `task393-${randomUUID()}@example.invalid`;
 const playerEmail = `task393-player-${randomUUID()}@example.invalid`;
@@ -156,7 +156,7 @@ test('tool bar splits DM and player tools, keys switch tools, and undo restores 
 	await player.keyboard.press('m');
 	expect(await pressed(player, 'Measure')).toBe('false');
 	// Keys do nothing while typing in the chat input.
-	await dm.getByRole('tab', { name: 'Chat' }).click();
+	await openSide(dm, 'Chat');
 	await dm.getByRole('textbox').first().click();
 	await dm.keyboard.type('fd');
 	expect(await pressed(dm, 'Move')).toBe('true');

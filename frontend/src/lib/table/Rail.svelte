@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { Plus, Trash2 } from '@lucide/svelte';
+	import { Link, Plus, Trash2, Upload } from '@lucide/svelte';
 	import Scenes from './Scenes.svelte';
+	import TablePanel from './TablePanel.svelte';
+	import { toast } from './toast.svelte';
 	import GridAlign from './GridAlign.svelte';
 	import TokenPresets from './TokenPresets.svelte';
 	import type { GridFit } from './gridAlign';
@@ -58,8 +60,7 @@
 		uploading = $state(false),
 		feetPerGrid = $state(5),
 		feetDirty = $state(false),
-		tokenName = $state(''),
-		notice = $state('');
+		tokenName = $state('');
 	let mapFile = $state<HTMLInputElement>();
 	let showConfirm = $state(false);
 	let selectedPlacementId = $state<string | null>(null);
@@ -70,6 +71,13 @@
 		url: string;
 		promise: Promise<{ url: string; width: number; height: number } | null>;
 	} | null = null;
+	const labels: Record<string, string> = {
+		tokens: 'Tokens',
+		assets: 'Asset library',
+		map: 'Map',
+		scenes: 'Scenes',
+		shapes: 'Shapes'
+	};
 	const maps = ['/maps/ashen-keep.svg', '/maps/frost-cavern.svg'];
 	const presets = ['Knight', 'Ranger', 'Mage', 'Goblin', 'Orc', 'Skeleton'].map((name) => ({
 		name,
@@ -111,9 +119,9 @@
 			window.dispatchEvent(new Event('table-map-preview-clear'));
 			showConfirm = false;
 			feetDirty = false;
-			notice = 'Map set';
+			toast('Map set');
 		} catch {
-			notice = 'Map settings are invalid';
+			toast('Map settings are invalid', 'error');
 		}
 	}
 	const centerCell = () => {
@@ -177,7 +185,7 @@
 		if (kind) q.set('kind', kind);
 		const r = await fetch(`/api/campaigns/${campaign}/assets?${q}`);
 		if (!r.ok) {
-			notice = await errorText(r, 'Assets could not load');
+			toast(await errorText(r, 'Assets could not load'), 'error');
 			return;
 		}
 		assets = (await r.json()).assets ?? [];
@@ -194,12 +202,12 @@
 		form.set('visibility', privateUpload ? 'private' : 'shared');
 		const r = await fetch(`/api/campaigns/${campaign}/assets`, { method: 'POST', body: form });
 		if (!r.ok) {
-			notice = await errorText(r, 'Upload failed');
+			toast(await errorText(r, 'Upload failed'), 'error');
 			return;
 		}
 		file = null;
 		uploadName = '';
-		notice = 'Asset uploaded';
+		toast('Asset uploaded');
 		await loadAssets();
 	}
 	// A new map image starts with the grid at offset 0.
@@ -211,7 +219,6 @@
 	}
 	async function uploadMap(picked: File) {
 		uploading = true;
-		notice = '';
 		try {
 			const form = new FormData();
 			form.set('file', picked);
@@ -220,7 +227,7 @@
 			form.set('visibility', 'shared');
 			const r = await fetch(`/api/campaigns/${campaign}/assets`, { method: 'POST', body: form });
 			if (!r.ok) {
-				notice = await errorText(r, 'Map upload failed');
+				toast(await errorText(r, 'Map upload failed'), 'error');
 				return;
 			}
 			const created = await r.json();
@@ -228,7 +235,7 @@
 			pickMap(url, { id: created.id, url });
 			active = 'map';
 			if (await previewMap()) aligning = 'new';
-			else notice = 'The uploaded image could not be read';
+			else toast('The uploaded image could not be read', 'error');
 		} finally {
 			uploading = false;
 		}
@@ -236,7 +243,7 @@
 	function applyAlign(fit: GridFit) {
 		if (aligning === 'live') {
 			send('map.settings', { grid: fit.grid, gridOffsetX: fit.offsetX, gridOffsetY: fit.offsetY });
-			notice = 'Grid aligned';
+			toast('Grid aligned');
 		} else {
 			grid = fit.grid;
 			gridOffsetX = fit.offsetX;
@@ -254,210 +261,254 @@
 	}
 	async function favorite(asset: LibraryAsset) {
 		const r = await fetch(`/api/assets/${asset.id}/favorite`, { method: asset.favorite ? 'DELETE' : 'PUT' });
-		if (!r.ok) notice = await errorText(r, 'Favorite could not change');
+		if (!r.ok) toast(await errorText(r, 'Favorite could not change'), 'error');
 		await loadAssets();
 	}
 	async function removeAsset(asset: LibraryAsset) {
 		const r = await fetch(`/api/assets/${asset.id}?campaign=${campaign}`, { method: 'DELETE' });
 		if (!r.ok) {
-			notice = await errorText(r, 'Asset could not be removed');
+			toast(await errorText(r, 'Asset could not be removed'), 'error');
 			return;
 		}
-		notice = 'Asset removed from search';
+		toast('Asset removed from search');
 		await loadAssets();
 	}
 </script>
 
 <aside class="rail" aria-label="Dungeon master panels" hidden={!active}>
-	{#if active === 'scenes'}<Scenes campaignId={campaign} />{/if}
-	{#if active === 'shapes'}<section aria-label="Shapes">
-			<h2>Fog</h2>
-			{#each fog as item, i (item.id)}<div
-					class="row"
-					role="group"
-					aria-label={fogLabel(item, i)}
-					onmouseenter={() => hoverFog(item.id)}
-					onmouseleave={() => hoverFog(null)}
-				>
-					<button
-						class="list"
-						aria-pressed={selectedFogId === item.id}
-						onclick={() => {
-							setSelectFogMode(false);
-							selectFog(item.id);
-						}}>{fogLabel(item, i)}</button
-					><button aria-label="Delete {fogLabel(item, i)}" onclick={() => send('fog.remove', { id: item.id })}
-						><Trash2 size={16} /></button
-					>
-				</div>{:else}<p class="empty">No fog shapes yet.</p>{/each}
-			<h2>Walls</h2>
-			{#each walls as wall (wall.id)}<div class="row">
-					<span>Wall</span><button
-						aria-label="Remove wall"
-						onclick={() => send('wall.remove', { id: wall.id })}><Trash2 size={16} /></button
-					>
-				</div>{:else}<p class="empty">No walls yet.</p>{/each}
-		</section>{/if}
-	{#if active === 'tokens'}<section aria-label="Tokens">
-			<h2>Tokens</h2>
-			<p class="hint">Drag a token onto the map. Press one to add it near the center.</p>
-			<label>Name (optional)<input bind:value={tokenName} placeholder="Preset name" /></label>
-			<TokenPresets {presets} {tokens} bind:name={tokenName} />
-			<h3>On the map</h3>
-			<ul class="placed" aria-label="Tokens on the map">
-				{#each tokens as token (token.id)}<li>
-						<button class="list" aria-pressed={selectedId === token.id} onclick={() => centerToken(token.id)}
-							><span class="token-name">{token.name}</span>{#if token.hidden}<small>hidden</small
-								>{/if}</button
+	{#if active}<TablePanel label={labels[active] ?? active} id="panel-{active}" close={() => (active = null)}>
+			{#if active === 'scenes'}<Scenes campaignId={campaign} />{/if}
+			{#if active === 'shapes'}<section aria-label="Shapes">
+					<h2>Shapes</h2>
+					<h3>Fog</h3>
+					{#each fog as item, i (item.id)}<div
+							class="row"
+							role="group"
+							aria-label={fogLabel(item, i)}
+							onmouseenter={() => hoverFog(item.id)}
+							onmouseleave={() => hoverFog(null)}
 						>
-					</li>{:else}<li class="empty">No tokens yet.</li>{/each}
-			</ul>
-			{#if selectedToken}<label
-					>Selected token size (squares)<input
-						type="number"
-						min="1"
-						step="1"
-						value={selectedToken.size ?? 1}
-						onchange={(e) =>
-							send('token.update', { id: selectedToken.id, size: e.currentTarget.valueAsNumber })}
-					/></label
-				>{/if}
-		</section>{/if}
-	{#if active === 'assets'}<section aria-label="Asset library">
-			<h2>Asset library</h2>
-			<label>Search<input bind:value={search} oninput={() => void loadAssets()} /></label><label
-				>Kind<select bind:value={kind} onchange={() => void loadAssets()}
-					><option value="">All kinds</option><option value="map">Maps</option><option value="token"
-						>Tokens</option
-					><option value="effect">Spell effects</option><option value="prop">Props</option></select
-				></label
-			><label class="check"><input type="checkbox" bind:checked={favoritesOnly} /> Favorites</label
-			>{#each filterAssets(assets, search, kind, favoritesOnly) as asset (asset.id)}<div class="asset">
-					<img src={asset.image_url} alt="" />
-					<div>
-						<b>{asset.name}</b><small>{asset.kind} · {asset.visibility}</small><button
-							onclick={() => use(asset)}>{asset.kind === 'map' ? 'Use map' : 'Place'}</button
-						><button onclick={() => void favorite(asset)}>{asset.favorite ? 'Unfavorite' : 'Favorite'}</button
-						>{#if asset.can_delete}<button onclick={() => void removeAsset(asset)}>Remove</button>{/if}
+							<button
+								class="list"
+								aria-pressed={selectedFogId === item.id}
+								onclick={() => {
+									setSelectFogMode(false);
+									selectFog(item.id);
+								}}>{fogLabel(item, i)}</button
+							><button
+								class="icon"
+								aria-label="Delete {fogLabel(item, i)}"
+								data-tip="Delete"
+								onclick={() => send('fog.remove', { id: item.id })}
+								><Trash2 size={16} aria-hidden="true" /></button
+							>
+						</div>{:else}<p class="empty">No fog shapes yet. Use the Fog tool to add one.</p>{/each}
+					<h3>Walls</h3>
+					{#each walls as wall, i (wall.id)}<div class="row">
+							<span class="list">Wall {i + 1}</span><button
+								class="icon"
+								aria-label="Remove wall"
+								data-tip="Remove"
+								onclick={() => send('wall.remove', { id: wall.id })}
+								><Trash2 size={16} aria-hidden="true" /></button
+							>
+						</div>{:else}<p class="empty">No walls yet. Use the Walls tool to draw one.</p>{/each}
+				</section>{/if}
+			{#if active === 'tokens'}<section aria-label="Tokens">
+					<h2>Tokens</h2>
+					<p class="hint">Drag a token onto the map. Press one to add it near the center.</p>
+					<label>Name (optional)<input bind:value={tokenName} placeholder="Preset name" /></label>
+					<TokenPresets {presets} {tokens} bind:name={tokenName} />
+					<h3>On the map</h3>
+					<ul class="placed" aria-label="Tokens on the map">
+						{#each tokens as token (token.id)}<li>
+								<button
+									class="list"
+									aria-pressed={selectedId === token.id}
+									onclick={() => centerToken(token.id)}
+									><span class="token-name">{token.name}</span>{#if token.hidden}<small>hidden</small
+										>{/if}</button
+								>
+							</li>{:else}<li class="empty">No tokens yet.</li>{/each}
+					</ul>
+					{#if selectedToken}<label
+							>Selected token size (squares)<input
+								type="number"
+								min="1"
+								step="1"
+								value={selectedToken.size ?? 1}
+								onchange={(e) =>
+									send('token.update', { id: selectedToken.id, size: e.currentTarget.valueAsNumber })}
+							/></label
+						>{/if}
+				</section>{/if}
+			{#if active === 'assets'}<section aria-label="Asset library">
+					<h2>Asset library</h2>
+					<div class="pair">
+						<label>Search<input bind:value={search} oninput={() => void loadAssets()} /></label><label
+							>Kind<select bind:value={kind} onchange={() => void loadAssets()}
+								><option value="">All kinds</option><option value="map">Maps</option><option value="token"
+									>Tokens</option
+								><option value="effect">Spell effects</option><option value="prop">Props</option></select
+							></label
+						>
 					</div>
-				</div>{/each}
-			<h3>Upload</h3>
-			<label>Name<input bind:value={uploadName} /></label><label
-				>Kind<select bind:value={uploadKind}
-					><option value="map">Map</option><option value="token">Token</option><option value="effect"
-						>Spell effect</option
-					><option value="prop">Prop</option></select
-				></label
-			><label
-				>Image<input
-					type="file"
-					accept="image/png,image/jpeg,image/webp"
-					onchange={(e) => (file = e.currentTarget.files?.[0] ?? null)}
-				/></label
-			><label class="check"><input type="checkbox" bind:checked={privateUpload} /> Private to me</label
-			><button onclick={() => void upload()}><Plus size={16} /> Upload</button>
-			<h3>Placed</h3>
-			{#each placements as item (item.id)}<div class="row">
-					<button
-						class="list"
-						aria-pressed={selectedPlacementId === item.id}
-						onclick={() => (selectedPlacementId = item.id)}>{item.kind}</button
-					><button aria-label="Remove placement" onclick={() => send('asset.remove', { id: item.id })}
-						><Trash2 size={16} /></button
+					<label class="check"><input type="checkbox" bind:checked={favoritesOnly} /> Favorites only</label>
+					{#each filterAssets(assets, search, kind, favoritesOnly) as asset (asset.id)}<div class="asset">
+							<img src={asset.image_url} alt="" />
+							<div>
+								<b>{asset.name}</b><small>{asset.kind} · {asset.visibility}</small>
+								<div class="actions">
+									<button onclick={() => use(asset)}>{asset.kind === 'map' ? 'Use map' : 'Place'}</button
+									><button onclick={() => void favorite(asset)}
+										>{asset.favorite ? 'Unfavorite' : 'Favorite'}</button
+									>{#if asset.can_delete}<button onclick={() => void removeAsset(asset)}>Remove</button>{/if}
+								</div>
+							</div>
+						</div>{:else}<p class="empty">No assets match.</p>{/each}
+					<h3>Upload</h3>
+					<div class="pair">
+						<label>Name<input bind:value={uploadName} /></label><label
+							>Kind<select bind:value={uploadKind}
+								><option value="map">Map</option><option value="token">Token</option><option value="effect"
+									>Spell effect</option
+								><option value="prop">Prop</option></select
+							></label
+						>
+					</div>
+					<label
+						>Image<input
+							type="file"
+							accept="image/png,image/jpeg,image/webp"
+							onchange={(e) => (file = e.currentTarget.files?.[0] ?? null)}
+						/></label
+					><label class="check"><input type="checkbox" bind:checked={privateUpload} /> Private to me</label
+					><button class="primary" onclick={() => void upload()}
+						><Plus size={16} aria-hidden="true" /> Upload</button
 					>
-				</div>{/each}{#if selectedPlacement}<label
-					>Selected placement size (squares)<input
-						type="number"
-						min="1"
-						step="1"
-						value={selectedPlacement.size}
-						onchange={(e) =>
-							send('asset.update', { id: selectedPlacement.id, size: e.currentTarget.valueAsNumber })}
-					/></label
-				>{/if}
-		</section>{/if}
-	{#if active === 'map'}<section aria-label="Map">
-			<h2>Map</h2>
-			{#if map}<label class="check"
-					><input
-						type="checkbox"
-						checked={map.gridVisible !== false}
-						onchange={(e) => send('map.settings', { gridVisible: e.currentTarget.checked })}
-					/>Show grid</label
-				><label class="check"
-					><input
-						type="checkbox"
-						checked={map.snap !== false}
-						onchange={(e) => send('map.settings', { snap: e.currentTarget.checked })}
-					/>Snap positions</label
-				><label
-					>Current spacing (pixels)<input
-						type="number"
-						min="1"
-						step="1"
-						value={map.grid || 70}
-						onchange={(e) => send('map.settings', { grid: e.currentTarget.valueAsNumber })}
-					/></label
-				><button onclick={() => (aligning = 'live')}>Align grid</button>{/if}{#if showConfirm}<div
-					class="confirm"
-					role="alertdialog"
-					aria-label="Confirm map change"
-				>
-					<p>Changing the map clears fog, walls, explored areas, and drawings. Tokens stay.</p>
-					<button
-						onclick={() => {
-							showConfirm = false;
-						}}>Cancel</button
-					><button onclick={applyMap}>Change map</button>
-				</div>{/if}
-			<div class="images">
-				{#each maps as src (src)}<button
-						aria-label="Choose {src.split('/').at(-1)}"
-						aria-pressed={mapURL === src}
-						onclick={() => {
-							pickMap(src);
-							void previewMap();
-						}}><img {src} alt="" /></button
-					>{/each}
-			</div>
-			<button disabled={uploading} onclick={() => mapFile?.click()}
-				>{uploading ? 'Uploading…' : 'Upload map'}</button
-			><input
-				bind:this={mapFile}
-				class="hidden"
-				type="file"
-				accept="image/png,image/jpeg,image/webp"
-				aria-label="Map image file"
-				onchange={(e) => {
-					const picked = e.currentTarget.files?.[0];
-					e.currentTarget.value = '';
-					if (picked) void uploadMap(picked);
-				}}
-			/><label
-				>Map URL<input
-					bind:value={mapURL}
-					oninput={() => {
-						mapAsset = null;
-						gridOffsetX = 0;
-						gridOffsetY = 0;
-						void previewMap();
-					}}
-				/></label
-			><label
-				>Grid size<input type="number" min="1" bind:value={grid} oninput={() => void previewMap()} /></label
-			><label
-				>Feet per grid square<input
-					type="number"
-					min="0.01"
-					step="0.01"
-					bind:value={feetPerGrid}
-					oninput={() => (feetDirty = true)}
-				/></label
-			><button disabled={!previewData || previewData.url !== mapURL} onclick={() => (aligning = 'new')}
-				>Align grid</button
-			><button onclick={applyMap}>Apply map</button>
-		</section>{/if}
-	{#if notice}<small role="status">{notice}</small>{/if}
+					<h3>Placed</h3>
+					{#each placements as item (item.id)}<div class="row">
+							<button
+								class="list"
+								aria-pressed={selectedPlacementId === item.id}
+								onclick={() => (selectedPlacementId = item.id)}>{item.kind}</button
+							><button
+								class="icon"
+								aria-label="Remove placement"
+								data-tip="Remove"
+								onclick={() => send('asset.remove', { id: item.id })}
+								><Trash2 size={16} aria-hidden="true" /></button
+							>
+						</div>{:else}<p class="empty">Nothing placed yet.</p>{/each}{#if selectedPlacement}<label
+							>Selected placement size (squares)<input
+								type="number"
+								min="1"
+								step="1"
+								value={selectedPlacement.size}
+								onchange={(e) =>
+									send('asset.update', { id: selectedPlacement.id, size: e.currentTarget.valueAsNumber })}
+							/></label
+						>{/if}
+				</section>{/if}
+			{#if active === 'map'}<section class="map" aria-label="Map">
+					<h2>Map</h2>
+					<p class="hint">Pick a map, upload one, or drop an image on the table.</p>
+					<div class="thumbs" role="group" aria-label="Maps">
+						{#each maps as src (src)}<button
+								class="thumb"
+								aria-label="Choose {src.split('/').at(-1)}"
+								aria-pressed={mapURL === src}
+								onclick={() => {
+									pickMap(src);
+									void previewMap();
+								}}><img {src} alt="" /></button
+							>{/each}<button class="thumb upload" disabled={uploading} onclick={() => mapFile?.click()}
+							><Upload size={18} aria-hidden="true" />{uploading ? 'Uploading…' : 'Upload map'}</button
+						>
+					</div>
+					<input
+						bind:this={mapFile}
+						class="hidden"
+						type="file"
+						accept="image/png,image/jpeg,image/webp"
+						aria-label="Map image file"
+						onchange={(e) => {
+							const picked = e.currentTarget.files?.[0];
+							e.currentTarget.value = '';
+							if (picked) void uploadMap(picked);
+						}}
+					/>
+					<label
+						><span class="with-icon"><Link size={14} aria-hidden="true" />Map URL</span><input
+							bind:value={mapURL}
+							oninput={() => {
+								mapAsset = null;
+								gridOffsetX = 0;
+								gridOffsetY = 0;
+								void previewMap();
+							}}
+						/></label
+					>
+					<div class="pair">
+						<label
+							>Grid size<input
+								type="number"
+								min="1"
+								bind:value={grid}
+								oninput={() => void previewMap()}
+							/></label
+						><label
+							>Feet per grid square<input
+								type="number"
+								min="0.01"
+								step="0.01"
+								bind:value={feetPerGrid}
+								oninput={() => (feetDirty = true)}
+							/></label
+						>
+					</div>
+					<button disabled={!previewData || previewData.url !== mapURL} onclick={() => (aligning = 'new')}
+						>Align grid</button
+					>
+					{#if map}<h3>Current map</h3>
+						<label class="check"
+							><input
+								type="checkbox"
+								checked={map.gridVisible !== false}
+								onchange={(e) => send('map.settings', { gridVisible: e.currentTarget.checked })}
+							/>Show grid</label
+						><label class="check"
+							><input
+								type="checkbox"
+								checked={map.snap !== false}
+								onchange={(e) => send('map.settings', { snap: e.currentTarget.checked })}
+							/>Snap positions</label
+						>
+						<div class="pair">
+							<label
+								>Grid spacing (px)<input
+									type="number"
+									min="1"
+									step="1"
+									value={map.grid || 70}
+									onchange={(e) => send('map.settings', { grid: e.currentTarget.valueAsNumber })}
+								/></label
+							><button onclick={() => (aligning = 'live')}>Align grid</button>
+						</div>{/if}
+					<div class="footer">
+						{#if showConfirm}<div class="confirm" role="alertdialog" aria-label="Confirm map change">
+								<p>Changing the map clears fog, walls, explored areas, and drawings. Tokens stay.</p>
+								<div class="actions">
+									<button
+										onclick={() => {
+											showConfirm = false;
+										}}>Cancel</button
+									><button class="danger" onclick={applyMap}>Change map</button>
+								</div>
+							</div>{:else}<button class="primary" onclick={applyMap}>Apply map</button>{/if}
+					</div>
+				</section>{/if}
+		</TablePanel>{/if}
 	{#if aligning === 'live' && map}<GridAlign
 			url={map.url}
 			width={map.width}
@@ -503,92 +554,89 @@
 		min-height: 0;
 		align-items: flex-start;
 		pointer-events: none;
-		color: var(--ink);
-		font: 14px system-ui;
 	}
-	.rail > * {
+	.rail > :global(*) {
 		pointer-events: auto;
-	}
-	.images img {
-		max-width: 100%;
 	}
 	section {
 		display: grid;
-		gap: 6px;
-		padding: 8px;
-		border: 1px solid var(--line);
-		border-radius: 12px;
-		background: var(--paper-raised);
-		box-shadow: var(--shadow);
+		gap: var(--space-2);
+	}
+	h2 + h3 {
+		margin-block-start: 0;
+	}
+	.hint,
+	.empty {
+		margin: 0;
+		color: var(--ink-muted);
 	}
 	.rail button {
-		min-width: 44px;
-		min-height: 44px;
-		border: 1px solid var(--line);
-		border-radius: 8px;
-		background: var(--paper);
-		color: var(--ink);
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 5px;
+		gap: var(--space-1);
+		min-width: var(--table-control-size);
+		min-height: var(--table-control-size);
 		padding: 0 var(--space-2);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-md);
+		background: var(--paper-highlight);
+		color: var(--ink);
 		cursor: pointer;
 	}
 	.rail button:hover:not(:disabled) {
 		background: var(--paper-deep);
 	}
+	.rail button:disabled {
+		cursor: not-allowed;
+		opacity: 0.5;
+	}
 	.rail button[aria-pressed='true'] {
+		border-color: var(--accent);
 		background: var(--accent);
 		color: var(--on-accent);
 	}
-	section {
-		width: 270px;
-		max-height: 100%;
-		min-height: 120px;
-		overflow: auto;
+	.rail button.primary {
+		border-color: var(--accent);
+		background: var(--accent);
+		color: var(--on-accent);
+		font-weight: 600;
 	}
-	h2,
-	h3 {
-		margin: 4px;
+	.rail button.primary:hover:not(:disabled) {
+		background: var(--accent-hover);
 	}
-	.empty {
-		margin: 0 4px;
+	.rail button.danger {
+		border-color: var(--danger);
+		background: var(--danger);
+		color: var(--on-accent);
+		font-weight: 600;
+	}
+	.rail button.icon {
+		flex: none;
+		padding: 0;
+		border-color: transparent;
+		background: transparent;
 		color: var(--ink-muted);
+	}
+	.rail button.icon:hover {
+		color: var(--ink);
 	}
 	.row {
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: var(--space-1);
 	}
-	.row button {
+	.row .list {
 		flex: 1;
+		min-width: 0;
 	}
-	.rail label {
-		display: grid;
-		gap: 4px;
-	}
-	.rail input,
-	.rail select {
-		min-height: 38px;
-		padding: 5px;
-	}
-	.rail label.check {
-		display: flex;
-		align-items: center;
-	}
-	.check input {
-		min-height: auto;
-	}
-	.hidden {
-		display: none;
+	span.list {
+		padding-inline: var(--space-2);
 	}
 	.list {
 		justify-content: flex-start !important;
 	}
 	.hint {
-		margin: 0 4px;
-		color: var(--ink-muted);
 		font-size: var(--text-xs);
 	}
 	.placed {
@@ -613,30 +661,124 @@
 		color: inherit;
 		opacity: 0.75;
 	}
+	.rail label {
+		display: grid;
+		gap: var(--space-1);
+		min-width: 0;
+		color: var(--ink-muted);
+		font-size: var(--text-xs);
+	}
+	.rail input:not([type='checkbox']),
+	.rail select {
+		min-height: var(--table-control-size);
+		min-width: 0;
+		padding: 0 var(--space-2);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-md);
+		background: var(--paper);
+		color: var(--ink);
+		font: 400 var(--text-sm) system-ui;
+	}
+	.rail input[type='file'] {
+		padding: var(--space-1);
+	}
+	.rail label.check {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		color: var(--ink);
+		font-size: var(--text-sm);
+	}
+	.check input {
+		accent-color: var(--accent);
+	}
+	.pair {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: end;
+		gap: var(--space-2);
+	}
+	.with-icon {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+	.hidden {
+		display: none;
+	}
+	.thumbs {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--space-1);
+	}
+	.rail .thumb {
+		aspect-ratio: 4 / 3;
+		padding: 0;
+		overflow: hidden;
+	}
+	.thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.rail .thumb[aria-pressed='true'] {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.rail .upload {
+		flex-direction: column;
+		padding: var(--space-1);
+		border-style: dashed;
+		background: transparent;
+		color: var(--ink-muted);
+		font-size: var(--text-xs);
+		text-align: center;
+	}
+	/* The apply button stays in view while the settings scroll. */
+	.footer {
+		position: sticky;
+		bottom: calc(-1 * var(--space-3));
+		display: grid;
+		margin: 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3));
+		padding: var(--space-2) var(--space-3) var(--space-3);
+		border-top: 1px solid var(--line);
+		background: var(--surface-table-raised);
+	}
+	.confirm {
+		display: grid;
+		gap: var(--space-2);
+	}
+	.confirm p {
+		margin: 0;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+	}
 	.asset {
 		display: flex;
-		gap: 8px;
+		gap: var(--space-2);
 		align-items: center;
+		padding-block: var(--space-2);
 		border-top: 1px solid var(--line);
-		padding: 6px;
 	}
 	.asset img {
-		width: 56px;
-		height: 50px;
+		flex: none;
+		width: 3.5rem;
+		height: 3.5rem;
 		object-fit: contain;
 	}
-	.asset div {
+	.asset > div {
 		display: grid;
-		gap: 3px;
+		gap: var(--space-1);
+		min-width: 0;
 	}
 	.asset small {
-		opacity: 0.7;
+		color: var(--ink-muted);
 	}
-	@media (max-width: 600px) {
-		section {
-			width: min(86vw, 340px);
-			max-height: 50vh;
-			min-height: 0;
-		}
+	.asset .actions button {
+		min-height: 2rem;
+		font-size: var(--text-xs);
 	}
 </style>

@@ -10,7 +10,7 @@ Use a restrained fantasy parchment style. Keep the interface professional, reada
 
 - Account pages use light parchment by default, with a dark theme option. Both use `--paper`, `--paper-raised`, and `--paper-deep`.
 - The first visit follows the device color preference. The theme control saves a manual choice in local storage.
-- The table uses `--surface-table` and `--surface-table-raised` behind its parchment controls.
+- The table uses `--surface-table` and `--surface-table-raised`. Its controls use the `--table-*` tokens (see "Table layout").
 - Use `--ink` for text and `--ink-muted` for supporting text. Keep text contrast strong.
 - Use `--line` for separators and `--line-strong` for control borders.
 - Use `--accent` for primary actions and `--danger` for errors.
@@ -66,13 +66,14 @@ top center. DM panels open beside the tool bar on desktop and above it on
 phones. Everyone gets zoom and fit controls at the lower right. Keep the canvas interactive area full-screen and preserve its
 screen-reader token list and map-rendered status.
 
-The initiative tracker sits on the right in a parchment panel. Its native
-details summary shows the round and active combatant. Rows expand for combat
+The initiative tracker opens on the right from the Initiative button. It is
+closed by default. In combat a compact turn strip under the panel buttons
+shows the round and active combatant. Rows expand for combat
 controls, conditions, and token links. Players see their own editable entries
 when the campaign grants the `combat` permission. The active token has a gold
 ring, and a hovered tracker row highlights its linked token in green.
 
-A round gold dice button sits at the bottom left. It opens a parchment tool
+A round gold dice button sits at the bottom left. It opens a tool
 column beside it. Click a die icon to add one to the pool. The count sits at
 the icon's top right. A − button at its top left removes one, and right-click
 does the same. Below the dice are icon tools: modifier and advantage (a
@@ -84,7 +85,7 @@ lists rolls newest first with roller, time ago, expression, faces, total, and a
 private marker. The roller's own rows have "Roll again". Older rolls load on
 scroll. On phones the flyouts open as sheets across the table. Dice roll in
 a full-screen canvas with pointer events off. The canvas fades after a few
-seconds, and `prefers-reduced-motion` skips it. When the dice rest, a parchment
+seconds, and `prefers-reduced-motion` skips it. When the dice rest, a
 result card shows top center: roller, expression, faces, total, and a Natural 20
 or Natural 1 tag. A crit uses a double border and a fumble a dashed border, so
 color is not the only cue. Click the card to dismiss it. Kept dice are
@@ -97,26 +98,33 @@ The DM drags a token tile from the Tokens panel onto the map. A ghost follows th
 
 ## Table layout
 
-`lib/table/TableLayout.svelte` owns placement on the table page. It is a CSS grid over the map. Each panel renders into one named region snippet.
+`lib/table/TableLayout.svelte` owns placement on the table page. It is a CSS grid over the map. Each panel renders into one named region snippet. The map is the product. Chrome stays thin, at the edges, and closed by default.
 
 | Region | Panel |
 |---|---|
-| `map` (back layer) | `MapCanvas` and the empty-map hint |
-| `topLeft` | Header (back link, status, Feedback) |
-| `topCenter` | `ToolOptions`: the mode groups and settings of the active tool |
-| `rail` | `ToolBar` for every role, then the DM `Rail` panels (Tokens, Asset library, Map, Scenes, Shapes) beside it. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
-| `topRight` | `TopRightTabs`: Initiative, Chat (unread badge), and Token (DM, when a token is selected) |
-| `bottomLeft` | `DiceDock`. The tool column and flyouts are popovers beside the dice button. |
-| `bottomCenter` | `DrawPanel` (drawings list) |
+| `map` (back layer) | `MapCanvas` and the empty-map card. A pointer down on this layer calls `onmapdown`. |
+| `topLeft` | `HeaderChip`: back link, campaign and scene, connection dot, More menu (Send feedback) |
+| `topCenter` | `ToolOptions` for the active tool, the drawings list (`DrawPanel`) when its toggle is on, then `Toasts` |
+| `rail` | `ToolBar` for every role, then the open DM panel (`Rail`: Tokens, Asset library, Map, Scenes, Shapes) beside it. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
+| `topRight` | `PanelButtons`: Initiative, Chat (unread badge), and Edit token (DM, when a token is selected) |
+| `side` | `TurnStrip` in combat, then the open right panel: Initiative, Chat, or `TokenMenu` |
+| `bottomLeft` | `DiceDock`. The dice tray and flyouts are popovers beside the dice button. |
 | `bottomRight` | Zoom controls |
 | `overlay` (front layer) | `DiceOverlay`: dice canvas and roll banner. It ignores pointer events except the banner. |
 
-- A region stacks its panels with a gap. Panels never overlap by position. Popovers (dice tray, rail drawers) may cover other regions.
+- One panel per side. The left side holds one DM panel or the dice tray. The right side holds Initiative, Chat, or the token menu. Opening a panel closes the other panel on the same side.
+- Escape closes the open panel and returns focus to the button that opened it. A pointer down on the map closes both sides. The token menu closes when the selection clears.
+- Keys: `I` toggles Initiative, `C` toggles Chat. Tool keys are in `tools.ts`.
+- Every table panel uses `TablePanel.svelte`: the shared box, a scrolling body, and a close button. The first `h2` in the body is the title.
+- Confirmations and server errors are toasts (`toast()` in `toast.svelte.ts`). A panel does not keep its own status line. Errors stay longer and have a dismiss button.
+- Icon buttons opt in to the shared tooltip with `data-tip="Name (key)"` and `data-tip-side`. Keep the `aria-label` on the button. The tooltip is visual only.
+- The table root has `data-surface="table"`. It maps the shared tokens (`--ink`, `--paper`, `--line`, `--accent`, and others) to the table tokens, so shared components such as `Button` match the table.
+- A region stacks its panels with a gap. Panels never overlap by position. Popovers (dice tray, DM panels) may cover other regions.
 - Do not use `position: absolute` or pixel offsets on a panel. `npm run lint` rejects them.
-- Z-index tokens: `--z-panel` for regions, `--z-popover` for the rail and dice regions, `--z-dice` for the overlay, `--z-banner`, `--z-chrome`.
+- Z-index tokens: `--z-panel` for regions, `--z-popover` for the rail and dice regions, `--z-dice` for the overlay, `--z-banner`, `--z-toast` for the top centre, `--z-chrome`.
 - `--gutter` sets the outer padding and the gap between regions: 18px on desktop, 8px on phones.
-- On desktop, `topCenter` spans the first two rows and `rail` spans the left and center columns. Tall tool options do not move the tool bar, and an open DM panel does not widen the left column.
-- On phones (600px and less) the header spans the top row. Tool options get the next row. The tool bar is a horizontal row that scrolls sideways, with DM panels above it. The draw panel gets its own row above the dice button and zoom.
+- On desktop, `topCenter` spans the first two rows and `rail` spans the left and center columns. Tall tool options do not move the tool bar, and an open DM panel does not widen the left column. On a short screen the tool bar uses `--table-control-compact`.
+- On phones (600px and less) the header and panel buttons share the top row. Tool options and toasts get the next row. Only one panel is open at a time. It is a sheet (`--table-sheet-height`) above the tool bar. The tool bar is a horizontal row that scrolls sideways, with a fade at the edge that has more.
 - A new table panel goes into a region snippet in the table page. Add a region to `TableLayout` only when no region fits.
 
 ## Review

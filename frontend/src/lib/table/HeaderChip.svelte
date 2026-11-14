@@ -1,0 +1,201 @@
+<script lang="ts">
+	import { ArrowLeft, Ellipsis, MessageSquareText } from '@lucide/svelte';
+
+	// The table header: back, campaign and scene, connection, and a small menu.
+	let {
+		campaign,
+		scene = '',
+		connected,
+		started = true
+	}: {
+		campaign: { id: string; name: string };
+		scene?: string;
+		connected: boolean;
+		/** False until the first connection, so the label says Connecting, not Reconnecting. */
+		started?: boolean;
+	} = $props();
+	let menuOpen = $state(false);
+	let menu = $state<HTMLElement>();
+	let more = $state<HTMLButtonElement>();
+
+	function closeMenu(restore: boolean) {
+		menuOpen = false;
+		if (restore) more?.focus();
+	}
+</script>
+
+<svelte:document
+	onpointerdown={(e) => {
+		if (menuOpen && !menu?.contains(e.target as Node) && !more?.contains(e.target as Node)) closeMenu(false);
+	}}
+	onkeydown={(e) => {
+		if (menuOpen && e.key === 'Escape') {
+			e.stopPropagation();
+			closeMenu(true);
+		}
+	}}
+/>
+
+<header class="chip">
+	<a
+		class="icon"
+		href="/campaigns/{campaign.id}/"
+		aria-label="Back to {campaign.name}"
+		data-tip="Back to campaign"
+		data-tip-side="bottom"><ArrowLeft size={18} aria-hidden="true" /></a
+	>
+	<div class="names">
+		<span class="campaign">{campaign.name}</span>
+		{#if scene}<span class="scene">{scene}</span>{/if}
+	</div>
+	<span class={['status', { live: connected }]} role="status">
+		<i class="dot" aria-hidden="true"></i>
+		{#if connected}<span class="sr-only">Connected</span>{:else}{started
+				? 'Reconnecting…'
+				: 'Connecting…'}{/if}
+	</span>
+	<div class="more">
+		<button
+			bind:this={more}
+			type="button"
+			class="icon"
+			aria-label="More"
+			aria-haspopup="menu"
+			aria-expanded={menuOpen}
+			aria-controls="table-menu"
+			data-tip="More"
+			onclick={() => (menuOpen = !menuOpen)}><Ellipsis size={18} aria-hidden="true" /></button
+		>
+		{#if menuOpen}
+			<div id="table-menu" class="menu" role="menu" aria-label="More" bind:this={menu}>
+				<button
+					type="button"
+					role="menuitem"
+					{@attach (el) => el.focus()}
+					onclick={() => {
+						closeMenu(true);
+						window.dispatchEvent(new Event('table-feedback'));
+					}}><MessageSquareText size={16} aria-hidden="true" />Send feedback</button
+				>
+			</div>
+		{/if}
+	</div>
+</header>
+
+<style>
+	.chip {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		max-width: min(24rem, 100%);
+		min-height: calc(var(--table-control-size) + 2 * var(--space-1));
+		padding: var(--space-1);
+		padding-inline-end: var(--space-1);
+		border: 1px solid var(--surface-table-line);
+		border-radius: var(--radius-lg);
+		background: var(--table-panel);
+		backdrop-filter: var(--table-blur);
+		box-shadow: var(--table-shadow);
+	}
+	.icon {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: var(--table-control-size);
+		height: var(--table-control-size);
+		border-radius: var(--radius-md);
+		color: var(--table-ink);
+	}
+	.icon:hover,
+	.icon[aria-expanded='true'] {
+		background: var(--table-control);
+		color: var(--table-ink);
+	}
+	.names {
+		display: grid;
+		min-width: 0;
+		padding-inline: var(--space-1);
+		line-height: 1.2;
+	}
+	.campaign,
+	.scene {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.campaign {
+		font: 600 var(--text-sm) / 1.2 system-ui;
+	}
+	.scene {
+		color: var(--table-ink-muted);
+		font-size: var(--text-xs);
+	}
+	.status {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		flex: none;
+		padding-inline: var(--space-1);
+		color: var(--table-warning);
+		font-size: var(--text-xs);
+		white-space: nowrap;
+	}
+	.dot {
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 50%;
+		background: var(--table-warning);
+	}
+	.live .dot {
+		background: var(--table-success);
+	}
+	.more {
+		position: relative;
+		flex: none;
+	}
+	.menu {
+		position: absolute;
+		inset-inline-start: 0;
+		top: calc(100% + var(--space-2));
+		z-index: var(--z-chrome);
+		display: grid;
+		min-width: 12rem;
+		padding: var(--space-1);
+		border: 1px solid var(--surface-table-line);
+		border-radius: var(--radius-md);
+		background: var(--surface-table-raised);
+		box-shadow: var(--table-shadow);
+	}
+	[role='menuitem'] {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--table-control-size);
+		padding: 0 var(--space-2);
+		border-radius: var(--radius-sm);
+		color: var(--table-ink);
+		text-align: start;
+	}
+	[role='menuitem']:hover {
+		background: var(--table-control);
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.status:not(.live) .dot {
+			animation: pulse 1.2s ease-in-out infinite;
+		}
+		@keyframes pulse {
+			50% {
+				opacity: 0.3;
+			}
+		}
+	}
+</style>

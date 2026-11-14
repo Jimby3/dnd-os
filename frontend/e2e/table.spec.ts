@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { openPanel } from './panels';
+import { openPanel, openSide } from './panels';
 
 const email = `task302-${randomUUID()}@example.invalid`;
 const playerEmail = `player-${randomUUID()}@example.invalid`;
@@ -129,7 +129,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await scenes.getByRole('button', { name: 'Delete scene' }).click();
 	await expect(scenes.getByRole('button', { name: /Second room/ })).toHaveCount(0);
 	await dm.getByRole('button', { name: 'Scenes', exact: true }).click();
-	await dm.getByRole('main').getByRole('button', { name: 'Feedback' }).click();
+	await dm.getByRole('button', { name: 'More', exact: true }).click();
+	await dm.getByRole('menuitem', { name: 'Send feedback' }).click();
 	await expect(dm.getByRole('dialog', { name: 'Send feedback' })).toBeVisible();
 	await dm.getByRole('button', { name: 'Close feedback' }).click();
 	await openPanel(dm, 'Map');
@@ -155,6 +156,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByLabel('Name (optional)').fill('Hero');
 	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
 	await expect(dm.getByText(/Hero at/)).toBeVisible();
+	await dm.keyboard.press('Escape');
 	await dm.getByRole('button', { name: 'Fog', exact: true }).click();
 	await dm.getByRole('button', { name: 'Reveal', exact: true }).click();
 	await dm.getByRole('button', { name: 'Fit map' }).click();
@@ -173,6 +175,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(player.getByText(/Hero at/)).toBeVisible();
 	await dm.getByRole('button', { name: 'Move', exact: true }).click();
 	await dm.mouse.click(mapOriginX + 735 * scale, mapOriginY + 455 * scale);
+	await dm.getByRole('button', { name: 'Edit Hero' }).click();
 	await expect(dm.getByRole('button', { name: 'Change image' })).toBeVisible();
 	await dm.getByLabel('New token name').fill('Rogue');
 	await dm.getByRole('button', { name: 'Rename' }).click();
@@ -199,6 +202,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.mouse.down();
 	await dm.mouse.move(mapOriginX + 820 * scale, mapOriginY + 420 * scale);
 	await dm.mouse.up();
+	// A map click closes the panel, so reopen it.
+	await openPanel(dm, 'Shapes');
 	await expect(dm.getByRole('button', { name: 'Hide rect 3', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(dm.getByRole('button', { name: 'Hide rect 3', exact: true })).toHaveCount(0);
@@ -211,9 +216,11 @@ test('DM and player share map and token changes, including hidden tokens', async
 	])
 		await dm.mouse.click(mapOriginX + x * scale, mapOriginY + y * scale);
 	await dm.keyboard.press('Enter');
+	await openPanel(dm, 'Shapes');
 	await expect(dm.getByRole('button', { name: 'Reveal polygon 3', exact: true })).toBeVisible();
 	await dm.getByRole('button', { name: 'Select fog' }).click();
 	await dm.mouse.click(mapOriginX + 520 * scale, mapOriginY + 310 * scale);
+	await openPanel(dm, 'Shapes');
 	await expect(dm.getByRole('button', { name: 'Reveal polygon 3', exact: true })).toHaveAttribute(
 		'aria-pressed',
 		'true'
@@ -384,6 +391,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	for (const page of [dm, player]) await closeDice(page);
 	await openPanel(dm, 'Tokens');
 	await dm.getByRole('button', { name: 'Rogue', exact: true }).click();
+	await openSide(dm, 'Edit Rogue');
 	await dm.getByRole('button', { name: 'Hide token' }).click();
 	await expect(player.getByText(/Rogue at/)).toHaveCount(0);
 	await openPanel(dm, 'Tokens');
@@ -406,6 +414,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await player.getByRole('button', { name: 'Text', exact: true }).click();
 	await player.getByLabel('Note text').fill('Trap here');
 	await player.mouse.click(startX, startY);
+	await dm.getByRole('button', { name: 'Text', exact: true }).click();
+	await dm.getByRole('button', { name: /^Drawings/ }).click();
 	await expect(dm.getByText('Note: Trap here')).toBeVisible();
 	await dm.getByRole('button', { name: /Remove text/ }).click();
 	await expect(player.getByText('Note: Trap here')).toHaveCount(0);
@@ -417,6 +427,9 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await player.mouse.up();
 	await expect(dm.getByText('Stroke 1')).toBeVisible();
 	await player.reload();
+	await expect(player.getByText('Connected')).toBeVisible({ timeout: 15000 });
+	await player.getByRole('button', { name: 'Draw', exact: true }).click();
+	await player.getByRole('button', { name: /^Drawings/ }).click();
 	await expect(player.getByText('Stroke 1')).toBeVisible({ timeout: 15000 });
 	await player.getByRole('button', { name: 'Move', exact: true }).click();
 	await openPanel(dm, 'Map');
@@ -444,7 +457,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByRole('button', { name: /^Rogue\s*hidden$/ })).toBeVisible();
 	const axeOpen = await new AxeBuilder({ page: dm }).analyze();
 	expect(axeOpen.violations).toEqual([]);
-	await dm.getByRole('tab', { name: 'Initiative' }).click();
+	await openSide(dm, 'Initiative');
+	await dm.getByRole('button', { name: 'Add combatant' }).click();
 	await dm.getByLabel('Combatant name').fill('Goblin');
 	await dm.getByLabel('Add initiative').fill('20');
 	await dm.getByRole('checkbox', { name: 'Hidden' }).check();
@@ -463,6 +477,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 			Buffer.compare(canvasBeforeLocate, await dm.locator('canvas:not(.dice-canvas)').screenshot())
 		)
 		.not.toBe(0);
+	await openSide(player, 'Initiative');
+	await player.getByRole('button', { name: 'Add combatant' }).click();
 	await player.getByLabel('Combatant name').fill('Player');
 	await player.getByLabel('Add initiative').fill('10');
 	await player.getByRole('button', { name: 'Add', exact: true }).click();
@@ -474,7 +490,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Start combat' }).click();
 	await expect(player.locator('p.turn')).toContainText('DM turn');
 	await dm.getByRole('button', { name: 'Next turn' }).click();
-	await expect(player.getByText('Your turn')).toBeVisible();
+	await expect(player.locator('p.turn')).toContainText('Your turn');
 	await player.getByRole('button', { name: 'End turn' }).click();
 	await expect(goblinRow.getByText('Poisoned · 1')).toBeVisible();
 	await dm.getByLabel('Initiative for Bandit').fill('5');
