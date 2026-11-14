@@ -40,7 +40,13 @@
 	);
 	let activePen = $derived<Pen>({
 		...pen,
-		tool: activeTool === 'draw' ? 'stroke' : activeTool === 'text' ? 'text' : 'off'
+		tool: !allowed('drawing')
+			? 'off'
+			: activeTool === 'draw'
+				? 'stroke'
+				: activeTool === 'text'
+					? 'text'
+					: 'off'
 	});
 	const setActive = (id: ToolId) => {
 		activeTool = id;
@@ -221,7 +227,7 @@
 			/>
 		{/snippet}
 		{#snippet bottomCenter()}
-			<DrawPanel drawings={room.drawings} {send} />
+			<DrawPanel drawings={room.drawings} {send} role={data.role} accountId={data.accountId} />
 		{/snippet}
 		{#snippet bottomRight()}
 			<nav class="view" aria-label="Map view">

@@ -1323,3 +1323,26 @@ func TestPointerConnectionsClearOnLeaveAndMapSet(t *testing.T) {
 	}
 	expectMessage(t, dm, "event")
 }
+
+func TestDrawingCapability(t *testing.T) {
+	if !(Perms{}).Allowed("p", CapDrawing) {
+		t.Fatal("drawing must be allowed by default")
+	}
+	r := NewWithRolls("c", Empty(), nil, Perms{Defaults: map[string]bool{CapDrawing: false}}, &memoryStore{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	note := json.RawMessage(`{"id":"n","kind":"text","color":"#f5f5f5","x":1,"y":2,"text":"hi"}`)
+	player := &Client{Role: Player, Account: "p", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	for _, c := range []*Client{player, dm} {
+		r.Join(c)
+		expectMessage(t, c, "snapshot")
+	}
+	r.Submit(player, Message{Type: "drawing.add", Payload: note})
+	if got := expectMessage(t, player, "error")["error"]; got != "permission denied: drawing" {
+		t.Fatalf("error=%v, want permission denied: drawing", got)
+	}
+	r.Submit(dm, Message{Type: "drawing.add", Payload: note})
+	expectMessage(t, dm, "event")
+}
