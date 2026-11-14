@@ -221,17 +221,18 @@
 		margin-bottom: var(--space-3);
 	}
 	.permission-row {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 10rem;
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-3);
+		justify-content: space-between;
+		gap: var(--space-1) var(--space-3);
 		padding: 0.45rem 0;
 	}
-	.permission-row select {
-		width: 100%;
+	.permission-row span {
+		flex: 1 1 9rem;
 	}
-	.permission-row input[type='checkbox'] {
-		justify-self: start;
+	.permission-row select {
+		flex: 0 1 12rem;
 	}
 	fieldset {
 		margin: var(--space-3) 0;
