@@ -95,7 +95,8 @@ Shapes. A
 tool the DM turned off stays visible with `aria-disabled`. Each tool has a
 letter key and each mode a digit key. The active tool's options show at the
 top center. DM panels open beside the tool bar on desktop and above it on
-phones. Everyone gets zoom and fit controls at the lower right. Keep the canvas interactive area full-screen and preserve its
+phones. Everyone gets zoom and fit controls at the lower right. Phones show
+only Fit, because pinch zooms. Keep the canvas interactive area full-screen and preserve its
 screen-reader token list and map-rendered status.
 
 Outside combat the table shows no initiative chrome. The DM gets one "Start
@@ -158,8 +159,9 @@ Both are anchored popovers: `position: fixed` with `left` and `top` set from JS,
 | `rail` | `ToolBar` for every role, then the open DM panel (`Rail`: Tokens, Asset library, Map, Scenes, Shapes) beside it. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
 | `topRight` | "Start combat" (DM, no combat), then `PanelButtons`: Chat (unread badge) and Edit token (DM, when a token is selected) |
 | `side` | `TurnStrip` in combat, then the open right panel: Initiative, Chat, or `TokenMenu` |
-| `bottomLeft` | `DiceDock`. The dice tray and flyouts are popovers beside the dice button. |
+| `bottomLeft` | `DiceDock`. The dice tray and flyouts are popovers beside the dice button. On phones the tray is a sheet and the bar opens it. |
 | `bottomRight` | Zoom controls |
+| `bottomBar` | `PhoneBar`, phones only. Hidden on desktop. |
 | At the item (outside the grid) | `SelectionBar` over the selected tokens and `ItemMenu` at the pointer. See "Selection and the item menu". |
 | `overlay` (front layer) | `DiceOverlay`: dice canvas and roll banner. It ignores pointer events except the banner. |
 
@@ -175,9 +177,13 @@ Both are anchored popovers: `position: fixed` with `left` and `top` set from JS,
 - Z-index tokens: `--z-panel` for regions, `--z-popover` for the rail and dice regions, `--z-dice` for the overlay, `--z-banner`, `--z-toast` for the top centre, `--z-chrome`.
 - `--gutter` sets the outer padding and the gap between regions: 18px on desktop, 8px on phones.
 - On desktop, `topCenter` spans the first two rows and `rail` spans the left and center columns. Tall tool options do not move the tool bar, and an open DM panel does not widen the left column. On a short screen the tool bar uses `--table-control-compact`.
-- On phones (600px and less) the header and panel buttons share the top row. Tool options and toasts get the next row. Only one panel is open at a time. It is a sheet (`--table-sheet-height`) above the tool bar. The tool bar is a horizontal row that scrolls sideways, with a fade at the edge that has more.
+- On phones (600px and less) the header has the top row. In combat the turn strip sits below it. Tool options and toasts get the next row. The map fills the screen.
+- A phone has one bottom bar (`PhoneBar.svelte`, `--table-bar-height` plus `--safe-bottom`) and no other panel buttons. It is a `toolbar` with arrow-key focus. Left to right: Tools (current tool icon), Dice, Chat (unread badge), Initiative (DM) or Turn (player) in combat, "Start combat" (DM, outside combat), and DM.
+- Each bar button opens one sheet (`--table-sheet-height`) above the bar. Another button replaces it. A second tap, the close button, Escape, a tap on the map, or a swipe down on the sheet handle closes it.
+- Sheets: Tools is the tool grid (`ToolBar layout="grid"`). Picking a tool closes it. Dice is the dice tray in a `TablePanel`; Roll closes it. DM is the open DM panel with a tab row (Tokens, Assets, Map, Scenes, Shapes) at the top. It remembers the last tab.
+- A panel title (the first `h2`) sticks to the top while the body scrolls. The close button sits on it and never covers content.
 - A new table panel goes into a region snippet in the table page. Add a region to `TableLayout` only when no region fits.
 
 ## Review
 
-Check at 1400px desktop width and 390px phone width. Confirm clear navigation, readable contrast, useful empty and error states, no horizontal overflow, and correct focus order.
+Check at 1400px desktop width and at 360, 390, and 430px phone widths. Confirm clear navigation, readable contrast, useful empty and error states, no horizontal overflow, and correct focus order.

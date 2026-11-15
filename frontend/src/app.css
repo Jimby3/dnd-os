@@ -88,7 +88,10 @@
 	/* The desktop tool bar on a short screen. */
 	--table-control-compact: 2.25rem;
 	--table-panel-width: 21rem;
-	--table-sheet-height: 52dvh;
+	--table-sheet-height: 70dvh;
+	/* The phone bottom bar, and the home-indicator inset below it. */
+	--table-bar-height: 3.5rem;
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
 	--table-tip-gap: 0.5rem;
 	/* A combatant portrait in the turn strip. */
 	--table-face-size: 1.75rem;

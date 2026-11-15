@@ -72,6 +72,7 @@
 		url: string;
 		promise: Promise<{ url: string; width: number; height: number } | null>;
 	} | null = null;
+	const tabs = { tokens: 'Tokens', assets: 'Assets', map: 'Map', scenes: 'Scenes', shapes: 'Shapes' };
 	const labels: Record<string, string> = {
 		tokens: 'Tokens',
 		assets: 'Asset library',
@@ -352,6 +353,12 @@
 
 <aside class="rail" aria-label="Dungeon master panels" hidden={!active}>
 	{#if active}<TablePanel label={labels[active] ?? active} id="panel-{active}" close={() => (active = null)}>
+			<!-- Phones switch DM panels here. Desktop uses the tool bar buttons. -->
+			<div class="tabs" role="group" aria-label="DM panels">
+				{#each Object.entries(tabs) as [id, name] (id)}
+					<button type="button" aria-pressed={active === id} onclick={() => (active = id)}>{name}</button>
+				{/each}
+			</div>
 			{#if active === 'scenes'}<Scenes campaignId={campaign} />{/if}
 			{#if active === 'shapes'}<section aria-label="Shapes">
 					<h2>Shapes</h2>
@@ -601,6 +608,34 @@
 	}
 	.rail > :global(*) {
 		pointer-events: auto;
+	}
+	.tabs {
+		display: none;
+	}
+	/* Sticky under the close button, like a panel title. */
+	@media (max-width: 600px) {
+		.tabs {
+			position: sticky;
+			top: calc(-1 * var(--space-3));
+			z-index: var(--z-panel);
+			display: flex;
+			gap: var(--space-1);
+			margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) var(--space-2);
+			padding: var(--space-1) calc(var(--tap) + var(--space-2)) var(--space-2) var(--space-2);
+			background: var(--table-panel);
+		}
+		.rail .tabs button {
+			flex: 1 1 0;
+			min-width: 0;
+			padding: 0;
+			background: none;
+			color: var(--ink-muted);
+			font-size: var(--text-xs);
+		}
+		.rail .tabs button[aria-pressed='true'] {
+			background: var(--control-active);
+			color: var(--ink);
+		}
 	}
 	section {
 		display: grid;

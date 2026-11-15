@@ -13,6 +13,7 @@
 	import TableLayout from '#lib/table/TableLayout.svelte';
 	import TablePanel from '#lib/table/TablePanel.svelte';
 	import PanelButtons from '#lib/table/PanelButtons.svelte';
+	import PhoneBar, { type Sheet } from '#lib/table/PhoneBar.svelte';
 	import HeaderChip from '#lib/table/HeaderChip.svelte';
 	import TurnStrip from '#lib/table/TurnStrip.svelte';
 	import Toasts from '#lib/table/Toasts.svelte';
@@ -99,13 +100,33 @@
 			? null
 			: right
 	);
+	// The DM panels share one phone sheet, which remembers the last tab.
+	const dmPanels = ['tokens', 'assets', 'map', 'scenes', 'shapes'];
+	let dmTab = $state('tokens');
+	let railPanel = $derived(left && dmPanels.includes(left) ? left : null);
 	function setLeft(id: string | null) {
 		left = id;
+		if (id && dmPanels.includes(id)) dmTab = id;
 		if (id && phone.current) right = null;
 	}
 	function setRight(id: string | null) {
 		right = id;
 		if (id && phone.current) left = null;
+	}
+	// The phone bar opens one sheet. Each sheet is a left or right panel.
+	let sheet = $derived<Sheet | null>(
+		shownRight === 'chat' || shownRight === 'initiative'
+			? shownRight
+			: left === 'tools' || left === 'dice'
+				? left
+				: railPanel
+					? 'dm'
+					: null
+	);
+	function setSheet(id: Sheet | null) {
+		if (!id) left = right = null;
+		else if (id === 'chat' || id === 'initiative') setRight(id);
+		else setLeft(id === 'dm' ? dmTab : id);
 	}
 	// Closing a panel from the keyboard returns focus to the button that opened it.
 	async function closeSide(side: 'left' | 'right') {
@@ -113,7 +134,10 @@
 		if (side === 'left') left = null;
 		else right = null;
 		await tick();
-		document.getElementById(`open-${id}`)?.focus();
+		(
+			document.getElementById(`open-${id}`) ??
+			document.getElementById(`bar-${id && dmPanels.includes(id) ? 'dm' : id}`)
+		)?.focus();
 	}
 	let chatVisible = $derived(shownRight === 'chat');
 	// Last chat message id the user saw. Undefined until the first snapshot.
@@ -319,6 +343,37 @@
 <svelte:head><title>{data.campaign?.name ?? 'Table'} · dnd-os</title></svelte:head>
 {#if data.error}<p role="alert">{data.error}</p>{:else}
 	<Tooltip />
+	{#snippet toolBar(layout: 'bar' | 'grid')}
+		<ToolBar
+			{layout}
+			role={data.role}
+			perms={room.perms}
+			bind:active={
+				() => activeTool,
+				(id) => {
+					setActive(id);
+					if (layout === 'grid') left = null;
+				}
+			}
+			bind:panel={() => railPanel, setLeft}
+			canUndo={history.canUndo}
+			canRedo={history.canRedo}
+			undo={history.undo}
+			redo={history.redo}
+		/>
+	{/snippet}
+	{#snippet turnStrip()}
+		<TurnStrip
+			combat={room.combat}
+			tokens={room.tokens}
+			role={data.role}
+			accountId={data.accountId}
+			canCombat={isDM || room.perms.combat !== false}
+			showStrip={shownRight !== 'initiative'}
+			open={() => setRight('initiative')}
+			{send}
+		/>
+	{/snippet}
 	<TableLayout
 		onmapdown={() => {
 			left = null;
@@ -389,20 +444,17 @@
 		{/snippet}
 		{#snippet rail()}
 			<div class="rail-row">
-				<ToolBar
-					role={data.role}
-					perms={room.perms}
-					bind:active={() => activeTool, setActive}
-					bind:panel={() => (left === 'dice' ? null : left), setLeft}
-					canUndo={history.canUndo}
-					canRedo={history.canRedo}
-					undo={history.undo}
-					redo={history.redo}
-				/>
+				{#if !phone.current}{@render toolBar('bar')}{:else if left === 'tools'}<TablePanel
+						label="Tools"
+						id="panel-tools"
+						close={() => closeSide('left')}
+						><div>
+							<h2>Tools</h2>
+							{@render toolBar('grid')}
+						</div></TablePanel
+					>{/if}
 				{#if isDM}<Rail
-						bind:active={
-							() => (left === 'dice' ? null : left), (id) => (id ? setLeft(id) : void closeSide('left'))
-						}
+						bind:active={() => railPanel, (id) => (id ? setLeft(id) : void closeSide('left'))}
 						campaign={data.campaign.id}
 						{send}
 						sendConfirmed={table.sendConfirmed}
@@ -427,32 +479,23 @@
 			</div>
 		{/snippet}
 		{#snippet topRight()}
-			<div class="top-right">
-				{#if isDM && !fighting}<button
-						type="button"
-						class="start"
-						aria-label="Start combat"
-						data-tip={table.selection.length
-							? 'Start combat with the selection'
-							: 'Start combat with every token'}
-						data-tip-side="bottom-end"
-						onclick={() => startCombat(table.selection)}
-						><Swords size={20} aria-hidden="true" /><span class="label">Start combat</span></button
-					>{/if}
-				<PanelButtons items={panelButtons} bind:active={() => shownRight, setRight} />
-			</div>
+			{#if phone.current}{@render turnStrip()}{:else}<div class="top-right">
+					{#if isDM && !fighting}<button
+							type="button"
+							class="start"
+							aria-label="Start combat"
+							data-tip={table.selection.length
+								? 'Start combat with the selection'
+								: 'Start combat with every token'}
+							data-tip-side="bottom-end"
+							onclick={() => startCombat(table.selection)}
+							><Swords size={20} aria-hidden="true" /><span class="label">Start combat</span></button
+						>{/if}
+					<PanelButtons items={panelButtons} bind:active={() => shownRight, setRight} />
+				</div>{/if}
 		{/snippet}
 		{#snippet side()}
-			<TurnStrip
-				combat={room.combat}
-				tokens={room.tokens}
-				role={data.role}
-				accountId={data.accountId}
-				canCombat={isDM || room.perms.combat !== false}
-				showStrip={shownRight !== 'initiative'}
-				open={() => setRight('initiative')}
-				{send}
-			/>
+			{#if !phone.current}{@render turnStrip()}{/if}
 			<TablePanel
 				label="Initiative"
 				id="panel-initiative"
@@ -511,7 +554,19 @@
 				role={data.role}
 				accountId={data.accountId}
 				{send}
+				sheet={phone.current}
 			/>
+		{/snippet}
+		{#snippet bottomBar()}
+			{#if phone.current}<PhoneBar
+					role={data.role}
+					tool={activeTool}
+					bind:sheet={() => sheet, setSheet}
+					{unread}
+					{fighting}
+					{dmTab}
+					startCombat={() => startCombat(table.selection)}
+				/>{/if}
 		{/snippet}
 		{#snippet bottomRight()}
 			<nav class="view" aria-label="Map view">
@@ -534,6 +589,7 @@
 					><span class="sep" aria-hidden="true"></span>{/if}
 				<button
 					type="button"
+					class="zoom"
 					aria-label="Zoom out"
 					data-tip="Zoom out"
 					data-tip-side="top"
@@ -548,6 +604,7 @@
 					><Scan size={18} aria-hidden="true" /></button
 				><button
 					type="button"
+					class="zoom"
 					aria-label="Zoom in"
 					data-tip="Zoom in"
 					data-tip-side="top"
@@ -658,6 +715,13 @@
 	.sep {
 		margin-block: var(--space-1);
 		border-inline-start: 1px solid var(--surface-table-line);
+	}
+	/* Phones pinch to zoom. Only Fit stays. */
+	@media (max-width: 600px) {
+		.view .zoom,
+		.sep {
+			display: none;
+		}
 	}
 	.rail-row {
 		display: flex;

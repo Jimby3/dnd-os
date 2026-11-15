@@ -15,6 +15,7 @@
 		side,
 		bottomLeft,
 		bottomRight,
+		bottomBar,
 		popovers,
 		onmapdown
 	}: {
@@ -27,6 +28,8 @@
 		side?: Region;
 		bottomLeft?: Region;
 		bottomRight?: Region;
+		/** The phone bottom bar. Desktop hides the region. */
+		bottomBar?: Region;
 		/** Fixed popovers, such as the selection bar. They render last, inside the landmark. */
 		popovers?: Region;
 		/** A pointer went down on the map, not on a panel. */
@@ -50,6 +53,7 @@
 	{#if side}<div class="region side">{@render side()}</div>{/if}
 	{#if bottomLeft}<div class="region bottom-left">{@render bottomLeft()}</div>{/if}
 	{#if bottomRight}<div class="region bottom-right">{@render bottomRight()}</div>{/if}
+	{#if bottomBar}<div class="region bottom-bar">{@render bottomBar()}</div>{/if}
 	{#if overlay}<div class="layer overlay">{@render overlay()}</div>{/if}
 	{@render popovers?.()}
 </main>
@@ -137,23 +141,39 @@
 		justify-content: end;
 		align-items: end;
 	}
-	/* Phones: header row, tool options, the map, then one bottom sheet above the tool bar. */
+	.bottom-bar {
+		display: none;
+	}
+	/* Phones: the header, the turn strip, tool options, the map, one sheet, then the bottom bar.
+	   The rail, side, and dice regions share the sheet cell. Only one of them holds a sheet. */
 	@media (max-width: 600px) {
 		.table {
 			grid-template:
-				'tl tl tr' auto
+				'tl tl tl' auto
+				'tr tr tr' auto
 				'tc tc tc' auto
-				'. . .' minmax(0, 1fr)
+				'. . br' minmax(0, 1fr)
 				'side side side' auto
-				'rail rail rail' auto
-				'bl . br' auto
+				'bar bar bar' auto
 				/ auto minmax(0, 1fr) auto;
+			padding-bottom: calc(var(--gutter) + var(--safe-bottom));
+		}
+		.top-left,
+		.top-right {
+			align-items: stretch;
 		}
 		.top-center {
 			grid-area: tc;
 		}
-		.side {
+		.rail,
+		.side,
+		.bottom-left {
+			grid-area: side;
 			align-items: stretch;
+		}
+		.bottom-bar {
+			grid-area: bar;
+			display: flex;
 		}
 	}
 </style>

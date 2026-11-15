@@ -1,6 +1,5 @@
-<script lang="ts">
+<script lang="ts" module>
 	import type { Component } from 'svelte';
-	import type { Attachment } from 'svelte/attachments';
 	import {
 		BrickWall,
 		Crosshair,
@@ -18,29 +17,9 @@
 		Undo2,
 		Users
 	} from '@lucide/svelte';
-	import { toolEnabled, tools, visibleTools, type ToolId } from './tools';
+	import type { ToolId } from './tools';
 
-	let {
-		role,
-		perms,
-		active = $bindable(),
-		panel = $bindable(),
-		canUndo,
-		canRedo,
-		undo,
-		redo
-	}: {
-		role: string;
-		perms: Record<string, boolean>;
-		active: ToolId;
-		panel: string | null;
-		canUndo: boolean;
-		canRedo: boolean;
-		undo: () => void;
-		redo: () => void;
-	} = $props();
-
-	const icons: Record<ToolId, Component> = {
+	export const toolIcons: Record<ToolId, Component> = {
 		move: MousePointer2,
 		pan: Hand,
 		fog: Eye,
@@ -50,6 +29,34 @@
 		pointer: Crosshair,
 		text: Type
 	};
+</script>
+
+<script lang="ts">
+	import { toolEnabled, tools, visibleTools } from './tools';
+
+	let {
+		role,
+		perms,
+		active = $bindable(),
+		panel = $bindable(),
+		canUndo,
+		canRedo,
+		undo,
+		redo,
+		layout = 'bar'
+	}: {
+		role: string;
+		perms: Record<string, boolean>;
+		active: ToolId;
+		panel: string | null;
+		canUndo: boolean;
+		canRedo: boolean;
+		undo: () => void;
+		redo: () => void;
+		/** 'grid' is the phone tools sheet: named tools, no DM panel buttons. */
+		layout?: 'bar' | 'grid';
+	} = $props();
+	let grid = $derived(layout === 'grid');
 	const panels = [
 		{ id: 'tokens', label: 'Tokens', icon: Users },
 		{ id: 'assets', label: 'Asset library', icon: Library },
@@ -63,23 +70,6 @@
 
 	const hint = (label: string, key: string, off: boolean) =>
 		off ? `${label} (${key.toUpperCase()}) is turned off by the DM` : `${label} (${key.toUpperCase()})`;
-
-	// On phones the bar scrolls sideways. A fade marks each side that has more tools.
-	let more = $state({ start: false, end: false });
-	const watchScroll: Attachment<HTMLElement> = (el) => {
-		const update = () => {
-			const max = el.scrollWidth - el.clientWidth;
-			more = { start: el.scrollLeft > 1, end: max > 1 && el.scrollLeft < max - 1 };
-		};
-		update();
-		const observer = new ResizeObserver(update);
-		observer.observe(el);
-		el.addEventListener('scroll', update, { passive: true });
-		return () => {
-			observer.disconnect();
-			el.removeEventListener('scroll', update);
-		};
-	};
 
 	// Arrow keys move focus between the bar's buttons.
 	function arrows(e: KeyboardEvent) {
@@ -95,7 +85,7 @@
 
 {#snippet toolButton(id: ToolId)}
 	{@const tool = tools.find((t) => t.id === id)!}
-	{@const Icon = icons[id]}
+	{@const Icon = toolIcons[id]}
 	{@const off = !toolEnabled(tool, role, perms)}
 	<button
 		type="button"
@@ -104,16 +94,16 @@
 		aria-disabled={off}
 		data-tip={hint(tool.label, tool.key, off)}
 		data-tip-side="right"
-		onclick={() => !off && (active = id)}><Icon /></button
+		onclick={() => !off && (active = id)}
+		><Icon />{#if grid}<span>{tool.label}</span>{/if}</button
 	>
 {/snippet}
 
 <div
-	class={['bar', { 'more-start': more.start, 'more-end': more.end }]}
-	{@attach watchScroll}
+	class={grid ? 'grid' : 'bar'}
 	role="toolbar"
 	aria-label="Table tools"
-	aria-orientation="vertical"
+	aria-orientation={grid ? undefined : 'vertical'}
 	tabindex="-1"
 	onkeydown={arrows}
 >
@@ -130,7 +120,8 @@
 		data-tip="Undo (Ctrl+Z)"
 		data-tip-side="right"
 		disabled={!canUndo}
-		onclick={undo}><Undo2 /></button
+		onclick={undo}
+		><Undo2 />{#if grid}<span>Undo</span>{/if}</button
 	>
 	<button
 		type="button"
@@ -138,9 +129,10 @@
 		data-tip="Redo (Ctrl+Shift+Z)"
 		data-tip-side="right"
 		disabled={!canRedo}
-		onclick={redo}><Redo2 /></button
+		onclick={redo}
+		><Redo2 />{#if grid}<span>Redo</span>{/if}</button
 	>
-	{#if role === 'dm'}
+	{#if role === 'dm' && !grid}
 		<hr />
 		{#each panels as p (p.id)}
 			<button
@@ -214,53 +206,36 @@
 		opacity: 0.35;
 		cursor: not-allowed;
 	}
+	/* The phone tools sheet: named tools in a grid. */
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+		gap: var(--space-1);
+	}
+	.grid .group {
+		display: contents;
+	}
+	.grid hr {
+		grid-column: 1 / -1;
+	}
+	.grid button {
+		flex-direction: column;
+		gap: var(--space-1);
+		width: auto;
+		height: auto;
+		min-height: calc(var(--tap) + var(--space-4));
+		padding: var(--space-1);
+		font: var(--weight-medium) var(--text-xs) / 1.2 var(--font);
+	}
 	/* Short desktop screens: smaller buttons, so the whole bar fits above the dice. */
 	@media (min-width: 601px) and (max-height: 940px) {
 		.bar,
 		.group {
 			gap: calc(var(--space-1) / 2);
 		}
-		button {
+		.bar button {
 			width: var(--table-control-compact);
 			height: var(--table-control-compact);
-		}
-	}
-	/* Phones: one row that scrolls sideways. A fade shows there is more. */
-	@media (max-width: 600px) {
-		.bar,
-		.group {
-			flex-direction: row;
-		}
-		.bar {
-			overflow-x: auto;
-			overscroll-behavior-x: contain;
-		}
-		.more-end {
-			mask-image: linear-gradient(to right, var(--table-ink) calc(100% - var(--space-6)), transparent);
-		}
-		.more-start {
-			mask-image: linear-gradient(to left, var(--table-ink) calc(100% - var(--space-6)), transparent);
-		}
-		.more-start.more-end {
-			mask-image: linear-gradient(
-				to right,
-				transparent,
-				var(--table-ink) var(--space-6),
-				var(--table-ink) calc(100% - var(--space-6)),
-				transparent
-			);
-		}
-		.group {
-			padding-top: 0;
-			padding-left: var(--space-1);
-			border-top: 0;
-			border-left: 1px solid var(--surface-table-line);
-		}
-		hr {
-			width: auto;
-			align-self: stretch;
-			border-top: 0;
-			border-left: 1px solid var(--surface-table-line);
 		}
 	}
 </style>
