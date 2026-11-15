@@ -1,5 +1,9 @@
 # WebSocket room protocol
 
+## Campaigns
+
+`POST /api/campaigns` accepts `{name}` from a logged-in account. The name is trimmed and must have 1 to 80 characters (400 otherwise). The account becomes owner and DM, and the server returns the campaign with 201. An account may own 10 campaigns. The 11th returns 409. No session returns 401.
+
 ## Scenes
 
 All scene endpoints require a session bearer token and campaign DM membership. Players cannot list or manage scenes.
