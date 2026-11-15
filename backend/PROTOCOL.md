@@ -55,8 +55,12 @@ Clients send JSON objects with `type` and `payload` fields:
 | --- | --- | --- |
 | `token.add` | `{id,name,x,y,size?,free?,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image`; see "Free placement" |
 | `token.move` | `{id,x,y}` | DM or player with `token.move`, visible token only |
-| `token.update` | `{id,name?,x?,y?,size?,hidden?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM |
-| `token.remove` | `{id}` | DM |
+| `token.update` | `{id,name?,x?,y?,size?,hidden?,locked?,conditions?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM; owner with `token.edit` for `name`, `size`, and `conditions` only |
+| `token.remove` | `{id}` | DM; owner with `token.create` |
+| `tokens.move` | `{moves:[{id,x,y}]}` | DM or player with `token.move`, visible tokens only; see "Token batches" |
+| `tokens.update` | `{updates:[<token.update payload>]}` | As `token.update`, for each item |
+| `tokens.remove` | `{ids:[id]}` | DM; owner with `token.create` |
+| `tokens.duplicate` | `{ids:[id]}` | DM; owner with `token.create` |
 | `fog.add` | `{id,mode,shape,points}` | DM |
 | `fog.clear` | `{}` | DM |
 | `fog.remove` | `{id}` | DM |
@@ -102,6 +106,18 @@ Visibility and exploration cells each cover 20 map pixels. Room state stores exp
 
 The API requires non-negative radii and max HP. Current HP must be between zero and max HP. Aura radius must be non-negative. Aura color must use `#RRGGBB`. Wall segments require distinct finite endpoints.
 
+## Token batches
+
+`tokens.move`, `tokens.update`, `tokens.remove`, and `tokens.duplicate` act on 1 to 200 tokens. The server checks every item. One failed item rejects the whole message and changes nothing. An accepted batch bumps the revision once and sends one event: `tokens.move {moves}` with the snapped positions, `tokens.update {updates}` with each item as `token.update` sends it, `tokens.remove {ids}`, or `tokens.duplicate {tokens}` with the full copies. Players get `view.set` instead, as for other token events.
+
+`tokens.duplicate` copies each token one grid cell right and down, clamped to the map. The copy gets a new server ID and a numbered name (`Goblin` becomes `Goblin 2`, `Goblin 2` becomes `Goblin 3`). It keeps the owner, `hidden`, stats, and conditions. It is never locked. A player's copy belongs to that player.
+
+`locked` tokens cannot move. `token.move`, `tokens.move`, and a `token.update` with `x` or `y` return `token is locked`, for the DM too. Only the DM sets `locked`.
+
+`conditions` is a list of 5e SRD condition names: `blinded`, `charmed`, `deafened`, `exhaustion`, `frightened`, `grappled`, `incapacitated`, `invisible`, `paralyzed`, `petrified`, `poisoned`, `prone`, `restrained`, `stunned`, `unconscious`. Unknown or repeated names return an error. Old tokens load with `locked:false` and `conditions:[]`. Token conditions have no duration. Combat entries keep their own timed conditions (`combat.conditions`).
+
+A player may change `name` (1 to 100 characters after trimming), `size`, and `conditions` on a visible token they own, with `token.edit`. With `token.create`, they may duplicate or remove it. Any other field, or a token they do not own, returns an error.
+
 ## Free placement
 
 `token.add` accepts an optional boolean `free`. Without it, the token lands at `x,y` after snapping, even on top of another token. With `free:true`, the server snaps `x,y`, then moves the token to the nearest position in whole grid steps where its footprint overlaps no other token, hidden tokens included, and fits on the map. A tie goes to the lower `x`, then the lower `y`. When no position is free, the token stays at the snapped `x,y`. A non-boolean `free` returns `invalid token`. The event payload holds the final position and does not contain `free`.
@@ -139,7 +155,7 @@ Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a5
 
 ## Player permissions
 
-The capability keys are `token.move`, `dice.roll`, `combat`, `map.measure`, `map.pointer`, `quest.status`, `chat`, `chat.private`, and `drawing`. Missing campaign defaults allow a capability.
+The capability keys are `token.move`, `token.edit`, `token.create`, `dice.roll`, `combat`, `map.measure`, `map.pointer`, `quest.status`, `chat`, `chat.private`, and `drawing`. Missing campaign defaults allow a capability.
 Player overrides take precedence over campaign defaults. DMs bypass these checks.
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
 Players cannot use `combat.move`, `combat.clear`, or `combat.turn` `start`, `prev`, or `end`.

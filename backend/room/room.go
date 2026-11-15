@@ -683,7 +683,7 @@ func (r *Room) visibleChat(account string) ([]ChatMessage, bool) {
 
 // changesView reports whether an event can change what a player sees through fog and walls.
 func changesView(t string) bool {
-	return stringsHas(t, "token.") || stringsHas(t, "wall.") || stringsHas(t, "asset.") || stringsHas(t, "fog.") || t == "map.set" || t == "map.settings"
+	return stringsHas(t, "token") || stringsHas(t, "wall.") || stringsHas(t, "asset.") || stringsHas(t, "fog.") || t == "map.set" || t == "map.settings"
 }
 
 func (r *Room) clearMeasurement(client *Client, clients map[*Client]bool) {
@@ -714,8 +714,12 @@ func pointerRateLimited(last, now time.Time) bool {
 }
 func capabilityFor(messageType string) string {
 	switch {
-	case messageType == CapTokenMove:
+	case messageType == CapTokenMove, messageType == "tokens.move":
 		return CapTokenMove
+	case messageType == "token.update", messageType == "tokens.update":
+		return CapTokenEdit
+	case messageType == "token.remove", messageType == "tokens.remove", messageType == "tokens.duplicate":
+		return CapTokenCreate
 	case messageType == CapDiceRoll:
 		return CapDiceRoll
 	case messageType == "measure.set":

@@ -56,6 +56,9 @@ type Token struct {
 	LightRadius    float64 `json:"lightRadius"`
 	VisionRadius   float64 `json:"visionRadius"`
 	Auras          []Aura  `json:"auras"`
+	Locked         bool    `json:"locked"`
+	// Conditions are 5e SRD condition names. Combat entries keep their own timed conditions.
+	Conditions []string `json:"conditions"`
 }
 
 func (t *Token) UnmarshalJSON(data []byte) error {
@@ -66,6 +69,9 @@ func (t *Token) UnmarshalJSON(data []byte) error {
 	}
 	if value.Auras == nil {
 		value.Auras = []Aura{}
+	}
+	if value.Conditions == nil {
+		value.Conditions = []string{}
 	}
 	*t = Token(value)
 	return nil
@@ -147,6 +153,23 @@ const (
 	maxStrokePoints = 500
 	maxNoteRunes    = 200
 )
+
+// conditions5e are the 15 SRD conditions a token can carry.
+var conditions5e = map[string]bool{"blinded": true, "charmed": true, "deafened": true, "exhaustion": true, "frightened": true, "grappled": true, "incapacitated": true, "invisible": true, "paralyzed": true, "petrified": true, "poisoned": true, "prone": true, "restrained": true, "stunned": true, "unconscious": true}
+
+func validConditions(list []string) bool {
+	seen := map[string]bool{}
+	for _, c := range list {
+		if !conditions5e[c] || seen[c] {
+			return false
+		}
+		seen[c] = true
+	}
+	return true
+}
+
+// maxBatch caps the tokens in one tokens.* message.
+const maxBatch = 200
 
 var drawColors = map[string]bool{"#f5f5f5": true, "#e5484d": true, "#f5a524": true, "#30a46c": true, "#3e63dd": true, "#8e4ec6": true}
 var drawWidths = map[float64]bool{2: true, 4: true, 8: true}
@@ -439,7 +462,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 		return Event{Type: "snapshot"}, nil
 	}
-	if role == Player && msg.Type != "token.move" && !stringsHas(msg.Type, "combat.") && !stringsHas(msg.Type, "drawing.") {
+	if role == Player && !playerTypes[msg.Type] && !stringsHas(msg.Type, "combat.") && !stringsHas(msg.Type, "drawing.") {
 		return Event{}, errors.New("players may only move visible tokens")
 	}
 	var payload any
@@ -522,8 +545,14 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if decode(&t) != nil || invalidNull(value, "size") || t.ID == "" || t.Name == "" || !finite(t.X) || !finite(t.Y) || !validSize(s.Map, t.Size) || t.MaxHP < 0 || t.CurrentHP < 0 || t.CurrentHP > t.MaxHP || !validRadius(t.LightRadius) || !validRadius(t.VisionRadius) || !validAuras(t.Auras) {
 			return Event{}, errors.New("invalid token")
 		}
+		if !validConditions(t.Conditions) {
+			return Event{}, errors.New("invalid token")
+		}
 		if t.Auras == nil {
 			t.Auras = []Aura{}
+		}
+		if t.Conditions == nil {
+			t.Conditions = []string{}
 		}
 		if len(s.Tokens) >= maxTokens {
 			return Event{}, errors.New("too many tokens")
@@ -550,91 +579,14 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if decode(&p) != nil || p.ID == "" || !finite(p.X) || !finite(p.Y) {
 			return Event{}, errors.New("invalid token move")
 		}
-		t, ok := s.Tokens[p.ID]
-		if !ok || (role == Player && (t.Hidden || !s.visibleToken(account, t))) {
-			return Event{}, errors.New("token not found")
+		if p.X, p.Y, err = moveToken(s, s.canSee(role, account), p.ID, p.X, p.Y); err != nil {
+			return Event{}, err
 		}
-		t.X, t.Y = place(s.Map, p.X, p.Y, t.Size)
-		p.X, p.Y = t.X, t.Y
-		s.Tokens[p.ID] = t
 		payload = p
 	case "token.update":
-		var p struct {
-			ID             string   `json:"id"`
-			X              *float64 `json:"x,omitempty"`
-			Y              *float64 `json:"y,omitempty"`
-			Name           *string  `json:"name,omitempty"`
-			Hidden         *bool    `json:"hidden,omitempty"`
-			Image          *string  `json:"image,omitempty"`
-			OwnerAccountID *string  `json:"ownerAccountId,omitempty"`
-			CurrentHP      *int     `json:"currentHp,omitempty"`
-			MaxHP          *int     `json:"maxHp,omitempty"`
-			LightRadius    *float64 `json:"lightRadius,omitempty"`
-			VisionRadius   *float64 `json:"visionRadius,omitempty"`
-			Auras          *[]Aura  `json:"auras,omitempty"`
-			Size           *int     `json:"size,omitempty"`
+		if payload, err = updateToken(s, role, account, s.canSee(role, account), msg.Payload); err != nil {
+			return Event{}, err
 		}
-		if decode(&p) != nil || invalidNull(value, "size") || p.ID == "" {
-			return Event{}, errors.New("invalid token update")
-		}
-		t, ok := s.Tokens[p.ID]
-		if !ok {
-			return Event{}, errors.New("token not found")
-		}
-		if p.Name != nil {
-			t.Name = *p.Name
-		}
-		if p.Hidden != nil {
-			t.Hidden = *p.Hidden
-		}
-		if p.Image != nil {
-			t.Image = *p.Image
-		}
-		if p.OwnerAccountID != nil {
-			t.OwnerAccountID = *p.OwnerAccountID
-		}
-		if p.CurrentHP != nil {
-			t.CurrentHP = *p.CurrentHP
-		}
-		if p.MaxHP != nil {
-			t.MaxHP = *p.MaxHP
-		}
-		if p.LightRadius != nil {
-			t.LightRadius = *p.LightRadius
-		}
-		if p.VisionRadius != nil {
-			t.VisionRadius = *p.VisionRadius
-		}
-		if p.Auras != nil {
-			t.Auras = *p.Auras
-		}
-		if p.X != nil {
-			t.X = *p.X
-		}
-		if p.Y != nil {
-			t.Y = *p.Y
-		}
-		if !finite(t.X) || !finite(t.Y) {
-			return Event{}, errors.New("invalid token position")
-		}
-		if p.Size != nil {
-			if !validSize(s.Map, *p.Size) {
-				return Event{}, errors.New("invalid token size")
-			}
-			t.Size = *p.Size
-		}
-		if p.X != nil || p.Y != nil || p.Size != nil {
-			t.X, t.Y = place(s.Map, t.X, t.Y, t.Size)
-			p.X, p.Y = &t.X, &t.Y
-		}
-		if t.Auras == nil {
-			t.Auras = []Aura{}
-		}
-		if t.MaxHP < 0 || t.CurrentHP < 0 || t.CurrentHP > t.MaxHP || !validRadius(t.LightRadius) || !validRadius(t.VisionRadius) || !validAuras(t.Auras) {
-			return Event{}, errors.New("invalid token properties")
-		}
-		s.Tokens[p.ID] = t
-		payload = p
 	case "token.remove":
 		var p struct {
 			ID string `json:"id"`
@@ -642,16 +594,75 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if decode(&p) != nil || p.ID == "" {
 			return Event{}, errors.New("invalid token remove")
 		}
-		if _, ok := s.Tokens[p.ID]; !ok {
-			return Event{}, errors.New("token not found")
-		}
-		delete(s.Tokens, p.ID)
-		for i := range s.Combat.Entries {
-			if s.Combat.Entries[i].TokenID == p.ID {
-				s.Combat.Entries[i].TokenID = ""
-			}
+		if err = removeToken(s, role, account, s.canSee(role, account), p.ID); err != nil {
+			return Event{}, err
 		}
 		payload = p
+	case "tokens.move":
+		var p struct {
+			Moves []struct {
+				ID string  `json:"id"`
+				X  float64 `json:"x"`
+				Y  float64 `json:"y"`
+			} `json:"moves"`
+		}
+		if decode(&p) != nil {
+			return Event{}, errors.New("invalid token move")
+		}
+		sees := s.canSee(role, account)
+		err = batch(s, len(p.Moves), func(next *State, i int) (err error) {
+			m := &p.Moves[i]
+			if m.ID == "" || !finite(m.X) || !finite(m.Y) {
+				return errors.New("invalid token move")
+			}
+			m.X, m.Y, err = moveToken(next, sees, m.ID, m.X, m.Y)
+			return err
+		})
+		if err != nil {
+			return Event{}, err
+		}
+		payload = p
+	case "tokens.update":
+		var p struct {
+			Updates []json.RawMessage `json:"updates"`
+		}
+		if decode(&p) != nil {
+			return Event{}, errors.New("invalid token update")
+		}
+		sees := s.canSee(role, account)
+		out := make([]any, len(p.Updates))
+		err = batch(s, len(p.Updates), func(next *State, i int) (err error) {
+			out[i], err = updateToken(next, role, account, sees, p.Updates[i])
+			return err
+		})
+		if err != nil {
+			return Event{}, err
+		}
+		payload = map[string]any{"updates": out}
+	case "tokens.remove", "tokens.duplicate":
+		var p struct {
+			IDs []string `json:"ids"`
+		}
+		if decode(&p) != nil {
+			return Event{}, errors.New("invalid token batch")
+		}
+		sees := s.canSee(role, account)
+		copies := make([]Token, len(p.IDs))
+		err = batch(s, len(p.IDs), func(next *State, i int) (err error) {
+			if msg.Type == "tokens.remove" {
+				return removeToken(next, role, account, sees, p.IDs[i])
+			}
+			copies[i], err = duplicateToken(next, role, account, sees, p.IDs[i])
+			return err
+		})
+		if err != nil {
+			return Event{}, err
+		}
+		if msg.Type == "tokens.remove" {
+			payload = p
+		} else {
+			payload = map[string]any{"tokens": copies}
+		}
 	case "fog.add":
 		var f Fog
 		if decode(&f) != nil || f.ID == "" || (f.Mode != "reveal" && f.Mode != "hide") || (f.Shape != "rect" && f.Shape != "poly") || len(f.Points) < 1 {
@@ -853,13 +864,6 @@ func validAuras(auras []Aura) bool {
 		}
 	}
 	return true
-}
-func (s State) visibleToken(account string, t Token) bool {
-	if s.Map == nil {
-		return true
-	}
-	visible, _ := s.visibleCells(account)
-	return visible[cellKey(int(math.Floor(t.X/visionCell)), int(math.Floor(t.Y/visionCell)))]
 }
 
 func validSize(m *Map, size int) bool {
