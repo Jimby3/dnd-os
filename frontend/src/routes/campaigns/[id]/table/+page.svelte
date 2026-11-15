@@ -27,7 +27,7 @@
 	let { data }: PageProps = $props();
 	// The page loads once per campaign, so the room keeps the first id.
 	// svelte-ignore state_referenced_locally
-	const table = createRoom(data.campaign?.id ?? '', data.wsURL);
+	const table = createRoom(data.campaign?.id ?? '', data.wsURL, data.wsPort);
 	let room = $derived(table.state);
 	const history = new History(table.send, () => table.state);
 	const send = history.send;
@@ -263,6 +263,7 @@
 						}
 						campaign={data.campaign.id}
 						{send}
+						sendConfirmed={table.sendConfirmed}
 						map={room.map}
 						tokens={Object.values(room.tokens)}
 						fog={room.fog}
@@ -334,6 +335,7 @@
 			{#if shownRight === 'token' && table.selectedToken}
 				<TablePanel label="Token" id="panel-token" close={() => closeSide('right')}>
 					<TokenMenu
+						campaign={data.campaign.id}
 						token={table.selectedToken}
 						members={data.members ?? []}
 						{send}

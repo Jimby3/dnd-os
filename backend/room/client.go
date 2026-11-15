@@ -8,6 +8,9 @@ import (
 	"github.com/coder/websocket"
 )
 
+// writeTimeout bounds one frame write. A client that reads slower is closed.
+var writeTimeout = 10 * time.Second
+
 func ServeClient(ctx context.Context, conn *websocket.Conn, r *Room, role Role, account, displayName string) {
 	clientCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -31,7 +34,7 @@ func ServeClient(ctx context.Context, conn *websocket.Conn, r *Room, role Role, 
 				if !ok {
 					return
 				}
-				writeCtx, writeCancel := context.WithTimeout(clientCtx, 10*time.Second)
+				writeCtx, writeCancel := context.WithTimeout(clientCtx, writeTimeout)
 				err := conn.Write(writeCtx, websocket.MessageText, b)
 				writeCancel()
 				if err != nil {

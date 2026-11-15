@@ -379,7 +379,7 @@ func TestCalculateMeasurement(t *testing.T) {
 	if err != nil || circle.Feet != 10 || circle.Radius != 20 {
 		t.Fatalf("range: %+v %v", circle, err)
 	}
-	for _, points := range [][][2]float64{{{0, 0}, {101, 1}}, {{0, 0}, {math.NaN(), 2}}, {{0, 0}, {100, 100}}} {
+	for _, points := range [][][2]float64{{{0, 0}, {101, 1}}, {{0, 0}, {math.NaN(), 2}}} {
 		if _, err := CalculateMeasurement(m, "line", "bad", "owner", points); err == nil {
 			t.Fatalf("accepted invalid points %v", points)
 		}
@@ -621,5 +621,33 @@ func TestCollectionCaps(t *testing.T) {
 		if _, err := Apply(&s, DM, "dm", Message{Type: typ, Payload: json.RawMessage(p)}); err != nil {
 			t.Errorf("%s under the cap: %v", typ, err)
 		}
+	}
+}
+
+func TestMeasurementClampsPartialEdgeCells(t *testing.T) {
+	m := Map{Width: 1400, Height: 900, Grid: 70, GridOffsetX: 35, GridOffsetY: 35, FeetPerGrid: 5}
+	got, err := CalculateMeasurement(m, "line", "id", "owner", [][2]float64{{10, 10}, {1390, 890}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// First full cell centre is 70,70. Last full cell is index 18 across, 11 down: 1365,840.
+	if got.Points[0] != [2]float64{70, 70} || got.Points[1] != [2]float64{1330, 840} {
+		t.Fatalf("clamped points = %v", got.Points)
+	}
+}
+
+func TestMapSettingsRejectsGridThatDoesNotFitTokens(t *testing.T) {
+	var s State
+	for _, msg := range []Message{
+		{Type: "map.set", Payload: json.RawMessage(`{"url":"m","width":1400,"height":900,"grid":70,"feetPerGrid":5}`)},
+		{Type: "token.add", Payload: json.RawMessage(`{"id":"big","name":"Ogre","x":140,"y":140,"size":2}`)},
+	} {
+		if _, err := Apply(&s, DM, "dm", msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := Apply(&s, DM, "dm", Message{Type: "map.settings", Payload: json.RawMessage(`{"grid":500}`)})
+	if err == nil || err.Error() != "grid size does not fit tokens" || s.Map.Grid != 70 {
+		t.Fatalf("err=%v grid=%v", err, s.Map.Grid)
 	}
 }
