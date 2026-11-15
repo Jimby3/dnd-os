@@ -395,7 +395,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	expect(historyAxe.violations).toEqual([]);
 	for (const page of [dm, player]) await closeDice(page);
 	await openPanel(dm, 'Tokens');
-	await dm.getByRole('button', { name: 'Rogue', exact: true }).click();
+	await dm.getByRole('list', { name: 'Tokens on the map' }).getByRole('button', { name: 'Rogue' }).click();
 	await openSide(dm, 'Edit Rogue');
 	await dm.getByRole('button', { name: 'Hide token' }).click();
 	await expect(player.getByText(/Rogue at/)).toHaveCount(0);
