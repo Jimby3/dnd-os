@@ -19,6 +19,7 @@
 	let {
 		campaign,
 		send,
+		sendConfirmed,
 		map,
 		tokens,
 		fog,
@@ -36,6 +37,7 @@
 	}: {
 		campaign: string;
 		send: (type: string, payload: unknown) => void;
+		sendConfirmed: (type: string, payload: unknown, message: string) => void;
 		map: MapData | null;
 		tokens: Token[];
 		fog: Fog[];
@@ -106,20 +108,23 @@
 				return;
 			}
 			if (fog.length) send('fog.clear', {});
-			send('map.set', {
-				url: mapURL,
-				...(mapAsset?.url === mapURL ? { asset_id: mapAsset.id } : {}),
-				width: dimensions.width,
-				height: dimensions.height,
-				grid: Number(grid),
-				gridOffsetX,
-				gridOffsetY,
-				feetPerGrid: Number(feetPerGrid)
-			});
+			sendConfirmed(
+				'map.set',
+				{
+					url: mapURL,
+					...(mapAsset?.url === mapURL ? { asset_id: mapAsset.id } : {}),
+					width: dimensions.width,
+					height: dimensions.height,
+					grid: Number(grid),
+					gridOffsetX,
+					gridOffsetY,
+					feetPerGrid: Number(feetPerGrid)
+				},
+				'Map set'
+			);
 			window.dispatchEvent(new Event('table-map-preview-clear'));
 			showConfirm = false;
 			feetDirty = false;
-			toast('Map set');
 		} catch {
 			toast('Map settings are invalid', 'error');
 		}
@@ -242,8 +247,11 @@
 	}
 	function applyAlign(fit: GridFit) {
 		if (aligning === 'live') {
-			send('map.settings', { grid: fit.grid, gridOffsetX: fit.offsetX, gridOffsetY: fit.offsetY });
-			toast('Grid aligned');
+			sendConfirmed(
+				'map.settings',
+				{ grid: fit.grid, gridOffsetX: fit.offsetX, gridOffsetY: fit.offsetY },
+				'Grid aligned'
+			);
 		} else {
 			grid = fit.grid;
 			gridOffsetX = fit.offsetX;
