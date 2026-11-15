@@ -115,6 +115,7 @@ The DM drags a token tile from the Tokens panel onto the map. A ghost follows th
 - One panel per side. The left side holds one DM panel or the dice tray. The right side holds Initiative, Chat, or the token menu. Opening a panel closes the other panel on the same side.
 - Escape closes the open panel and returns focus to the button that opened it. A pointer down on the map closes both sides. The token menu closes when the selection clears.
 - Keys: `I` toggles Initiative, `C` toggles Chat. Tool keys are in `tools.ts`.
+- Chat (`Chat.svelte`): a "To" chip opens an inline recipient menu (`menuitemcheckbox` per member, "DM only"). The chip keeps its recipients between messages. A private message shows a lock and its recipients, and a Reply button sets the chip to the sender. `/w name message` whispers to the member whose name starts with `name`; helpers are in `chat.ts`.
 - Every table panel uses `TablePanel.svelte`: the shared box, a scrolling body, and a close button. The first `h2` in the body is the title.
 - Confirmations and server errors are toasts (`toast()` in `toast.svelte.ts`). A panel does not keep its own status line. Errors stay longer and have a dismiss button.
 - Icon buttons opt in to the shared tooltip with `data-tip="Name (key)"` and `data-tip-side`. Keep the `aria-label` on the button. The tooltip is visual only.
