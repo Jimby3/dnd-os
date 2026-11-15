@@ -267,9 +267,9 @@ test('player moves, rolls, chats, and follows the turn from the bar', async ({ b
 	const hero = await at(player, 'Hero');
 	const from = await screen(player, hero),
 		to = await screen(player, { x: hero.x + 70, y: hero.y });
+	// The first step passes the 8px long-press slop, so a slow run never opens the menu.
 	await touch('touchStart', [from]);
-	for (let i = 1; i <= 5; i++)
-		await touch('touchMove', [{ x: from.x + ((to.x - from.x) * i) / 5, y: from.y }]);
+	for (const x of [from.x + 10, (from.x + to.x) / 2 + 5, to.x]) await touch('touchMove', [{ x, y: from.y }]);
 	await touch('touchEnd', []);
 	await expect(dm.getByLabel('Visible tokens')).toContainText(`Hero at ${hero.x + 70}, ${hero.y}`);
 
