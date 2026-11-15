@@ -223,12 +223,16 @@ test('DM starts combat from the selection, rolls, and runs turns', async ({ brow
 		await player.waitForTimeout(300);
 	}
 	await expect(playerStrip).toContainText('Your turn');
+	// The map marks the active token. Task 498.
+	await expect(player.getByLabel('Visible tokens')).toContainText(/Hero at \d+, \d+, current turn/);
+	await expect(dm.getByLabel('Visible tokens').getByText(/current turn/)).toHaveCount(1);
 	await shoot(player, 'turn-player-desktop');
 	await player.setViewportSize({ width: 390, height: 800 });
 	await shoot(player, 'turn-player-phone');
 	await player.setViewportSize({ width: 1400, height: 860 });
 	await endTurn.click();
 	await expect(playerStrip).not.toContainText('Your turn');
+	await expect(player.getByLabel('Visible tokens').getByText(/Hero at .*current turn/)).toHaveCount(0);
 
 	// Next turns wrap into round 2.
 	for (let i = 0; i < 4 && !(await panel.getByText(/Round 2/).isVisible()); i++) {

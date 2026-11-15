@@ -66,9 +66,6 @@
 		tokenName = $state('');
 	let mapFile = $state<HTMLInputElement>();
 	let showConfirm = $state(false);
-	let selectedPlacementId = $state<string | null>(null);
-	let selectedToken = $derived(tokens.find((token) => token.id === selectedId));
-	let selectedPlacement = $derived(placements.find((item) => item.id === selectedPlacementId));
 	let previewData = $state.raw<{ url: string; width: number; height: number } | null>(null);
 	let previewRequest: {
 		url: string;
@@ -325,16 +322,6 @@
 								><Trash2 size={16} aria-hidden="true" /></button
 							>
 						</div>{:else}<p class="empty">No fog shapes yet. Use the Fog tool to add one.</p>{/each}
-					<h3>Walls</h3>
-					{#each walls as wall, i (wall.id)}<div class="row">
-							<span class="list">Wall {i + 1}</span><button
-								class="icon"
-								aria-label="Remove wall"
-								data-tip="Remove"
-								onclick={() => send('wall.remove', { id: wall.id })}
-								><Trash2 size={16} aria-hidden="true" /></button
-							>
-						</div>{:else}<p class="empty">No walls yet. Use the Walls tool to draw one.</p>{/each}
 				</section>{/if}
 			{#if active === 'tokens'}<section aria-label="Tokens">
 					<h2>Tokens</h2>
@@ -354,16 +341,6 @@
 								>
 							</li>{:else}<li class="empty">No tokens yet.</li>{/each}
 					</ul>
-					{#if selectedToken}<label
-							>Selected token size (squares)<input
-								type="number"
-								min="1"
-								step="1"
-								value={selectedToken.size ?? 1}
-								onchange={(e) =>
-									send('token.update', { id: selectedToken.id, size: e.currentTarget.valueAsNumber })}
-							/></label
-						>{/if}
 				</section>{/if}
 			{#if active === 'assets'}<section aria-label="Asset library">
 					<h2>Asset library</h2>
@@ -411,27 +388,14 @@
 					>
 					<h3>Placed</h3>
 					{#each placements as item (item.id)}<div class="row">
-							<button
-								class="list"
-								aria-pressed={selectedPlacementId === item.id}
-								onclick={() => (selectedPlacementId = item.id)}>{item.kind}</button
-							><button
+							<span class="list">{item.kind}</span><button
 								class="icon"
 								aria-label="Remove placement"
 								data-tip="Remove"
 								onclick={() => send('asset.remove', { id: item.id })}
 								><Trash2 size={16} aria-hidden="true" /></button
 							>
-						</div>{:else}<p class="empty">Nothing placed yet.</p>{/each}{#if selectedPlacement}<label
-							>Selected placement size (squares)<input
-								type="number"
-								min="1"
-								step="1"
-								value={selectedPlacement.size}
-								onchange={(e) =>
-									send('asset.update', { id: selectedPlacement.id, size: e.currentTarget.valueAsNumber })}
-							/></label
-						>{/if}
+						</div>{:else}<p class="empty">Nothing placed yet.</p>{/each}
 				</section>{/if}
 			{#if active === 'map'}<section class="map" aria-label="Map">
 					<h2>Map</h2>
@@ -494,19 +458,6 @@
 						>Align grid</button
 					>
 					{#if map}<h3>Current map</h3>
-						<label class="check"
-							><input
-								type="checkbox"
-								checked={map.gridVisible !== false}
-								onchange={(e) => send('map.settings', { gridVisible: e.currentTarget.checked })}
-							/>Show grid</label
-						><label class="check"
-							><input
-								type="checkbox"
-								checked={map.snap !== false}
-								onchange={(e) => send('map.settings', { snap: e.currentTarget.checked })}
-							/>Snap positions</label
-						>
 						<div class="pair">
 							<label
 								>Grid spacing (px)<input

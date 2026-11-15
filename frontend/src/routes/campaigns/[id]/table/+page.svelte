@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { MessageSquare, Minus, Plus, Scan, Swords, UserPen } from '@lucide/svelte';
+	import { Grid3x3, Magnet, MessageSquare, Minus, Plus, Scan, Swords, UserPen } from '@lucide/svelte';
 	import MapCanvas from '#lib/table/MapCanvas.svelte';
 	import Rail from '#lib/table/Rail.svelte';
 	import ToolBar from '#lib/table/ToolBar.svelte';
@@ -323,6 +323,8 @@
 				hoveredFogId={table.hoveredFogId}
 				hoveredCombatTokenId={table.hoveredCombatTokenId}
 				selectFog={(id) => (table.selectedFogId = id)}
+				selectedWallId={table.selectedWallId}
+				selectWall={(id) => (table.selectedWallId = id)}
 			/>
 			{#if room.map}<span class="sr-only">Map loaded</span>{:else if !previewing && table.connected}
 				<div class="empty">
@@ -353,6 +355,9 @@
 				bind:listOpen={drawingsOpen}
 				drawings={room.drawings.length}
 				clearFog={() => send('fog.clear', {})}
+				deleteWall={table.selectedWallId
+					? () => send('wall.remove', { id: table.selectedWallId })
+					: undefined}
 			/>
 			{#if (activeTool === 'draw' || activeTool === 'text') && drawingsOpen}<DrawPanel
 					drawings={room.drawings}
@@ -490,6 +495,23 @@
 		{/snippet}
 		{#snippet bottomRight()}
 			<nav class="view" aria-label="Map view">
+				{#if isDM && room.map}<button
+						type="button"
+						aria-label="Snap to grid"
+						aria-pressed={room.map.snap !== false}
+						data-tip="Snap to grid"
+						data-tip-side="top"
+						onclick={() => send('map.settings', { snap: room.map?.snap === false })}
+						><Magnet size={18} aria-hidden="true" /></button
+					><button
+						type="button"
+						aria-label="Show grid"
+						aria-pressed={room.map.gridVisible !== false}
+						data-tip="Show grid"
+						data-tip-side="top"
+						onclick={() => send('map.settings', { gridVisible: room.map?.gridVisible === false })}
+						><Grid3x3 size={18} aria-hidden="true" /></button
+					><span class="sep" aria-hidden="true"></span>{/if}
 				<button
 					type="button"
 					aria-label="Zoom out"
@@ -593,10 +615,18 @@
 		border-radius: var(--radius-md);
 		color: var(--table-ink);
 	}
+	.view button[aria-pressed='true'] {
+		background: var(--table-control-active);
+		color: var(--table-accent-bright);
+	}
 	@media (hover: hover) {
 		.view button:hover {
 			background: var(--table-control);
 		}
+	}
+	.sep {
+		margin-block: var(--space-1);
+		border-inline-start: 1px solid var(--surface-table-line);
 	}
 	.rail-row {
 		display: flex;

@@ -58,10 +58,10 @@ Clients send JSON objects with `type` and `payload` fields:
 | Type | Payload | Permission |
 | --- | --- | --- |
 | `token.add` | `{id,name,x,y,size?,free?,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image`; see "Free placement" |
-| `token.move` | `{id,x,y}` | DM or player with `token.move`, visible token only |
+| `token.move` | `{id,x,y,free?}` | DM or player with `token.move`, visible token only |
 | `token.update` | `{id,name?,x?,y?,size?,hidden?,locked?,conditions?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM; owner with `token.edit` for `name`, `size`, and `conditions` only |
 | `token.remove` | `{id}` | DM; owner with `token.create` |
-| `tokens.move` | `{moves:[{id,x,y}]}` | DM or player with `token.move`, visible tokens only; see "Token batches" |
+| `tokens.move` | `{moves:[{id,x,y}],free?}` | DM or player with `token.move`, visible tokens only; see "Token batches" |
 | `tokens.update` | `{updates:[<token.update payload>]}` | As `token.update`, for each item |
 | `tokens.remove` | `{ids:[id]}` | DM; owner with `token.create` |
 | `tokens.duplicate` | `{ids:[id]}` | DM; owner with `token.create` |
@@ -77,7 +77,7 @@ Clients send JSON objects with `type` and `payload` fields:
 | `pointer.set` | `{x,y}` | DM or player with `map.pointer`; temporary map coordinates |
 | `pointer.clear` | `{}` | DM or player; clears the sender's pointer |
 | `asset.add` | `{id,asset_id,kind,image,x,y,size?}` | DM; the server checks campaign access and resolves the image URL |
-| `asset.update` | `{id,x?,y?,size?}` | DM |
+| `asset.update` | `{id,x?,y?,size?,free?}` | DM |
 | `asset.remove` | `{id}` | DM |
 | `dice.roll` | `{expression,mode?,hidden?,faces,throws?}` | DM or player with `dice.roll`; `hidden` DM only |
 | `dice.history` | `{before}` (a roll id) | DM or player |
@@ -147,6 +147,8 @@ A player may change `name` (1 to 100 characters after trimming), `size`, and `co
 Maps default `gridVisible` and `snap` to true, including older saved maps. `map.settings` accepts any nonempty subset of `grid`, `gridVisible`, and `snap`. It leaves the image, fog, walls, and drawings in place. Grid spacing defaults to 70 pixels if saved spacing is zero. The grid renders only when `gridVisible` is true.
 
 Tokens and placed props or effects use one positive integer `size` in grid squares. Missing sizes default to one. A size must fit within both map dimensions. Old rectangular placements load with the larger dimension as their square size. The server snaps centers to the nearest valid grid position when `snap` is true, using the object's full footprint. A tie goes toward the higher coordinate. When `snap` is false, positions remain free, but sizes still use whole squares. Moves and resizes clamp the full footprint to the map. Changing settings does not move existing objects. Accepted move and resize events contain the server's coordinates.
+
+`token.move`, `tokens.move`, and `asset.update` accept an optional boolean `free`. With `free:true` from the DM, the server clamps the footprint to the map and does not snap, even when `snap` is true. A player who sends `free:true` gets the error `only the DM may place off grid`. This `free` differs from the `free` of `token.add`.
 
 Clients send `measure.set` with `{kind,points}`. `kind` is `line` or `range`. Each measurement has two map-coordinate points. The server checks map bounds and assigns an ID. It sends `{type:"measure.set",measurement:{id,owner,kind,points,feet,radius?}}` to all room members. This message is temporary and does not change the room revision or saved room state. Errors include `map is not set`, `map scale is invalid`, `invalid measurement`, `invalid measurement kind`, and `measurement point is outside map bounds`.
 

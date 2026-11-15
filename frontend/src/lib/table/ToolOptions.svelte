@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import { Circle, Eye, EyeOff, List, Pentagon, Ruler, Square } from '@lucide/svelte';
+	import { Check, Circle, Eye, EyeOff, List, Pentagon, Ruler, Square, Trash2 } from '@lucide/svelte';
 	import { drawColors, drawWidths, type Pen } from './state';
 	import { tools, type Choice, type ToolId } from './tools';
 
@@ -20,6 +20,7 @@
 		pen = $bindable(),
 		selectFogMode = $bindable(),
 		clearFog,
+		deleteWall,
 		drawings = 0,
 		listOpen = $bindable(false)
 	}: {
@@ -28,6 +29,8 @@
 		pen: Pen;
 		selectFogMode: boolean;
 		clearFog: () => void;
+		/** Removes the selected wall. Unset when no wall is selected. */
+		deleteWall?: () => void;
 		/** How many drawings and notes are on the map. */
 		drawings?: number;
 		/** The drawings list is open below the options. */
@@ -61,7 +64,17 @@
 				{/each}
 			</div>
 		{/each}
-		{#if active === 'walls'}<span class="hint">Drag on the map to draw a wall.</span>{/if}
+		{#if active === 'walls'}
+			<span class="hint">Click points to chain walls. Double-click or Done ends.</span>
+			<div class="row" role="group" aria-label="Wall actions">
+				<button type="button" onclick={() => window.dispatchEvent(new Event('table-wall-done'))}
+					><Check size={16} aria-hidden="true" />Done</button
+				>
+				{#if deleteWall}<button type="button" onclick={deleteWall}
+						><Trash2 size={16} aria-hidden="true" />Delete wall</button
+					>{/if}
+			</div>
+		{/if}
 		{#if active === 'draw' || active === 'text'}
 			<div class="row" role="group" aria-label="Color">
 				{#each drawColors as c (c)}

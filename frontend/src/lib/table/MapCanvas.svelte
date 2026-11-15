@@ -7,7 +7,9 @@
 		newId,
 		newToken,
 		rowRuns,
+		snapPoint,
 		topFogAt,
+		wallAt,
 		type Pen,
 		type State,
 		type Token,
@@ -33,7 +35,9 @@
 		selectedFogId,
 		hoveredFogId,
 		hoveredCombatTokenId,
-		selectFog
+		selectFog,
+		selectedWallId,
+		selectWall
 	}: {
 		pen: Pen;
 		room: State;
@@ -57,6 +61,8 @@
 		hoveredFogId: string | null;
 		hoveredCombatTokenId: string | null;
 		selectFog: (id: string | null) => void;
+		selectedWallId: string | null;
+		selectWall: (id: string | null) => void;
 	} = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
@@ -101,6 +107,28 @@
 	let press: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
 	let boundsKey = '';
 	let draggingAsset: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
+	// The DM selects one prop or effect on the canvas to resize it.
+	let selectedAssetId: string | null = null;
+	// A corner handle resizes the selected token or prop in whole squares.
+	type SizeTarget = {
+		kind: 'token' | 'asset';
+		id: string;
+		left: number;
+		top: number;
+		size: number;
+		from: number;
+	};
+	let resizing: SizeTarget | null = null;
+	let handle: Pixi.Graphics;
+	let handleLabel: Pixi.Text;
+	let handleKey = '';
+	// A wall chain: each click adds a segment from the last point.
+	let wallStart: [number, number] | null = null;
+	let wallNew = false;
+	let snapDot: Pixi.Graphics;
+	let activeTokenId = $derived(
+		room.combat.masked ? undefined : room.combat.entries.find((e) => e.id === room.combat.active)?.tokenId
+	);
 	// Uploaded asset URLs have no file extension, so Pixi cannot pick a loader from the URL.
 	const textureSource = (url: string) =>
 		url.startsWith('/api/assets/') ? { src: url, parser: 'texture' } : url;
@@ -141,6 +169,7 @@
 	let previewEvent: EventListener;
 	let clearPreviewEvent: EventListener;
 	let centerEvent: EventListener;
+	let wallDone: EventListener;
 	let touchMove: EventListener;
 	let touchEnd: EventListener;
 	let gesture: { distance: number; zoom: number; x: number; y: number } | null = null;
@@ -201,6 +230,9 @@
 		wallGraphics.clear();
 		for (const wall of room.walls) wallGraphics.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2);
 		wallGraphics.stroke({ color: tagInk, width: 5, alpha: 0.95 });
+		const wall = room.walls.find((w) => w.id === selectedWallId);
+		if (wall)
+			wallGraphics.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2).stroke({ color: highlight, width: 7 });
 		fogHighlight.clear();
 		for (const id of [selectedFogId, hoveredFogId]) {
 			const shape = room.fog.find((item) => item.id === id);
@@ -276,6 +308,11 @@
 		if (pointerActive) send('pointer.clear', {});
 		pointerActive = false;
 	}
+	// Leaving the Walls tool ends the chain.
+	$effect(() => {
+		if (tool.mode !== 'wall') wallStart = null;
+		if (tool.mode === 'move') snapDot?.clear();
+	});
 	// Leaving the Pointer tool clears the shared pointer.
 	$effect(() => {
 		if (!canPointer) clearPointer();
@@ -383,6 +420,62 @@
 		if (press) clearTimeout(press.timer);
 		press = null;
 	}
+	// Fog and wall points snap to the grid when snap is on. Alt places the raw point.
+	const snapAt = (p: { x: number; y: number }, e: { altKey: boolean }): [number, number] =>
+		room.map && room.map.snap !== false && !e.altKey ? snapPoint(room.map, p.x, p.y) : [p.x, p.y];
+	function grabAsset(id: string, p: { x: number; y: number }) {
+		const a = room.assets[id];
+		if (!a) return;
+		selectedAssetId = id;
+		select([]);
+		draggingAsset = { id, dx: p.x - a.x, dy: p.y - a.y, x: a.x, y: a.y };
+	}
+	// The token or prop the handle resizes: one unlocked selected token, or the selected prop.
+	function sizeTarget(): SizeTarget | null {
+		if (resizing) return resizing;
+		if (role !== 'dm' || tool.mode !== 'move' || dragging || draggingAsset || selectFogMode) return null;
+		const g = room.map?.grid || 70,
+			a = selectedAssetId ? room.assets[selectedAssetId] : undefined,
+			t = selection.length === 1 ? room.tokens[selection[0]] : undefined,
+			// A prop needs no loaded sprite. A token uses its view, which animates.
+			view = a ?? (t && !t.locked ? views.get(t.id) : undefined),
+			size = a ? a.size : (t?.size ?? 1);
+		if (!view || ('visible' in view && !view.visible)) return null;
+		return {
+			kind: a ? 'asset' : 'token',
+			id: (a ?? t)!.id,
+			left: view.x - (size * g) / 2,
+			top: view.y - (size * g) / 2,
+			size,
+			from: size
+		};
+	}
+	function drawHandle() {
+		const g = room.map?.grid || 70,
+			t = sizeTarget(),
+			key = JSON.stringify([t, zoom, g]);
+		if (key === handleKey) return;
+		handleKey = key;
+		handle.clear();
+		handle.hitArea = null;
+		handleLabel.visible = !!resizing;
+		if (!t) return;
+		const side = t.size * g,
+			cx = t.left + side,
+			cy = t.top + side,
+			r = 7 / zoom;
+		if (t.kind === 'asset' || resizing)
+			handle.rect(t.left, t.top, side, side).stroke({ color: highlight, width: 2 / zoom });
+		handle
+			.roundRect(cx - r, cy - r, 2 * r, 2 * r, r / 2)
+			.fill(highlight)
+			.stroke({ color: tagSurface, width: 2 / zoom });
+		// A 44 px touch area around the handle.
+		handle.hitArea = new PIXI.Circle(cx, cy, 22 / zoom);
+		handleLabel.text = `${t.size}×${t.size}`;
+		handleLabel.scale.set(1 / zoom);
+		handleLabel.position.set(cx + 2 * r, cy + 2 * r);
+	}
 	function redrawTokens() {
 		if (!ready) return;
 		for (const [id, view] of views)
@@ -449,6 +542,7 @@
 					if (e.button !== 0 || !canMove || tool.mode !== 'move' || panTool || spaceDown) return;
 					e.stopPropagation();
 					const t = room.tokens[token.id];
+					selectedAssetId = null;
 					if (t) grab(t, e);
 				});
 				views.set(token.id, view);
@@ -473,7 +567,11 @@
 			if (image) image.width = image.height = extent * 0.9;
 			const active = view.children.find((child) => child.label === 'active-ring') as
 				Pixi.Graphics | undefined;
-			active?.clear().rect(-half, -half, extent, extent).stroke({ color: activeColor, width: 5 });
+			// The turn ring sits outside the token, so it reads apart from the selection ring inside.
+			active
+				?.clear()
+				.roundRect(-half * 1.16, -half * 1.16, extent * 1.16, extent * 1.16, extent * 0.16)
+				.stroke({ color: activeColor, width: 4 });
 			const ring = view.children.find((child) => child.label === 'select-ring') as Pixi.Graphics | undefined;
 			if (ring) {
 				ring.clear();
@@ -494,10 +592,7 @@
 			if (label) label.text = token.name.slice(0, 2).toUpperCase();
 			drawNameTag(view, token);
 			const activeRing = view.children.find((child) => child.label === 'active-ring');
-			if (activeRing)
-				activeRing.visible =
-					!room.combat.masked &&
-					room.combat.entries.find((entry) => entry.id === room.combat.active)?.tokenId === token.id;
+			if (activeRing) activeRing.visible = activeTokenId === token.id;
 			const hoverRing = view.children.find((child) => child.label === 'combat-hover-ring');
 			if (hoverRing) hoverRing.visible = hoveredCombatTokenId === token.id;
 			const rings = view.children.find((child) => child.label === 'aura-rings') as Pixi.Graphics | undefined;
@@ -545,9 +640,7 @@
 					sprite.on('pointerdown', (e) => {
 						if (e.button !== 0 || role !== 'dm' || tool.mode !== 'move' || panTool || spaceDown) return;
 						e.stopPropagation();
-						const p = world.toLocal(e.global),
-							a = room.assets[asset.id];
-						if (a) draggingAsset = { id: a.id, dx: p.x - a.x, dy: p.y - a.y, x: a.x, y: a.y };
+						grabAsset(asset.id, world.toLocal(e.global));
 					});
 					assetLayer.addChild(sprite);
 					assetViews.set(asset.id, sprite);
@@ -637,6 +730,19 @@
 			ink = new PIXI.Container();
 			dropHighlight = new PIXI.Graphics();
 			boxGraphics = new PIXI.Graphics();
+			snapDot = new PIXI.Graphics();
+			handle = new PIXI.Graphics();
+			handleLabel = new PIXI.Text({
+				text: '',
+				resolution: 2,
+				style: {
+					fill: tagInk,
+					fontSize: 13,
+					fontWeight: '500',
+					fontFamily: font,
+					stroke: { color: tagSurface, width: 4 }
+				}
+			});
 			world.addChild(
 				assetLayer,
 				dropHighlight,
@@ -650,8 +756,19 @@
 				ink,
 				measurementsLayer,
 				pointersLayer,
-				boxGraphics
+				boxGraphics,
+				snapDot,
+				handle,
+				handleLabel
 			);
+			handle.eventMode = 'static';
+			handle.cursor = 'nwse-resize';
+			handle.on('pointerdown', (e) => {
+				const t = sizeTarget();
+				if (e.button !== 0 || !t || spaceDown) return;
+				e.stopPropagation();
+				resizing = t;
+			});
 			instance.stage.eventMode = 'static';
 			instance.stage.hitArea = instance.screen;
 			instance.stage.on('pointerdown', (e) => {
@@ -693,9 +810,10 @@
 								Math.abs(item.y - p.y) < ((room.map?.grid || 70) * item.size) / 2
 						);
 					if (asset) {
-						draggingAsset = { id: asset.id, dx: p.x - asset.x, dy: p.y - asset.y, x: asset.x, y: asset.y };
+						grabAsset(asset.id, p);
 						return;
 					}
+					selectedAssetId = null;
 					const token = tokenAt(p);
 					if (token) {
 						if (e.button === 0) grab(token, e);
@@ -707,11 +825,22 @@
 						return;
 					}
 				}
+				if (tool.mode === 'wall' && !panTool && e.button === 0) {
+					select([]);
+					if (!wallStart) {
+						const hit = wallAt(room.walls, p.x, p.y, 8 / zoom);
+						selectWall(hit);
+						if (hit) return;
+						wallStart = snapAt(p, e);
+						wallNew = true;
+					}
+					return;
+				}
 				select([]);
 				last = { x: e.global.x, y: e.global.y };
 				pan = panTool || spaceDown;
 				if (tool.mode !== 'move' && !spaceDown) {
-					fogStart = [p.x, p.y];
+					fogStart = snapAt(p, e);
 					last = { x: e.global.x, y: e.global.y };
 				}
 			});
@@ -741,6 +870,34 @@
 					}
 					return;
 				}
+				if (resizing) {
+					const p = world.toLocal(e.global),
+						g = room.map?.grid || 70,
+						max = room.map ? Math.floor(Math.min(room.map.width, room.map.height) / g) : 10;
+					resizing.size = Math.max(
+						1,
+						Math.min(max, Math.round(Math.max(p.x - resizing.left, p.y - resizing.top) / g))
+					);
+					return;
+				}
+				snapDot.clear();
+				if (
+					role === 'dm' &&
+					tool.mode !== 'move' &&
+					!selectFogMode &&
+					room.map?.snap !== false &&
+					!e.altKey
+				) {
+					const [x, y] = snapAt(world.toLocal(e.global), e);
+					snapDot
+						.circle(x, y, 5 / zoom)
+						.fill(highlight)
+						.stroke({ color: tagSurface, width: 2 / zoom });
+				}
+				if (wallStart && tool.mode === 'wall') {
+					fogPreview.clear();
+					dashedLine(fogPreview, [wallStart, snapAt(world.toLocal(e.global), e)]);
+				}
 				if (measureStart) {
 					const now = Date.now();
 					if (now - measureLastSent >= 40) {
@@ -750,21 +907,24 @@
 					}
 				} else if (fogStart) {
 					last = { x: e.global.x, y: e.global.y };
-					const p = world.toLocal(e.global);
+					const [x, y] = snapAt(world.toLocal(e.global), e);
 					fogPreview.clear();
-					if (tool.mode === 'wall') dashedLine(fogPreview, [fogStart, [p.x, p.y]]);
-					else if (tool.shape === 'rect')
+					if (tool.shape === 'rect')
 						dashedLine(fogPreview, [
 							[fogStart[0], fogStart[1]],
-							[p.x, fogStart[1]],
-							[p.x, p.y],
-							[fogStart[0], p.y],
+							[x, fogStart[1]],
+							[x, y],
+							[fogStart[0], y],
 							[fogStart[0], fogStart[1]]
 						]);
-				} else if (tool.mode !== 'move' && tool.shape === 'poly' && polygonPoints.length) {
-					const p = world.toLocal(e.global);
+				} else if (
+					tool.mode !== 'move' &&
+					tool.mode !== 'wall' &&
+					tool.shape === 'poly' &&
+					polygonPoints.length
+				) {
 					fogPreview.clear();
-					dashedLine(fogPreview, [...polygonPoints, [p.x, p.y]]);
+					dashedLine(fogPreview, [...polygonPoints, snapAt(world.toLocal(e.global), e)]);
 				}
 				if (draggingAsset) {
 					const p = world.toLocal(e.global),
@@ -803,7 +963,7 @@
 			});
 			instance.stage.on('pointertap', (e) => {
 				if (selectFogMode || e.button !== 0 || spaceDown) return;
-				if (tool.mode !== 'move' && tool.shape === 'poly') {
+				if ((tool.mode === 'reveal' || tool.mode === 'hide') && tool.shape === 'poly') {
 					const p = world.toLocal(e.global);
 					const first = polygonPoints[0];
 					if (first && polygonPoints.length > 2 && Math.hypot(p.x - first[0], p.y - first[1]) < 14 / zoom) {
@@ -812,7 +972,7 @@
 						fogPreview.clear();
 						return;
 					}
-					polygonPoints.push([p.x, p.y]);
+					polygonPoints.push(snapAt(p, e));
 				}
 			});
 			const end = (e: Pixi.FederatedPointerEvent) => {
@@ -829,7 +989,19 @@
 					fogPreview.clear();
 					return;
 				}
-				if (measureStart) {
+				const free = role === 'dm' && e.altKey ? { free: true } : {};
+				if (resizing) {
+					const t = resizing,
+						half = ((room.map?.grid || 70) * t.size) / 2;
+					resizing = null;
+					if (t.size !== t.from)
+						send(t.kind === 'token' ? 'token.update' : 'asset.update', {
+							id: t.id,
+							size: t.size,
+							x: t.left + half,
+							y: t.top + half
+						});
+				} else if (measureStart) {
 					clearActiveMeasurement();
 				} else if (draggingAsset) {
 					const asset = room.assets[draggingAsset.id];
@@ -837,7 +1009,7 @@
 						const { x, y } = asset;
 						asset.x = draggingAsset.x;
 						asset.y = draggingAsset.y;
-						send('asset.update', { id: asset.id, x, y });
+						if (x !== asset.x || y !== asset.y) send('asset.update', { id: asset.id, x, y, ...free });
 						redrawAssets();
 					}
 					draggingAsset = null;
@@ -849,8 +1021,8 @@
 						.filter((item) => room.tokens[item.id])
 						.map((item) => ({ id: item.id, x: item.x + drop.ox, y: item.y + drop.oy }));
 					if ((drop.ox || drop.oy) && moves.length) {
-						if (moves.length === 1) send('token.move', moves[0]);
-						else send('tokens.move', { moves });
+						if (moves.length === 1) send('token.move', { ...moves[0], ...free });
+						else send('tokens.move', { moves, ...free });
 						const held = drop.items.map((item) => {
 							const s = { x: item.x, y: item.y, cx: item.x + drop.ox, cy: item.y + drop.oy };
 							settle.set(item.id, s);
@@ -875,16 +1047,19 @@
 						);
 						select(b.add ? [...new Set([...selection, ...ids])] : ids);
 					}
-				} else if (fogStart && tool.mode === 'wall') {
-					last = { x: e.global.x, y: e.global.y };
-					const p = world.toLocal(last);
-					if (Math.hypot(p.x - fogStart[0], p.y - fogStart[1]) > 5)
-						send('wall.add', { id: newId(), x1: fogStart[0], y1: fogStart[1], x2: p.x, y2: p.y });
+				} else if (wallStart && tool.mode === 'wall') {
+					// A click adds a segment. A second click on the same point ends the chain.
+					const [x, y] = snapAt(world.toLocal(e.global), e);
+					if (Math.hypot(x - wallStart[0], y - wallStart[1]) > 5) {
+						send('wall.add', { id: newId(), x1: wallStart[0], y1: wallStart[1], x2: x, y2: y });
+						wallStart = [x, y];
+					} else if (!wallNew) wallStart = null;
+					wallNew = false;
 				} else if (fogStart && (tool.mode === 'reveal' || tool.mode === 'hide') && tool.shape === 'rect') {
 					last = { x: e.global.x, y: e.global.y };
-					const p = world.toLocal(last);
-					if (Math.abs(p.x - fogStart[0]) + Math.abs(p.y - fogStart[1]) > 5)
-						send('fog.add', { id: newId(), mode: tool.mode, shape: 'rect', points: [fogStart, [p.x, p.y]] });
+					const q = snapAt(world.toLocal(last), e);
+					if (Math.min(Math.abs(q[0] - fogStart[0]), Math.abs(q[1] - fogStart[1])) > 2)
+						send('fog.add', { id: newId(), mode: tool.mode, shape: 'rect', points: [fogStart, q] });
 				}
 				fogStart = null;
 				fogPreview.clear();
@@ -978,6 +1153,11 @@
 			window.addEventListener('table-map-preview', previewEvent);
 			window.addEventListener('table-map-preview-clear', clearPreviewEvent);
 			window.addEventListener('table-center', centerEvent);
+			wallDone = () => {
+				wallStart = null;
+				fogPreview.clear();
+			};
+			window.addEventListener('table-wall-done', wallDone);
 			// Token tiles in the Tokens panel ask the canvas to place a token.
 			// The canvas calls preventDefault when it sends token.add.
 			const dropPoint = (detail: { x: number; y: number }) => {
@@ -1022,6 +1202,7 @@
 			window.addEventListener('table-token-add', tokenAdd);
 			// Name tags follow their token every frame and keep their screen size on every zoom change.
 			instance.ticker.add(() => {
+				drawHandle();
 				for (const [id, tag] of tags) tag.position.copyFrom(views.get(id)!.position);
 				if (labelZoom === world.scale.x) return;
 				labelZoom = world.scale.x;
@@ -1073,6 +1254,8 @@
 				if (k.key === 'Escape') {
 					clearActiveMeasurement();
 					fogStart = null;
+					wallStart = null;
+					selectedAssetId = null;
 					polygonPoints = [];
 					box = null;
 					fogPreview.clear();
@@ -1086,6 +1269,13 @@
 				// The table page deletes selected tokens.
 				if ((k.key === 'Delete' || k.key === 'Backspace') && selectedFogId && !typing)
 					send('fog.remove', { id: selectedFogId });
+				if (
+					(k.key === 'Delete' || k.key === 'Backspace') &&
+					selectedWallId &&
+					tool.mode === 'wall' &&
+					!typing
+				)
+					send('wall.remove', { id: selectedWallId });
 			};
 			keyup = (e: Event) => {
 				if ((e as KeyboardEvent).code === 'Space') spaceDown = false;
@@ -1155,6 +1345,7 @@
 			window.removeEventListener('table-map-preview', previewEvent);
 			window.removeEventListener('table-map-preview-clear', clearPreviewEvent);
 			window.removeEventListener('table-center', centerEvent);
+			window.removeEventListener('table-wall-done', wallDone);
 			window.removeEventListener('table-token-drag', tokenDrag);
 			window.removeEventListener('table-token-drop', tokenDrop);
 			window.removeEventListener('table-token-add', tokenAdd);
@@ -1177,6 +1368,7 @@
 		const hover = hoveredFogId,
 			selected = selectedFogId,
 			combatHover = hoveredCombatTokenId,
+			wallSelected = selectedWallId,
 			measurements = room.measurements;
 		if (ready) {
 			const map = room.map;
@@ -1195,6 +1387,7 @@
 			void hover;
 			void selected;
 			void combatHover;
+			void wallSelected;
 			void measurements;
 		}
 	});
@@ -1212,14 +1405,17 @@
 	{#each Object.values(room.tokens) as token (token.id)}<li data-token-id={token.id}>
 			{token.name} at {Math.round(token.x)}, {Math.round(token.y)}{(token.size || 1) > 1
 				? `, ${token.size}×${token.size}`
-				: ''}{token.locked ? ', locked' : ''}{token.conditions?.length
+				: ''}{token.locked ? ', locked' : ''}{token.id === activeTokenId ? ', current turn' : ''}{token
+				.conditions?.length
 				? `, ${token.conditions.join(', ')}`
 				: ''}
 		</li>{/each}
 </ul>
 <ul class="sr-only" aria-label="Placed assets">
 	{#each Object.values(room.assets) as asset (asset.id)}<li data-asset-id={asset.id}>
-			{asset.kind} asset at {Math.round(asset.x)}, {Math.round(asset.y)}
+			{asset.kind} asset at {Math.round(asset.x)}, {Math.round(asset.y)}{asset.size > 1
+				? `, ${asset.size}×${asset.size}`
+				: ''}
 		</li>{/each}
 </ul>
 <!-- bare UI for task 322, #360 replaces it -->

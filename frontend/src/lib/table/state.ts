@@ -403,6 +403,31 @@ export function dropCell(map: MapData, x: number, y: number) {
 		};
 	return { x: axis(x, map.width, map.gridOffsetX ?? 0), y: axis(y, map.height, map.gridOffsetY ?? 0) };
 }
+/** Returns the grid corner or cell edge midpoint nearest a map point, clamped to the map. */
+export function snapPoint(map: MapData, x: number, y: number): [number, number] {
+	const g = map.grid > 0 ? map.grid : 70,
+		near = (v: number, offset: number, mid: number) =>
+			offset + (Math.round((v - offset) / g - mid) + mid) * g,
+		points = [
+			[0, 0],
+			[0.5, 0],
+			[0, 0.5]
+		].map(([mx, my]) => [near(x, map.gridOffsetX ?? 0, mx), near(y, map.gridOffsetY ?? 0, my)]),
+		[px, py] = points.reduce((a, b) =>
+			Math.hypot(b[0] - x, b[1] - y) < Math.hypot(a[0] - x, a[1] - y) ? b : a
+		);
+	return [Math.max(0, Math.min(map.width, px)), Math.max(0, Math.min(map.height, py))];
+}
+/** Id of the topmost wall within `reach` of a map point, or null. */
+export function wallAt(walls: Wall[], x: number, y: number, reach: number) {
+	for (let i = walls.length - 1; i >= 0; i--) {
+		const { x1, y1, x2, y2 } = walls[i],
+			l = (x2 - x1) ** 2 + (y2 - y1) ** 2,
+			t = l ? Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / l)) : 0;
+		if (Math.hypot(x - x1 - t * (x2 - x1), y - y1 - t * (y2 - y1)) <= reach) return walls[i].id;
+	}
+	return null;
+}
 /** What a token tile asks the canvas to add. */
 export type TokenRequest = { name: string; image: string; asset_id?: string };
 /** A `token.add` payload with default stats. `free` asks the server for the nearest empty cell. */
