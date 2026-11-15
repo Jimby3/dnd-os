@@ -37,24 +37,67 @@ async function login(page: Page, email: string) {
 	await page.waitForURL('**/');
 }
 
+// Map point to page point for the 1400x900 test map after Fit.
+async function mapPoint(page: Page) {
+	const box = await page.locator('canvas:not(.dice-canvas)').boundingBox();
+	expect(box).toBeTruthy();
+	const scale = Math.min(box!.width / 1400, box!.height / 900) * 0.96;
+	const originX = box!.x + (box!.width - 1400 * scale) / 2;
+	const originY = box!.y + (box!.height - 900 * scale) / 2;
+	return (x: number, y: number) => [originX + x * scale, originY + y * scale] as const;
+}
+
 async function measure(page: Page, mode: 'Line' | 'Range', owner: Page, kind: 'line' | 'range') {
 	await page.getByRole('button', { name: 'Measure', exact: true }).click();
 	await page
 		.getByRole('group', { name: 'Measure options' })
 		.getByRole('button', { name: mode, exact: true })
 		.click();
-	const canvas = page.locator('canvas:not(.dice-canvas)');
-	const box = await canvas.boundingBox();
-	expect(box).toBeTruthy();
-	const scale = Math.min(box!.width / 1400, box!.height / 900) * 0.96;
-	const originX = box!.x + (box!.width - 1400 * scale) / 2;
-	const originY = box!.y + (box!.height - 900 * scale) / 2;
-	await page.mouse.move(originX + 800 * scale, originY + 650 * scale);
+	const at = await mapPoint(page);
+	await page.mouse.move(...at(800, 650));
 	await page.mouse.down();
-	await page.mouse.move(originX + 940 * scale, originY + 650 * scale, { steps: 8 });
-	await expect(owner.getByLabel('Active measurements')).toContainText(`measures ${kind}: 20.0 feet`);
+	await page.mouse.move(...at(940, 650), { steps: 8 });
+	await expect(owner.getByLabel('Active measurements')).toContainText(`measures ${kind}: 20 ft · 2 sq`);
 	await page.mouse.up();
+	// Keep is off: the measurement ends with the drag.
 	await expect(page.getByLabel('Active measurements')).toBeEmpty();
+	await expect(owner.getByLabel('Active measurements')).toBeEmpty();
+	await page.getByRole('button', { name: 'Move', exact: true }).click();
+}
+
+// Keep on: click A, click a waypoint B, double-click C. The line stays until its owner clears it.
+async function keptLine(page: Page, other: Page, owner: string) {
+	await page.getByRole('button', { name: 'Measure', exact: true }).click();
+	const options = page.getByRole('group', { name: 'Measure options' });
+	await options.getByRole('button', { name: 'Line', exact: true }).click();
+	await options.getByRole('button', { name: 'Keep', exact: true }).click();
+	await expect(options.getByRole('button', { name: 'Keep', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	const at = await mapPoint(page);
+	await page.mouse.click(...at(800, 650));
+	await page.mouse.move(...at(940, 650), { steps: 4 });
+	await page.mouse.click(...at(940, 650));
+	await page.mouse.move(...at(940, 790), { steps: 4 });
+	await page.mouse.dblclick(...at(940, 790));
+	await expect(other.getByLabel('Active measurements')).toContainText(`${owner} measures line: 40 ft · 4 sq`);
+	// The pointer moves on. The kept line does not change.
+	await page.mouse.move(...at(500, 300), { steps: 4 });
+	await page.getByRole('button', { name: 'Move', exact: true }).click();
+	await expect(other.getByLabel('Active measurements')).toContainText(`${owner} measures line: 40 ft · 4 sq`);
+	await page.getByRole('button', { name: 'Measure', exact: true }).click();
+	await options.getByRole('button', { name: 'Clear', exact: true }).click();
+	await expect(other.getByLabel('Active measurements')).toBeEmpty();
+	// A kept drag clears with Escape too.
+	await page.mouse.move(...at(800, 650));
+	await page.mouse.down();
+	await page.mouse.move(...at(940, 650), { steps: 8 });
+	await page.mouse.up();
+	await expect(other.getByLabel('Active measurements')).toContainText(`${owner} measures line: 20 ft · 2 sq`);
+	await page.keyboard.press('Escape');
+	await expect(other.getByLabel('Active measurements')).toBeEmpty();
+	await options.getByRole('button', { name: 'Keep', exact: true }).click();
 	await page.getByRole('button', { name: 'Move', exact: true }).click();
 }
 
@@ -112,6 +155,7 @@ test('DM and player share line and range measurements with map scale and permiss
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await measure(dm, 'Line', player, 'line');
 	await measure(player, 'Range', dm, 'range');
+	await keptLine(dm, player, 'Task 316 DM');
 	const session = (await dmContext.cookies()).find((cookie) => cookie.name === 'session')?.value;
 	expect(session).toBeTruthy();
 	const backend = execFileSync('docker', ['compose', '-p', project, 'port', 'backend', '8080'], {

@@ -381,6 +381,38 @@ export function receivePointer(state: State, pointer: Pointer) {
 export function clearPointer(state: State, id: string) {
 	state.pointers = state.pointers.filter((item) => item.id !== id);
 }
+// A line measurement holds at most this many points (the server limit).
+export const maxMeasurePoints = 8;
+// The distance label, such as "30 ft · 6 sq".
+export function measureLabel(feet: number, feetPerGrid: number) {
+	const n = (v: number) => String(Math.round(v * 10) / 10);
+	return `${n(feet)} ft · ${n(feet / (feetPerGrid || 5))} sq`;
+}
+// Feet along a path of map points, by the server rule: centre cells, diagonals cost 1, 2, 1, 2 squares.
+export function pathFeet(map: MapData, points: number[][]) {
+	const cell = (v: number, offset = 0) => Math.floor((v - offset) / map.grid);
+	let squares = 0;
+	for (let i = 1; i < points.length; i++) {
+		const dx = Math.abs(cell(points[i][0], map.gridOffsetX) - cell(points[i - 1][0], map.gridOffsetX)),
+			dy = Math.abs(cell(points[i][1], map.gridOffsetY) - cell(points[i - 1][1], map.gridOffsetY));
+		squares += Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2);
+	}
+	return squares * (map.feetPerGrid || 5);
+}
+// Adds a waypoint unless it is within `gap` of the last one or the line is full. Returns the same list then.
+export function addWaypoint(points: number[][], p: number[], gap: number) {
+	const last = points[points.length - 1];
+	if (points.length >= maxMeasurePoints - 1 || (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < gap))
+		return points;
+	return [...points, p];
+}
+// Each owner gets one of six colors from app.css (--owner-1 to --owner-6), stable for the name.
+export const ownerColors = 6;
+export function ownerColor(name: string) {
+	let h = 0;
+	for (const c of name) h = (h * 31 + c.codePointAt(0)!) >>> 0;
+	return `--owner-${(h % ownerColors) + 1}`;
+}
 export function clearMeasurement(state: State, id: string) {
 	state.measurements = state.measurements.filter((item) => item.id !== id);
 }

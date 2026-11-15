@@ -386,6 +386,21 @@ func TestCalculateMeasurement(t *testing.T) {
 	}
 }
 
+func TestLineMeasurementWaypoints(t *testing.T) {
+	m := Map{Width: 100, Height: 100, Grid: 10, FeetPerGrid: 5}
+	got, err := CalculateMeasurement(m, "line", "id", "owner", [][2]float64{{5, 5}, {25, 5}, {25, 25}})
+	if err != nil || got.Feet != 20 || len(got.Points) != 3 || got.Points[2] != [2]float64{25, 25} {
+		t.Fatalf("3-point line = %+v %v", got, err)
+	}
+	nine := make([][2]float64, 9)
+	if _, err := CalculateMeasurement(m, "line", "id", "owner", nine); err == nil {
+		t.Fatal("accepted a 9-point line")
+	}
+	if _, err := CalculateMeasurement(m, "range", "id", "owner", [][2]float64{{5, 5}, {25, 5}, {25, 25}}); err == nil {
+		t.Fatal("accepted a 3-point range")
+	}
+}
+
 func TestDrawings(t *testing.T) {
 	s := Empty()
 	do := func(role Role, typ, p string) error {
