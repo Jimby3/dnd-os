@@ -65,13 +65,13 @@ The initiative tracker syncs turns and conditions with players in real time.
 Back up the database before the first migration. The migration command keeps
 the existing named volume. Do not remove or reset that volume.
 
-```sh
-docker compose --profile tools run --rm liquibase update
-```
+`docker compose up` runs the one-shot `liquibase` service before the backend
+starts. It applies the versioned SQL from `db/changelog/`. The backend does not
+start when a migration fails. To apply migrations without a restart, run:
 
-The command applies versioned SQL from `db/changelog/`. A new changelog
-changes the schema only when this command runs. Service startup does not apply
-migrations.
+```sh
+docker compose run --rm --build liquibase update
+```
 
 ## Verify the schema
 
