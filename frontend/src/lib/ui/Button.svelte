@@ -31,51 +31,53 @@
 		align-items: center;
 		justify-content: center;
 		gap: var(--space-1);
-		min-height: 2.75rem;
-		border: 1px solid var(--accent);
-		border-radius: var(--radius-sm);
-		padding: 0.55rem 1rem;
+		min-height: var(--control-height);
+		border-radius: var(--radius-md);
+		padding: 0 var(--space-3);
 		background: var(--accent);
 		color: var(--on-accent);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+		line-height: 1.2;
 		text-decoration: none;
 	}
 	.button:hover:not(:disabled) {
-		border-color: var(--accent-hover);
 		background: var(--accent-hover);
 		color: var(--on-accent);
 	}
 	.secondary {
-		background: transparent;
-		color: var(--accent);
+		background: var(--control);
+		color: var(--ink);
+	}
+	.secondary:hover:not(:disabled) {
+		background: var(--control-active);
+		color: var(--ink);
 	}
 	.danger {
-		border-color: var(--danger);
 		background: var(--danger);
 	}
 	.danger:hover:not(:disabled) {
-		border-color: var(--danger);
 		background: var(--danger);
 		filter: brightness(1.1);
 	}
 	.ghost,
 	.icon {
-		border-color: transparent;
 		background: transparent;
 		color: inherit;
 	}
 	.ghost:hover:not(:disabled),
 	.icon:hover:not(:disabled) {
-		border-color: transparent;
-		background: var(--paper-deep);
+		background: var(--control);
 		color: inherit;
 	}
 	.icon {
-		min-width: 2.75rem;
+		min-width: var(--control-height);
 		padding: 0;
 	}
 	.sm {
 		min-height: 2rem;
-		padding: 0.25rem 0.55rem;
+		border-radius: var(--radius-sm);
+		padding: 0 var(--space-2);
 	}
 	.icon.sm {
 		min-width: 2rem;
@@ -83,6 +85,6 @@
 	}
 	.button:disabled {
 		cursor: not-allowed;
-		opacity: 0.65;
+		opacity: 0.55;
 	}
 </style>

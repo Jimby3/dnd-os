@@ -190,7 +190,7 @@
 		padding: 0.55rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-md);
-		background: var(--paper-raised);
+		background: var(--surface);
 	}
 	li.current {
 		outline: 2px solid var(--accent);
@@ -225,7 +225,7 @@
 		gap: 0.2rem;
 		border-radius: 999px;
 		padding: 0.1rem 0.5rem;
-		background: var(--paper-deep);
+		background: var(--control);
 		font-size: 0.85em;
 	}
 	.chip button {

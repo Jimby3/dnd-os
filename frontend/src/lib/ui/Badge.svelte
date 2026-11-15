@@ -9,13 +9,11 @@
 		display: inline-flex;
 		align-items: center;
 		justify-self: start;
-		border: 1px solid var(--line-strong);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		padding: 0.12rem 0.65rem;
-		background: var(--paper-deep);
-		color: var(--ink);
-		font-size: var(--text-sm);
-		font-weight: 600;
-		text-transform: capitalize;
+		background: var(--control);
+		color: var(--ink-muted);
+		font-size: var(--text-xs);
+		font-weight: var(--weight-medium);
 	}
 </style>

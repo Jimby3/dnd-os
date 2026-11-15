@@ -248,7 +248,7 @@
 		padding: var(--space-1) var(--space-2);
 		border: 1px solid var(--accent);
 		border-radius: var(--radius-md);
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.add {
 		gap: var(--space-2);

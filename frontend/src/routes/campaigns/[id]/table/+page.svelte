@@ -450,7 +450,7 @@
 		border-radius: var(--radius-md);
 		background: var(--table-accent);
 		color: var(--table-on-accent);
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.empty button:hover {
 		background: var(--table-accent-bright);
