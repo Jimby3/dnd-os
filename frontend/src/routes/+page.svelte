@@ -1,32 +1,108 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+	import { Plus } from '@lucide/svelte';
+	import { tick } from 'svelte';
 	import Alert from '#lib/ui/Alert.svelte';
 	import Badge from '#lib/ui/Badge.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Card from '#lib/ui/Card.svelte';
+	import Field from '#lib/ui/Field.svelte';
 	import type { PageProps } from './$types';
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
+	let creating = $state(false);
+	let pending = $state(false);
+	let nameInput = $state<HTMLInputElement>();
+	const empty = $derived(!data.error && data.campaigns.length === 0);
+	const showForm = $derived(empty || creating || !!form?.nameError || !!form?.error);
+	async function open() {
+		creating = true;
+		await tick();
+		nameInput?.focus();
+	}
+	const focusError = () =>
+		requestAnimationFrame(() =>
+			document.querySelector<HTMLElement>('[aria-invalid="true"], .summary')?.focus()
+		);
 </script>
 
 <svelte:head><title>My campaigns · dnd-os</title></svelte:head>
+{#snippet createForm()}
+	<form
+		method="POST"
+		action="?/create"
+		use:enhance={() => {
+			pending = true;
+			return async ({ update }) => {
+				pending = false;
+				await update({ reset: false });
+				focusError();
+			};
+		}}
+	>
+		<h2>New campaign</h2>
+		{#if form?.error}<div class="summary" tabindex="-1"><Alert>{form.error}</Alert></div>{/if}
+		<Field label="Campaign name" forId="campaign-name" error={form?.nameError}>
+			<input
+				id="campaign-name"
+				name="name"
+				bind:this={nameInput}
+				autocomplete="off"
+				maxlength="80"
+				required
+				value={form?.name ?? ''}
+				aria-invalid={form?.nameError ? 'true' : undefined}
+				aria-describedby={form?.nameError ? 'campaign-name-error' : undefined}
+			/>
+		</Field>
+		<Button type="submit" disabled={pending}>{pending ? 'Creating…' : 'Create campaign'}</Button>
+	</form>
+{/snippet}
 <div class="heading">
 	<h1>My campaigns</h1>
-	<Button href="/characters" variant="secondary">Character sheets</Button>
+	<div class="actions">
+		{#if !empty && !data.error}
+			<Button onclick={open} aria-expanded={showForm} aria-controls="campaign-name"
+				><Plus aria-hidden="true" size={18} />New campaign</Button
+			>
+		{/if}
+		<Button href="/characters" variant="secondary">Character sheets</Button>
+	</div>
 </div>
 {#if data.error}
 	<Alert>{data.error}</Alert>
-{:else if data.campaigns.length}
-	<ul class="campaign-grid">
-		{#each data.campaigns as item (item.campaign.id)}
-			<li>
-				<h2><a href={`/campaigns/${item.campaign.id}`}>{item.campaign.name}</a></h2>
-				<Badge>{item.role === 'dm' ? 'DM' : 'Player'}</Badge>
-			</li>
-		{/each}
-	</ul>
 {:else}
-	<div class="empty">
-		<h2>No campaigns yet</h2>
-		<p>Ask your Dungeon Master for an invite link. The campaign shows here after you join.</p>
-	</div>
+	{#if empty}
+		<div class="empty">
+			<h2>No campaigns yet</h2>
+			<p>Campaigns you create or join appear here. Name one to start your own.</p>
+			{@render createForm()}
+			<form method="POST" action="?/join" class="join">
+				<h2>Or join with an invite link</h2>
+				<Field label="Invite link" forId="invite-link" error={form?.joinError}>
+					<input
+						id="invite-link"
+						name="link"
+						autocomplete="off"
+						required
+						value={form?.link ?? ''}
+						aria-invalid={form?.joinError ? 'true' : undefined}
+						aria-describedby={form?.joinError ? 'invite-link-error' : undefined}
+					/>
+				</Field>
+				<Button type="submit" variant="secondary">Join campaign</Button>
+			</form>
+		</div>
+	{:else}
+		{#if showForm}<div class="create"><Card>{@render createForm()}</Card></div>{/if}
+		<ul class="campaign-grid">
+			{#each data.campaigns as item (item.campaign.id)}
+				<li>
+					<h2><a href={`/campaigns/${item.campaign.id}`}>{item.campaign.name}</a></h2>
+					<Badge>{item.role === 'dm' ? 'DM' : 'Player'}</Badge>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 {/if}
 
 <style>
@@ -37,6 +113,20 @@
 		justify-content: space-between;
 		gap: var(--space-3);
 		margin-bottom: var(--space-4);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+	.create {
+		max-width: var(--panel-width);
+		margin-bottom: var(--space-4);
+	}
+	.join {
+		margin-top: var(--space-5);
+		border-top: 1px solid var(--line);
+		padding-top: var(--space-4);
 	}
 	.heading h1 {
 		margin: 0;
@@ -93,7 +183,7 @@
 		}
 	}
 	.empty {
-		max-width: 32rem;
+		max-width: var(--panel-width);
 		border-top: 1px solid var(--line);
 		padding-top: var(--space-4);
 	}
@@ -102,7 +192,7 @@
 		font-size: var(--text-lg);
 	}
 	.empty p {
-		margin: 0;
+		margin: 0 0 var(--space-4);
 		color: var(--ink-muted);
 	}
 </style>

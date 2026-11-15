@@ -113,6 +113,7 @@ func main() {
 	mux.HandleFunc("POST /api/characters/{id}/archive", a.archiveSheet)
 	mux.HandleFunc("POST /api/characters/{id}/restore", a.restoreSheet)
 	mux.HandleFunc("GET /api/campaigns", a.campaigns)
+	mux.HandleFunc("POST /api/campaigns", a.createCampaign)
 	mux.HandleFunc("GET /api/campaigns/{id}", a.campaign)
 	mux.HandleFunc("GET /api/campaigns/{id}/permissions", a.getPermissions)
 	mux.HandleFunc("PUT /api/campaigns/{id}/permissions", a.putPermissions)
@@ -365,6 +366,30 @@ func (a *app) campaigns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, items)
+}
+func (a *app) createCampaign(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.account(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if decode(r, &in) != nil {
+		writeJSON(w, 400, map[string]string{"error": "invalid request"})
+		return
+	}
+	campaign, err := a.store.CreateOwnedCampaign(r.Context(), u.ID, in.Name)
+	switch {
+	case errors.Is(err, ErrInvalidName):
+		writeJSON(w, 400, map[string]string{"error": "Campaign name must be 1 to 80 characters."})
+	case errors.Is(err, ErrCampaignLimit):
+		writeJSON(w, 409, map[string]string{"error": "You own 10 campaigns, which is the limit."})
+	case err != nil:
+		writeJSON(w, 500, map[string]string{"error": "could not create campaign"})
+	default:
+		writeJSON(w, 201, campaign)
+	}
 }
 func (a *app) campaign(w http.ResponseWriter, r *http.Request) {
 	u, ok := a.account(w, r)
