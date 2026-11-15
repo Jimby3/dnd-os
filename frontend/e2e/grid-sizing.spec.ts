@@ -103,7 +103,7 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await dm.getByRole('button', { name: 'Hero', exact: true }).click();
 	await dm.getByRole('button', { name: 'Edit Hero' }).click();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 331 player' });
-	await dm.getByLabel('Vision radius (squares)').fill('3');
+	await dm.getByLabel('Vision radius (squares)').fill('10');
 	await dm.getByLabel('Vision radius (squares)').press('Tab');
 	await dm.getByLabel('Selected token size (squares)').fill('2');
 	await dm.getByLabel('Selected token size (squares)').press('Tab');
