@@ -12,6 +12,8 @@ export type LibraryAsset = {
 	grid_offset_x: number;
 	grid_offset_y: number;
 	category: string | null;
+	/** Walls the map loads with, from its Universal VTT file. */
+	walls: number;
 };
 
 /** Splits tokens into the Heroes and Monsters groups. Other tokens are not presets. */

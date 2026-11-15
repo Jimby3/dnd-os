@@ -7,7 +7,8 @@ const extra = {
 	grid_size: null,
 	grid_offset_x: 0,
 	grid_offset_y: 0,
-	category: null
+	category: null,
+	walls: 0
 };
 const assets: LibraryAsset[] = [
 	{

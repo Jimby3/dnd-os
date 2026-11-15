@@ -177,7 +177,7 @@ func TestSharedAssetsStayInUploadCampaign(t *testing.T) {
 	if rec := call(dmB, http.MethodGet, campaignB.ID, a.assetImage); rec.Code != http.StatusForbidden {
 		t.Fatalf("DM of another campaign image=%d, want 403", rec.Code)
 	}
-	if _, _, err := store.ResolveAsset(ctx, campaignB.ID, dmB.ID, assetID); err == nil {
+	if _, _, _, err := store.ResolveAsset(ctx, campaignB.ID, dmB.ID, assetID); err == nil {
 		t.Fatal("DM of another campaign placed the asset")
 	}
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
@@ -191,7 +191,7 @@ func TestSharedAssetsStayInUploadCampaign(t *testing.T) {
 	if rec := call(dmA, http.MethodGet, campaignA.ID, a.assets); rec.Code != 200 || !strings.Contains(rec.Body.String(), assetID) {
 		t.Fatalf("DM search=%d %s, want the asset", rec.Code, rec.Body)
 	}
-	if _, _, err := store.ResolveAsset(ctx, campaignA.ID, dmA.ID, assetID); err != nil {
+	if _, _, _, err := store.ResolveAsset(ctx, campaignA.ID, dmA.ID, assetID); err != nil {
 		t.Fatalf("DM could not place the asset: %v", err)
 	}
 }

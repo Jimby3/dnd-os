@@ -25,3 +25,5 @@ databaseChangeLog:
       file: 011_scenes.sql
   - include:
       file: 012_sample_art.sql
+  - include:
+      file: 013_map_walls.sql

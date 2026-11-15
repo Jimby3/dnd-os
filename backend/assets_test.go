@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -152,5 +155,59 @@ func TestMapLibrarySortAndRename(t *testing.T) {
 	var name string
 	if err = store.pool.QueryRow(ctx, `SELECT name FROM assets WHERE id=$1`, mapID).Scan(&name); err != nil || name != "Wine cellar" {
 		t.Fatalf("name=%q err=%v", name, err)
+	}
+}
+
+func TestUploadUVTTStoresGridAndWalls(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	t.Setenv("ASSET_DIR", t.TempDir())
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	dm, campaign, err := store.CreateOwner(ctx, fmt.Sprintf("uvtt-%d@example.invalid", time.Now().UnixNano()), "DM", "password123", "UVTT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := store.CreateSession(ctx, dm.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, _ := form.CreateFormFile("file", "two-rooms.dd2vtt")
+	_, _ = part.Write([]byte(`{"resolution":{"map_origin":{"x":0,"y":0},"pixels_per_grid":50},"line_of_sight":[[{"x":2,"y":0},{"x":2,"y":4}]],"portals":[{"bounds":[{"x":0,"y":2},{"x":1,"y":2}]}],"image":"` + png1 + `"}`))
+	_ = form.WriteField("name", "Two rooms")
+	_ = form.WriteField("kind", "map")
+	_ = form.Close()
+	req := httptest.NewRequest(http.MethodPost, "/api/campaigns/"+campaign.ID+"/assets", &body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+session)
+	req.SetPathValue("id", campaign.ID)
+	rec := httptest.NewRecorder()
+	(&app{store: store}).assets(rec, req)
+	var out Asset
+	if err = json.Unmarshal(rec.Body.Bytes(), &out); rec.Code != 201 || err != nil || out.Walls != 2 || out.GridSize == nil || *out.GridSize != 50 {
+		t.Fatalf("upload %d %s", rec.Code, rec.Body)
+	}
+	_, kind, walls, err := store.ResolveAsset(ctx, campaign.ID, dm.ID, out.ID)
+	if err != nil || kind != "map" || len(walls) != 2 || walls[0] != [4]float64{100, 0, 100, 200} {
+		t.Fatalf("resolve %s %v %v", kind, walls, err)
+	}
+	maps, err := store.SearchAssets(ctx, dm.ID, campaign.ID, "", "map")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, a := range maps {
+		counts[a.Name] = a.Walls
+	}
+	// Builtin walls come from scripts/uvtt-walls.py.
+	if counts["Two rooms"] != 2 || counts["Dwarven Forge Cavern"] == 0 || counts["Lich's Tomb"] == 0 || counts["Roadside Inn"] == 0 || counts["Forest Road Ambush"] != 0 {
+		t.Fatalf("wall counts %v", counts)
 	}
 }

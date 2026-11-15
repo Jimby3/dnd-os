@@ -241,22 +241,23 @@ func (s *Store) LoadRoom(ctx context.Context, campaignID string) (room.State, er
 	return state, nil
 }
 
-// ResolveAsset checks that a campaign member may use an asset and returns its image URL and kind.
-func (s *Store) ResolveAsset(ctx context.Context, campaignID, accountID, assetID string) (string, string, error) {
+// ResolveAsset checks that a campaign member may use an asset and returns its image URL, kind, and map walls.
+func (s *Store) ResolveAsset(ctx context.Context, campaignID, accountID, assetID string) (string, string, [][4]float64, error) {
 	if _, err := s.CampaignRole(ctx, campaignID, accountID); err != nil {
-		return "", "", ErrForbidden
+		return "", "", nil, ErrForbidden
 	}
 	var visibility, owner, home, kind, path string
-	if err := s.pool.QueryRow(ctx, `SELECT visibility,COALESCE(owner_account_id::text,''),COALESCE(upload_campaign_id::text,''),kind,image_path FROM assets WHERE id=$1 AND deleted_at IS NULL`, assetID).Scan(&visibility, &owner, &home, &kind, &path); err != nil {
-		return "", "", err
+	var walls [][4]float64
+	if err := s.pool.QueryRow(ctx, `SELECT visibility,COALESCE(owner_account_id::text,''),COALESCE(upload_campaign_id::text,''),kind,image_path,walls FROM assets WHERE id=$1 AND deleted_at IS NULL`, assetID).Scan(&visibility, &owner, &home, &kind, &path, &walls); err != nil {
+		return "", "", nil, err
 	}
 	if visibility != "builtin" && owner != accountID && (visibility == "private" || home != campaignID) {
-		return "", "", ErrForbidden
+		return "", "", nil, ErrForbidden
 	}
 	if visibility == "builtin" {
-		return path, kind, nil
+		return path, kind, walls, nil
 	}
-	return "/api/assets/" + assetID + "/image?campaign=" + campaignID, kind, nil
+	return "/api/assets/" + assetID + "/image?campaign=" + campaignID, kind, walls, nil
 }
 
 func (s *Store) SaveRoom(ctx context.Context, campaignID string, state room.State) error {

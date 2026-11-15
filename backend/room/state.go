@@ -214,6 +214,8 @@ type State struct {
 type Message struct {
 	Type    string          `json:"type"`
 	Payload json.RawMessage `json:"payload"`
+	// Walls are the walls of a map asset. The server sets them for map.set. Clients cannot.
+	Walls []Wall `json:"-"`
 }
 type Event struct {
 	Rev     int64           `json:"rev"`
@@ -854,11 +856,17 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if decode(&m) != nil || m.URL == "" || !finite(m.Width) || !finite(m.Height) || !finite(m.Grid) || !finite(m.FeetPerGrid) || m.Width <= 0 || m.Height <= 0 || m.Grid <= 0 || m.FeetPerGrid <= 0 || !validOffset(m.GridOffsetX, m.Grid) || !validOffset(m.GridOffsetY, m.Grid) {
 			return Event{}, errors.New("invalid map")
 		}
+		if len(msg.Walls) > maxWalls {
+			return Event{}, errors.New("too many walls")
+		}
 		s.Map = &m
-		s.Walls = []Wall{}
+		s.Walls = append([]Wall{}, msg.Walls...)
 		s.Drawings = []Drawing{}
 		s.Explored = map[string]map[string]bool{}
-		payload = m
+		payload = struct {
+			Map
+			Walls []Wall `json:"walls"`
+		}{m, s.Walls}
 	case "map.settings":
 		if s.Map == nil {
 			return Event{}, errors.New("map is not set")

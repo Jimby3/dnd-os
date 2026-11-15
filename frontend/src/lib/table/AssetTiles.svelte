@@ -14,6 +14,7 @@
 		favorite,
 		rename,
 		remove,
+		pickWithoutWalls,
 		first
 	}: {
 		assets: LibraryAsset[];
@@ -25,6 +26,8 @@
 		favorite: (asset: LibraryAsset) => void;
 		rename: (asset: LibraryAsset, name: string) => void;
 		remove: (asset: LibraryAsset) => void;
+		/** Shown in the tile menu of an asset with walls. */
+		pickWithoutWalls?: (asset: LibraryAsset) => void;
 		/** A tile before the assets, for example "Upload". */
 		first?: Snippet;
 	} = $props();
@@ -138,7 +141,9 @@
 				onclick={() => {
 					if (skipClick) skipClick = false;
 					else pick(asset);
-				}}><img src={asset.thumb_url} alt="" draggable="false" /><span>{asset.name}</span></button
+				}}
+				><img src={asset.thumb_url} alt="" draggable="false" /><span>{asset.name}</span
+				>{#if asset.walls}<small>{asset.walls} walls</small>{/if}</button
 			>
 			<button
 				type="button"
@@ -181,6 +186,14 @@
 	>
 		{#if view === 'main'}
 			<p class="title" role="presentation">{asset.name}</p>
+			{#if pickWithoutWalls && asset.walls}<button
+					type="button"
+					role="menuitem"
+					onclick={() => {
+						close(true);
+						pickWithoutWalls(asset);
+					}}>Load without walls</button
+				>{/if}
 			<button
 				type="button"
 				role="menuitem"
@@ -298,11 +311,16 @@
 		background: var(--surface-table-raised);
 		pointer-events: none;
 	}
-	.pick span {
+	.pick span,
+	.pick small {
 		overflow: hidden;
 		padding-inline: var(--space-1);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.pick small {
+		color: var(--table-ink-muted);
+		font-size: inherit;
 	}
 	.corner {
 		display: grid;

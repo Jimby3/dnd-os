@@ -56,6 +56,18 @@ describe('table state', () => {
 		applyEvent(s, { type: 'map.set', rev: 1, payload: { url: 'map', width: 100, height: 100, grid: 10 } });
 		expect(s.pointers).toEqual([]);
 	});
+	it('map.set loads the walls of the map asset and keeps them out of the map', () => {
+		const s = emptyState();
+		s.walls = [{ id: 'old', x1: 0, y1: 0, x2: 1, y2: 1 }];
+		const wall = { id: 'map-0', x1: 5, y1: 0, x2: 5, y2: 10 };
+		applyEvent(s, {
+			type: 'map.set',
+			rev: 1,
+			payload: { url: 'map', width: 10, height: 10, grid: 5, walls: [wall] }
+		});
+		expect(s.walls).toEqual([wall]);
+		expect(s.map).not.toHaveProperty('walls');
+	});
 	it('creates unique UUIDs without secure-context-only browser APIs', () => {
 		const first = newId();
 		const second = newId();

@@ -56,7 +56,8 @@
 		active: string | null;
 	} = $props();
 	let mapURL = $state(''),
-		mapAsset = $state<{ id: string; url: string } | null>(null),
+		mapAsset = $state<{ id: string; url: string; walls: number } | null>(null),
+		noWalls = $state(false),
 		grid = $state(70),
 		gridOffsetX = $state(0),
 		gridOffsetY = $state(0),
@@ -127,11 +128,14 @@
 				return;
 			}
 			if (fog.length) send('fog.clear', {});
+			const asset = mapAsset?.url === mapURL ? mapAsset : null;
+			const wallCount = asset && !noWalls ? asset.walls : 0;
 			sendConfirmed(
 				'map.set',
 				{
 					url: mapURL,
-					...(mapAsset?.url === mapURL ? { asset_id: mapAsset.id } : {}),
+					...(asset ? { asset_id: asset.id } : {}),
+					...(asset && noWalls ? { importWalls: false } : {}),
 					width: dimensions.width,
 					height: dimensions.height,
 					grid: Number(grid),
@@ -139,7 +143,7 @@
 					gridOffsetY,
 					feetPerGrid: Number(feetPerGrid)
 				},
-				'Map set'
+				wallCount ? `Map set with ${wallCount} walls` : 'Map set'
 			);
 			window.dispatchEvent(new Event('table-map-preview-clear'));
 			showConfirm = false;
@@ -274,15 +278,16 @@
 		await loadAssets();
 	}
 	// A new map image starts with the grid at offset 0.
-	function pickMap(url: string, asset: { id: string; url: string } | null = null) {
+	function pickMap(url: string, asset: { id: string; url: string; walls: number } | null = null) {
 		mapURL = url;
 		mapAsset = asset;
+		noWalls = false;
 		gridOffsetX = 0;
 		gridOffsetY = 0;
 	}
 	// A builtin map carries its own grid. The art draws 5 ft squares.
 	function pickAsset(asset: LibraryAsset) {
-		pickMap(asset.image_url, { id: asset.id, url: asset.image_url });
+		pickMap(asset.image_url, { id: asset.id, url: asset.image_url, walls: asset.walls });
 		if (asset.grid_size) {
 			grid = asset.grid_size;
 			gridOffsetX = asset.grid_offset_x;
@@ -306,11 +311,14 @@
 			}
 			const created = await r.json();
 			const url = `/api/assets/${created.id}/image?campaign=${campaign}`;
-			pickMap(url, { id: created.id, url });
+			pickMap(url, { id: created.id, url, walls: created.walls });
+			// A Universal VTT file sets its own grid, so it skips the grid alignment.
+			if (created.grid_size) grid = created.grid_size;
 			active = 'map';
 			void loadMaps();
-			if (await previewMap()) aligning = 'new';
-			else toast('The uploaded image could not be read', 'error');
+			if (await previewMap()) {
+				if (!created.grid_size) aligning = 'new';
+			} else toast('The uploaded image could not be read', 'error');
 		} finally {
 			uploading = false;
 		}
@@ -461,7 +469,7 @@
 				</section>{/if}
 			{#if active === 'map'}<section class="map" aria-label="Map">
 					<h2>Map</h2>
-					<p class="hint">Pick a map, or drop an image on the table.</p>
+					<p class="hint">Pick a map, or drop an image or a .dd2vtt file on the table.</p>
 					<AssetTiles
 						assets={maps.filter((a) => !deleting.includes(a.id))}
 						label="maps"
@@ -474,6 +482,11 @@
 						{favorite}
 						rename={(asset, name) => void renameMap(asset, name)}
 						remove={deleteMap}
+						pickWithoutWalls={(asset) => {
+							pickAsset(asset);
+							noWalls = true;
+							void applyMap();
+						}}
 					>
 						{#snippet first()}<button class="upload" disabled={uploading} onclick={() => mapFile?.click()}
 								><Upload size={18} aria-hidden="true" />{uploading ? 'Uploading…' : 'Upload map'}</button
@@ -483,7 +496,7 @@
 						bind:this={mapFile}
 						class="hidden"
 						type="file"
-						accept="image/png,image/jpeg,image/webp"
+						accept="image/png,image/jpeg,image/webp,.dd2vtt,.uvtt"
 						aria-label="Map image file"
 						onchange={(e) => {
 							const picked = e.currentTarget.files?.[0];
@@ -588,7 +601,7 @@
 	}}
 	ondrop={(e) => {
 		const dropped = e.dataTransfer?.files[0];
-		if (!dropped || !dropped.type.startsWith('image/')) return;
+		if (!dropped || !(dropped.type.startsWith('image/') || /\.(dd2vtt|uvtt)$/i.test(dropped.name))) return;
 		e.preventDefault();
 		void uploadMap(dropped);
 	}}
