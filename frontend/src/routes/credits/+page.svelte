@@ -1,6 +1,11 @@
+<script lang="ts">
+	import { page } from '$app/state';
+</script>
+
 <svelte:head><title>Art credits · dnd-os</title></svelte:head>
 
-<main>
+<!-- Signed-in users get PageShell's <main>. Visitors get none, so this page supplies it. -->
+<svelte:element this={page.data.user ? 'div' : 'main'} class="credits">
 	<h1>Art credits</h1>
 	<section>
 		<h2>Maps</h2>
@@ -19,11 +24,13 @@
 		</p>
 	</section>
 	<p><a href="/ATTRIBUTION.md">File-by-file credits</a></p>
-</main>
+</svelte:element>
 
 <style>
-	main {
+	.credits {
 		max-inline-size: 44rem;
+	}
+	main.credits {
 		margin-inline: auto;
 		padding: var(--gutter);
 	}
@@ -32,8 +39,5 @@
 	}
 	p {
 		line-height: 1.5;
-	}
-	a {
-		color: var(--accent);
 	}
 </style>
