@@ -6,7 +6,20 @@ export type LibraryAsset = {
 	image_url: string;
 	favorite: boolean;
 	can_delete: boolean;
+	thumb_url: string;
+	grid_size: number | null;
+	grid_offset_x: number;
+	grid_offset_y: number;
+	category: string | null;
 };
+
+/** Splits tokens into the Heroes and Monsters groups. Other tokens are not presets. */
+export function groupTokens(tokens: LibraryAsset[]) {
+	return [
+		{ label: 'Heroes', items: tokens.filter((t) => t.category === 'hero') },
+		{ label: 'Monsters', items: tokens.filter((t) => t.category === 'monster') }
+	].filter((group) => group.items.length);
+}
 
 export function filterAssets(assets: LibraryAsset[], name: string, kind: string, favoritesOnly = false) {
 	const query = name.trim().toLocaleLowerCase();
