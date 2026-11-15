@@ -16,9 +16,7 @@
 
 <svelte:head><title>Log in · dnd-os</title></svelte:head>
 <Panel>
-	<p class="eyebrow">Your campaigns await</p>
-	<h1>Welcome back</h1>
-	<p class="muted">Log in to continue your adventures.</p>
+	<h1>Log in</h1>
 	{#if form?.error}<div class="summary" tabindex="-1"><Alert>{form.error}</Alert></div>{/if}
 	<form
 		method="POST"
@@ -65,16 +63,11 @@
 				>
 			</div>
 		</Field>
-		<Button type="submit" disabled={pending}>{pending ? 'Working…' : 'Log in'}</Button>
+		<Button type="submit" disabled={pending}>{pending ? 'Logging in…' : 'Log in'}</Button>
 	</form>
 </Panel>
 
 <style>
-	.eyebrow {
-		margin-bottom: 0.35rem;
-		color: var(--ink-muted);
-		font-size: var(--text-sm);
-	}
 	.password {
 		display: grid;
 	}
@@ -82,7 +75,7 @@
 		grid-area: 1 / 1;
 	}
 	.password input {
-		padding-inline-end: 4.5rem;
+		padding-inline-end: calc(4 * var(--space-3) + var(--space-2));
 	}
 	.reveal {
 		justify-self: end;

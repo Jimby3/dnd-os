@@ -5,6 +5,7 @@
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import PageShell from '#lib/ui/PageShell.svelte';
+	import { X } from '@lucide/svelte';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
 
@@ -59,6 +60,14 @@
 	let campaign = $derived(page.data.campaign);
 	let path = $derived(page.url.pathname);
 	let plain = $derived(path === '/login' || path.startsWith('/invite/') || path.endsWith('/table'));
+	let breadcrumb = $derived.by(() => {
+		if (campaign?.name) return [{ label: campaign.name }];
+		if (path === '/characters') return [{ label: 'Character sheets' }];
+		const sheet = page.data.sheet?.data?.name;
+		if (path.startsWith('/characters/'))
+			return [{ href: '/characters', label: 'Character sheets' }, ...(sheet ? [{ label: sheet }] : [])];
+		return [];
+	});
 </script>
 
 <svelte:head>
@@ -66,11 +75,11 @@
 </svelte:head>
 
 {#snippet controls()}
-	{#if user}<Button variant="secondary" onclick={openFeedback}>Feedback</Button>{/if}
+	{#if user}<Button variant="ghost" onclick={openFeedback}>Send feedback</Button>{/if}
 {/snippet}
 
 {#if user && !plain}
-	<PageShell {user} breadcrumb={campaign?.name} {controls}>
+	<PageShell {user} {breadcrumb} {controls}>
 		{@render children()}
 	</PageShell>
 {:else}
@@ -82,8 +91,8 @@
 	<form onsubmit={submitFeedback}>
 		<div class="dialog-heading">
 			<h2 id="feedback-title">Send feedback</h2>
-			<button type="button" class="close-button" aria-label="Close feedback" onclick={() => dialog.close()}
-				>×</button
+			<Button variant="icon" aria-label="Close feedback" onclick={() => dialog.close()}
+				><X size={18} aria-hidden="true" /></Button
 			>
 		</div>
 		<label for="feedback-text">What should we know?</label>
@@ -115,10 +124,10 @@
 		padding: var(--space-3) var(--gutter) 0;
 	}
 	.feedback-dialog {
-		width: min(26rem, calc(100vw - 2rem));
+		width: min(var(--panel-width), 100vw - 2 * var(--space-3));
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		padding: var(--space-3);
+		padding: var(--space-4);
 		color: var(--ink);
 		background: var(--surface);
 		box-shadow: var(--shadow-modal);
@@ -126,46 +135,16 @@
 	.feedback-dialog::backdrop {
 		background: var(--scrim);
 	}
-	form {
-		display: grid;
-		gap: 0.75rem;
-	}
 	.dialog-heading {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		margin-top: calc(-1 * var(--space-2));
+		margin-right: calc(-1 * var(--space-2));
 	}
 	h2 {
 		margin: 0;
 		font-size: var(--text-lg);
-	}
-	.close-button {
-		min-width: var(--control-height);
-		min-height: var(--control-height);
-		border-radius: var(--radius-md);
-		color: var(--ink-muted);
-		font-size: var(--text-xl);
-		line-height: 1;
-		cursor: pointer;
-	}
-	.close-button:hover {
-		background: var(--control);
-		color: var(--ink);
-	}
-	textarea {
-		box-sizing: border-box;
-		width: 100%;
-		resize: vertical;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-md);
-		padding: var(--space-2);
-		background: var(--bg);
-		color: var(--ink);
-		font: inherit;
-	}
-	textarea:focus-visible {
-		outline: 2px solid transparent;
-		box-shadow: var(--focus);
 	}
 	.submit-row {
 		justify-self: end;

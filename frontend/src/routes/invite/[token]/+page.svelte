@@ -20,14 +20,14 @@
 >
 <Panel>
 	{#if data.error}
-		<p class="eyebrow">Campaign invite</p>
 		<h1>Invite unavailable</h1>
 		<Alert>{data.error}</Alert>
 		<p class="back"><a href="/login">Return to log in</a></p>
 	{:else}
-		<p class="eyebrow">You are invited</p>
 		<h1>{data.user ? `Join ${data.invite.campaign_name}` : data.invite.campaign_name}</h1>
-		<p class="role-line">Join as <strong>{data.user?.display_name ?? data.invite.role}</strong></p>
+		<p class="role-line">
+			You are invited as {data.invite.role === 'dm' ? 'a Dungeon Master' : 'a player'}.
+		</p>
 		{#if form?.error}<div class="form-alert"><Alert>{form.error}</Alert></div>{/if}
 		{#if data.user}
 			<p>Continue as <strong>{data.user.display_name}</strong> ({data.user.email}).</p>
@@ -66,7 +66,7 @@
 						>
 					</div></Field
 				>
-				<Button type="submit" disabled={pending}>{pending ? 'Working…' : 'Join campaign'}</Button>
+				<Button type="submit" disabled={pending}>{pending ? 'Joining…' : 'Join campaign'}</Button>
 			</form>
 			<form class="logout" method="POST" action="/logout">
 				<button type="submit" class="text-button">Not you? Log out</button>
@@ -119,7 +119,7 @@
 						>
 					</div></Field
 				>
-				<Button type="submit" disabled={pending}>{pending ? 'Working…' : 'Log in and join'}</Button>
+				<Button type="submit" disabled={pending}>{pending ? 'Joining…' : 'Log in and join'}</Button>
 			</form>
 			<p class="switch">New to dnd-os? <a href="?mode=create">Create an account</a></p>
 		{:else}
@@ -187,7 +187,9 @@
 						>
 					</div></Field
 				>
-				<Button type="submit" disabled={pending}>{pending ? 'Working…' : 'Create account and join'}</Button>
+				<Button type="submit" disabled={pending}
+					>{pending ? 'Creating account…' : 'Create account and join'}</Button
+				>
 			</form>
 			<p class="switch">Already have an account? <a href="?mode=login">Log in and join</a></p>
 		{/if}
@@ -195,17 +197,14 @@
 </Panel>
 
 <style>
-	.eyebrow {
-		margin-bottom: 0.3rem;
-		color: var(--ink-muted);
-		font-size: var(--text-sm);
-	}
 	.role-line {
-		margin-bottom: var(--space-4);
 		color: var(--ink-muted);
+		margin-top: calc(-1 * var(--space-2));
+		margin-bottom: var(--space-4);
 	}
 	h2 {
-		margin-top: var(--space-4);
+		margin: var(--space-4) 0 var(--space-3);
+		font-size: var(--text-lg);
 	}
 	.form-alert {
 		margin-bottom: var(--space-3);
@@ -217,7 +216,7 @@
 		grid-area: 1 / 1;
 	}
 	.password input {
-		padding-inline-end: 4.5rem;
+		padding-inline-end: calc(4 * var(--space-3) + var(--space-2));
 	}
 	.reveal {
 		justify-self: end;
@@ -227,20 +226,23 @@
 	.switch,
 	.back {
 		margin: var(--space-4) 0 0;
+		color: var(--ink-muted);
+		font-size: var(--text-sm);
 	}
 	.logout {
 		margin-top: var(--space-3);
 	}
 	.text-button {
-		border: 0;
-		padding: 0;
-		background: none;
-		color: var(--accent);
+		color: var(--ink-muted);
+		font-size: var(--text-sm);
 		text-decoration: underline;
-		text-underline-offset: 0.18em;
+		text-decoration-color: var(--line-strong);
+		text-underline-offset: 0.2em;
 	}
-	.text-button:hover {
-		background: none;
-		color: var(--accent-hover);
+	@media (hover: hover) {
+		.text-button:hover {
+			color: var(--ink);
+			text-decoration-color: var(--accent);
+		}
 	}
 </style>

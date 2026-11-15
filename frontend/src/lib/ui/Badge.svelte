@@ -10,10 +10,11 @@
 		align-items: center;
 		justify-self: start;
 		border-radius: var(--radius-pill);
-		padding: 0.12rem 0.65rem;
+		padding: var(--space-1) var(--space-2);
 		background: var(--control);
 		color: var(--ink-muted);
 		font-size: var(--text-xs);
 		font-weight: var(--weight-medium);
+		line-height: 1;
 	}
 </style>
