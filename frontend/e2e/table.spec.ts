@@ -134,6 +134,11 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByRole('dialog', { name: 'Send feedback' })).toBeVisible();
 	await dm.getByRole('button', { name: 'Close feedback' }).click();
 	await openPanel(dm, 'Map');
+	// A builtin map sets its own grid.
+	await dm.getByRole('button', { name: 'Choose Dwarven Forge Cavern' }).click();
+	await expect(dm.getByLabel('Grid size')).toHaveValue('96');
+	await dm.getByRole('button', { name: 'Choose Roadside Inn' }).click();
+	await expect(dm.getByLabel('Grid size')).toHaveValue('80');
 	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
 	await expect(dm.getByLabel('Map URL')).toHaveValue('/maps/frost-cavern.svg');
 	await dm.getByLabel('Grid size').fill('60');
