@@ -124,7 +124,7 @@
 		white-space: nowrap;
 	}
 	.campaign {
-		font: 600 var(--text-sm) / 1.2 system-ui;
+		font: 500 var(--text-sm) / 1.2 var(--font);
 	}
 	.scene {
 		color: var(--table-ink-muted);

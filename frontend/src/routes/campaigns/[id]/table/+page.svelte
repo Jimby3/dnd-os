@@ -10,7 +10,7 @@
 	import DiceOverlay from '#lib/table/DiceOverlay.svelte';
 	import DrawPanel from '#lib/table/DrawPanel.svelte';
 	import Initiative from '#lib/table/Initiative.svelte';
-	import ChatBare from '#lib/table/ChatBare.svelte';
+	import Chat from '#lib/table/Chat.svelte';
 	import TableLayout from '#lib/table/TableLayout.svelte';
 	import TablePanel from '#lib/table/TablePanel.svelte';
 	import PanelButtons from '#lib/table/PanelButtons.svelte';
@@ -321,7 +321,7 @@
 				hidden={shownRight !== 'chat'}
 				close={() => closeSide('right')}
 			>
-				<ChatBare
+				<Chat
 					messages={room.messages}
 					more={room.moreMessages}
 					error={room.chatError}
@@ -451,7 +451,7 @@
 		border-radius: var(--radius-md);
 		background: var(--table-accent);
 		color: var(--table-on-accent);
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.empty button:hover {
 		background: var(--table-accent-bright);

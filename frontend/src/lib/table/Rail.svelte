@@ -586,14 +586,14 @@
 		min-width: var(--table-control-size);
 		min-height: var(--table-control-size);
 		padding: 0 var(--space-2);
-		border: 1px solid var(--line);
+		border: 1px solid transparent;
 		border-radius: var(--radius-md);
-		background: var(--paper-highlight);
+		background: var(--control);
 		color: var(--ink);
 		cursor: pointer;
 	}
 	.rail button:hover:not(:disabled) {
-		background: var(--paper-deep);
+		background: var(--control-active);
 	}
 	.rail button:disabled {
 		cursor: not-allowed;
@@ -608,7 +608,7 @@
 		border-color: var(--accent);
 		background: var(--accent);
 		color: var(--on-accent);
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.rail button.primary:hover:not(:disabled) {
 		background: var(--accent-hover);
@@ -617,7 +617,7 @@
 		border-color: var(--danger);
 		background: var(--danger);
 		color: var(--on-accent);
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.rail button.icon {
 		flex: none;
@@ -683,9 +683,9 @@
 		padding: 0 var(--space-2);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-md);
-		background: var(--paper);
+		background: var(--bg);
 		color: var(--ink);
-		font: 400 var(--text-sm) system-ui;
+		font: 400 var(--text-sm) var(--font);
 	}
 	.rail input[type='file'] {
 		padding: var(--space-1);
@@ -736,7 +736,7 @@
 	.rail .upload {
 		flex-direction: column;
 		padding: var(--space-1);
-		border-style: dashed;
+		border: 1px dashed var(--line-strong);
 		background: transparent;
 		color: var(--ink-muted);
 		font-size: var(--text-xs);
