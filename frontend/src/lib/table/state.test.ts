@@ -20,7 +20,9 @@ import {
 	receiveSecret,
 	rejectPending,
 	rowRuns,
-	topFogAt
+	snapPoint,
+	topFogAt,
+	wallAt
 } from './state';
 
 describe('table state', () => {
@@ -376,5 +378,37 @@ describe('rowRuns', () => {
 		]);
 		const covered = runs.flatMap((r) => Array.from({ length: r.w }, (_, i) => `${r.x + i}:${r.y}`));
 		expect(covered.sort()).toEqual(cells.map((c) => `${c.x}:${c.y}`).sort());
+	});
+});
+
+describe('snapPoint', () => {
+	const map = { url: 'm', width: 700, height: 490, grid: 70, feetPerGrid: 5 };
+	it('snaps to the nearest corner or edge midpoint', () => {
+		expect(snapPoint(map, 72, 66)).toEqual([70, 70]);
+		expect(snapPoint(map, 100, 72)).toEqual([105, 70]);
+		expect(snapPoint(map, 68, 110)).toEqual([70, 105]);
+		// A cell center is never a target.
+		expect(snapPoint(map, 105, 105)).not.toEqual([105, 105]);
+	});
+	it('uses the grid offset', () => {
+		const shifted = { ...map, gridOffsetX: 35, gridOffsetY: 35 };
+		expect(snapPoint(shifted, 33, 40)).toEqual([35, 35]);
+		expect(snapPoint(shifted, 70, 36)).toEqual([70, 35]);
+	});
+	it('stays on the map', () => {
+		expect(snapPoint({ ...map, gridOffsetX: 35 }, 2, 3)).toEqual([0, 0]);
+		expect(snapPoint(map, 699, 489)).toEqual([700, 490]);
+	});
+});
+
+describe('wallAt', () => {
+	const walls = [
+		{ id: 'a', x1: 0, y1: 0, x2: 100, y2: 0 },
+		{ id: 'b', x1: 50, y1: -50, x2: 50, y2: 50 }
+	];
+	it('finds the topmost wall near a point', () => {
+		expect(wallAt(walls, 20, 3, 5)).toBe('a');
+		expect(wallAt(walls, 50, 1, 5)).toBe('b');
+		expect(wallAt(walls, 120, 0, 5)).toBeNull();
 	});
 });

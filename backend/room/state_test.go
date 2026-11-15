@@ -651,3 +651,37 @@ func TestMapSettingsRejectsGridThatDoesNotFitTokens(t *testing.T) {
 		t.Fatalf("err=%v grid=%v", err, s.Map.Grid)
 	}
 }
+
+func TestFreeMoveIsDMOnly(t *testing.T) {
+	s := Empty()
+	apply := func(role Role, kind, data string) error {
+		_, err := Apply(&s, role, string(role), Message{Type: kind, Payload: json.RawMessage(data)})
+		return err
+	}
+	if err := apply(DM, "map.set", `{"url":"m","width":700,"height":700,"grid":70}`); err != nil {
+		t.Fatal(err)
+	}
+	s.Tokens["t"] = Token{ID: "t", Name: "T", X: 35, Y: 35, Size: 1, OwnerAccountID: string(Player)}
+	if err := apply(DM, "token.move", `{"id":"t","x":101,"y":122,"free":true}`); err != nil || s.Tokens["t"].X != 101 || s.Tokens["t"].Y != 122 {
+		t.Fatalf("DM free move = %+v err=%v", s.Tokens["t"], err)
+	}
+	if err := apply(DM, "token.move", `{"id":"t","x":5,"y":122,"free":true}`); err != nil || s.Tokens["t"].X != 35 {
+		t.Fatalf("free move must clamp to the map: %+v err=%v", s.Tokens["t"], err)
+	}
+	if err := apply(Player, "token.move", `{"id":"t","x":101,"y":122,"free":true}`); err == nil || err.Error() != "only the DM may place off grid" {
+		t.Fatalf("player free move err=%v", err)
+	}
+	if err := apply(Player, "tokens.move", `{"moves":[{"id":"t","x":101,"y":122}],"free":true}`); err == nil {
+		t.Fatal("player free group move accepted")
+	}
+	s.Assets["a"] = AssetPlacement{ID: "a", AssetID: "x", Kind: "prop", Image: "/i", X: 35, Y: 35, Size: 1}
+	if err := apply(DM, "asset.update", `{"id":"a","x":101,"y":122,"free":true}`); err != nil || s.Assets["a"].X != 101 || s.Assets["a"].Y != 122 {
+		t.Fatalf("DM free asset move = %+v err=%v", s.Assets["a"], err)
+	}
+	if err := apply(DM, "asset.update", `{"id":"a","x":101,"y":122}`); err != nil || s.Assets["a"].X != 105 {
+		t.Fatalf("snapped asset move = %+v err=%v", s.Assets["a"], err)
+	}
+	if err := apply(DM, "asset.update", `{"id":"a","size":11}`); err == nil {
+		t.Fatal("oversized asset accepted")
+	}
+}

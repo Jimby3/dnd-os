@@ -55,7 +55,7 @@ func batch(s *State, n int, fn func(next *State, i int) error) error {
 	return nil
 }
 
-func moveToken(s *State, sees func(Token) bool, id string, x, y float64) (float64, float64, error) {
+func moveToken(s *State, sees func(Token) bool, id string, x, y float64, free bool) (float64, float64, error) {
 	t, ok := s.Tokens[id]
 	if !ok || !sees(t) {
 		return 0, 0, errors.New("token not found")
@@ -63,7 +63,11 @@ func moveToken(s *State, sees func(Token) bool, id string, x, y float64) (float6
 	if t.Locked {
 		return 0, 0, errors.New("token is locked")
 	}
-	t.X, t.Y = place(s.Map, x, y, t.Size)
+	if free {
+		t.X, t.Y = placeFree(s.Map, x, y, t.Size)
+	} else {
+		t.X, t.Y = place(s.Map, x, y, t.Size)
+	}
 	s.Tokens[id] = t
 	return t.X, t.Y, nil
 }

@@ -491,9 +491,13 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 			X    *float64 `json:"x,omitempty"`
 			Y    *float64 `json:"y,omitempty"`
 			Size *int     `json:"size,omitempty"`
+			Free bool     `json:"free,omitempty"`
 		}
 		if decode(&p) != nil || invalidNull(value, "size") || p.ID == "" {
 			return Event{}, errors.New("invalid asset update")
+		}
+		if p.Free && role != DM {
+			return Event{}, errOffGrid
 		}
 		item, ok := s.Assets[p.ID]
 		if !ok {
@@ -514,7 +518,10 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if !finite(item.X) || !finite(item.Y) {
 			return Event{}, errors.New("invalid asset position")
 		}
-		if p.Size != nil || p.X != nil || p.Y != nil {
+		if p.Free {
+			item.X, item.Y = placeFree(s.Map, item.X, item.Y, item.Size)
+			p.X, p.Y = &item.X, &item.Y
+		} else if p.Size != nil || p.X != nil || p.Y != nil {
 			item.X, item.Y = place(s.Map, item.X, item.Y, item.Size)
 			if s.Map == nil {
 				item.X, item.Y = (math.Floor(item.X/70)+.5)*70, (math.Floor(item.Y/70)+.5)*70
@@ -572,14 +579,18 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		payload = t
 	case "token.move":
 		var p struct {
-			ID string  `json:"id"`
-			X  float64 `json:"x"`
-			Y  float64 `json:"y"`
+			ID   string  `json:"id"`
+			X    float64 `json:"x"`
+			Y    float64 `json:"y"`
+			Free bool    `json:"free,omitempty"`
 		}
 		if decode(&p) != nil || p.ID == "" || !finite(p.X) || !finite(p.Y) {
 			return Event{}, errors.New("invalid token move")
 		}
-		if p.X, p.Y, err = moveToken(s, s.canSee(role, account), p.ID, p.X, p.Y); err != nil {
+		if p.Free && role != DM {
+			return Event{}, errOffGrid
+		}
+		if p.X, p.Y, err = moveToken(s, s.canSee(role, account), p.ID, p.X, p.Y, p.Free); err != nil {
 			return Event{}, err
 		}
 		payload = p
@@ -605,9 +616,13 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 				X  float64 `json:"x"`
 				Y  float64 `json:"y"`
 			} `json:"moves"`
+			Free bool `json:"free,omitempty"`
 		}
 		if decode(&p) != nil {
 			return Event{}, errors.New("invalid token move")
+		}
+		if p.Free && role != DM {
+			return Event{}, errOffGrid
 		}
 		sees := s.canSee(role, account)
 		err = batch(s, len(p.Moves), func(next *State, i int) (err error) {
@@ -615,7 +630,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 			if m.ID == "" || !finite(m.X) || !finite(m.Y) {
 				return errors.New("invalid token move")
 			}
-			m.X, m.Y, err = moveToken(next, sees, m.ID, m.X, m.Y)
+			m.X, m.Y, err = moveToken(next, sees, m.ID, m.X, m.Y, p.Free)
 			return err
 		})
 		if err != nil {
@@ -898,6 +913,18 @@ func place(m *Map, x, y float64, size int) (float64, float64) {
 		return math.Max(half, math.Min(v, bound-half))
 	}
 	return axis(x, m.Width, m.GridOffsetX), axis(y, m.Height, m.GridOffsetY)
+}
+
+var errOffGrid = errors.New("only the DM may place off grid")
+
+// placeFree clamps a point to the map without snapping it to the grid.
+func placeFree(m *Map, x, y float64, size int) (float64, float64) {
+	if m == nil {
+		return x, y
+	}
+	free := *m
+	free.Snap = false
+	return place(&free, x, y, size)
 }
 
 // validOffset reports whether a grid offset is finite and inside one cell.

@@ -13,6 +13,7 @@ export class Room {
 	lastFogId = $state<string | null>(null);
 	selectedFogId = $state<string | null>(null);
 	selectFogMode = $state(false);
+	selectedWallId = $state<string | null>(null);
 	hoveredFogId = $state<string | null>(null);
 	hoveredCombatTokenId = $state<string | null>(null);
 	selectedToken = $derived(this.selectedId ? this.state.tokens[this.selectedId] : undefined);
@@ -34,6 +35,7 @@ export class Room {
 		if (type === 'fog.add') this.lastFogId = id;
 		if (type === 'fog.remove' && id === this.selectedFogId) this.selectedFogId = null;
 		if (type === 'fog.clear') this.selectedFogId = null;
+		if (type === 'wall.remove' && id === this.selectedWallId) this.selectedWallId = null;
 		this.#api?.send(type, payload);
 	};
 
