@@ -83,7 +83,9 @@ Clients send JSON objects with `type` and `payload` fields:
 | `dice.history` | `{before}` (a roll id) | DM or player |
 | `chat.send` | `{text,to?}` (`to` is a list of account IDs) | DM; player with `chat` for group or `chat.private` for private |
 | `chat.history` | `{before}` (a message id) | DM or player |
-| `combat.add` | `{id,name,init,tokenId?,hidden?}` | DM or player with `combat` for own entry |
+| `combat.add` | `{id,name,init,mod?,tokenId?,hidden?}` | DM or player with `combat` for own entry |
+| `combat.start` | `{entries:[{id,name,tokenId?,hidden?,mod?}]}` | DM; see "Initiative rolls" |
+| `combat.roll` | `{ids?}` | DM any; player with `combat` on own entries |
 | `combat.update` | `{id,name?,init?,tokenId?,hidden?}` | DM any; player with `combat` on own entry |
 | `combat.remove` | `{id}` | DM any; player with `combat` on own entry |
 | `combat.move` | `{id,dir}` (`-1` or `1`) | DM, across tied initiative only |
@@ -95,6 +97,18 @@ Clients send JSON objects with `type` and `payload` fields:
 Accepted changes use `{type:"event",rev,change:{type,payload}}`. Combat changes use `combat.set` with a role-specific view. `next` ticks conditions on the ending entry. `prev` does not restore them.
 
 Invalid or forbidden messages return `{type:"error",for:<message type>,error}`. Denied capabilities return `permission denied: <capability>`.
+
+## Initiative rolls
+
+Each combat entry has `mod`, an initiative modifier from -20 to 20. Missing means 0. Old entries load with `mod:0`. The client sends it. The DM table uses the token owner's character sheet in the campaign: `initiative_bonus` when it is not 0, else the Dexterity modifier.
+
+When the DM adds an entry with a `tokenId` and the token has an `ownerAccountId`, that account owns the entry. The owner can then end their own turn. Other DM entries belong to the DM.
+
+`combat.start` adds every entry as `combat.add` does, with `init` ignored. The server then rolls `1d20 + mod` for each new entry with `crypto/rand` and sorts the order by initiative. Ties keep their order. If combat has not started, it sets round 1 and makes the first entry active. If combat is running, the round and the active turn stay. An invalid entry, or a total above 100 entries, rejects the whole message and changes nothing.
+
+`combat.roll` rolls `1d20 + mod` again for the listed entries and sorts the order. Missing or empty `ids` means all entries for the DM, and the player's own entries for a player. A player who lists another entry gets `combat entry not found`. The active turn stays with the same entry.
+
+Both send the usual `combat.set` event.
 
 ## Visibility
 
@@ -162,7 +176,7 @@ Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a5
 The capability keys are `token.move`, `token.edit`, `token.create`, `dice.roll`, `combat`, `map.measure`, `map.pointer`, `quest.status`, `chat`, `chat.private`, and `drawing`. Missing campaign defaults allow a capability.
 Player overrides take precedence over campaign defaults. DMs bypass these checks.
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
-Players cannot use `combat.move`, `combat.clear`, or `combat.turn` `start`, `prev`, or `end`.
+Players cannot use `combat.move`, `combat.clear`, `combat.start`, or `combat.turn` `start`, `prev`, or `end`.
 
 DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. The `map.measure` capability allows players to use `measure.set`. Players can always clear their own measurement. The `map.pointer` capability allows players to use `pointer.set`. Players can always clear their own pointer. Both capabilities are allowed by default. DMs bypass player permissions.
 PUT accepts `{defaults:{capability:boolean},overrides:{accountId:{capability:boolean}}}`.

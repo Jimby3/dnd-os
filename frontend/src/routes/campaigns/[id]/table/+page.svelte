@@ -26,7 +26,8 @@
 	import { createRoom } from '#lib/table/room.svelte.ts';
 	import { History } from '#lib/table/history.svelte.ts';
 	import { defaultChoice, keyToMode, keyToTool, toolEnabled, tools, type ToolId } from '#lib/table/tools.ts';
-	import type { Pen } from '#lib/table/state.ts';
+	import { newId, type Pen } from '#lib/table/state.ts';
+	import { initiativeMod } from '#lib/table/combat.ts';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
 	// The page loads once per campaign, so the room keeps the first id.
@@ -77,7 +78,13 @@
 	const phone = new MediaQuery('max-width: 600px');
 	let left = $state<string | null>(null);
 	let right = $state<string | null>(null);
-	let shownRight = $derived(right === 'token' && !table.selectedToken ? null : right);
+	let fighting = $derived(room.combat.round > 0);
+	// Players see initiative only in combat.
+	let shownRight = $derived(
+		(right === 'token' && !table.selectedToken) || (right === 'initiative' && !isDM && !fighting)
+			? null
+			: right
+	);
 	function setLeft(id: string | null) {
 		left = id;
 		if (id && phone.current) right = null;
@@ -161,8 +168,41 @@
 		}
 		if (menu) closeMenu(action !== 'details');
 	}
+	// Start combat: the selected tokens join, or every token when none is selected. The server rolls.
+	// In combat the same call adds tokens that are not in the order yet.
+	const inCombat = (id: string) => room.combat.entries.some((e) => e.tokenId === id);
+	function startCombat(ids: string[]) {
+		const list = (ids.length ? ids.map((id) => room.tokens[id]) : Object.values(room.tokens)).filter(
+			(t) => t && !inCombat(t.id)
+		);
+		if (!list.length) {
+			if (!fighting && room.combat.entries.length) send('combat.turn', { action: 'start' });
+			else if (!fighting) toast('Place tokens on the map to start combat.');
+			return;
+		}
+		send('combat.start', {
+			entries: list.map((t) => ({
+				id: newId(),
+				name: t.name,
+				tokenId: t.id,
+				mod: initiativeMod(
+					t.ownerAccountId ? data.sheets.find((s) => s.owner_account_id === t.ownerAccountId) : undefined
+				)
+			}))
+		});
+		toast(
+			`${fighting ? 'Added' : 'Rolled initiative for'} ${plural(list.length)}${fighting ? ' to combat' : ''}.`
+		);
+	}
+	let combatAction = $derived(
+		isDM && actions.targets.some((t) => !inCombat(t.id))
+			? {
+					label: fighting ? 'Add to combat' : 'Start combat',
+					run: () => startCombat(actions.targets.map((t) => t.id))
+				}
+			: undefined
+	);
 	let panelButtons = $derived([
-		{ id: 'initiative', label: 'Initiative', tip: 'Initiative (I)', icon: Swords },
 		{ id: 'chat', label: 'Chat', tip: 'Chat (C)', icon: MessageSquare, badge: unread },
 		...(isDM && table.selectedToken
 			? [{ id: 'token', label: `Edit ${table.selectedToken.name}`, icon: UserPen }]
@@ -222,6 +262,7 @@
 			}
 			if (e.ctrlKey || e.metaKey || e.altKey) return;
 			const panelKey = { i: 'initiative', c: 'chat' }[e.key.toLowerCase()];
+			if (panelKey === 'initiative' && !isDM && !fighting) return;
 			if (panelKey) {
 				setRight(right === panelKey ? null : panelKey);
 				return;
@@ -361,11 +402,25 @@
 			</div>
 		{/snippet}
 		{#snippet topRight()}
-			<PanelButtons items={panelButtons} bind:active={() => shownRight, setRight} />
+			<div class="top-right">
+				{#if isDM && !fighting}<button
+						type="button"
+						class="start"
+						aria-label="Start combat"
+						data-tip={table.selection.length
+							? 'Start combat with the selection'
+							: 'Start combat with every token'}
+						data-tip-side="bottom-end"
+						onclick={() => startCombat(table.selection)}
+						><Swords size={20} aria-hidden="true" /><span class="label">Start combat</span></button
+					>{/if}
+				<PanelButtons items={panelButtons} bind:active={() => shownRight, setRight} />
+			</div>
 		{/snippet}
 		{#snippet side()}
 			<TurnStrip
 				combat={room.combat}
+				tokens={room.tokens}
 				role={data.role}
 				accountId={data.accountId}
 				canCombat={isDM || room.perms.combat !== false}
@@ -385,6 +440,7 @@
 					role={data.role}
 					accountId={data.accountId}
 					canCombat={isDM || room.perms.combat !== false}
+					start={() => startCombat([])}
 					hoverToken={(id) => (table.hoveredCombatTokenId = id)}
 					locate={(token) =>
 						window.dispatchEvent(new CustomEvent('table-center', { detail: { x: token.x, y: token.y } }))}
@@ -468,6 +524,7 @@
 					{bounds}
 					{run}
 					menu={openMenu}
+					combat={combatAction}
 				/>
 			{/if}
 			{#if menu && actions.targets.length}
@@ -481,6 +538,7 @@
 					{send}
 					{run}
 					close={closeMenu}
+					combat={combatAction}
 				/>
 			{/if}
 		{/snippet}
@@ -488,6 +546,15 @@
 {/if}
 
 <style>
+	.top-right {
+		display: flex;
+		gap: var(--space-2);
+		pointer-events: none;
+	}
+	.top-right > :global(*) {
+		pointer-events: auto;
+	}
+	.start,
 	.view {
 		display: flex;
 		gap: var(--space-1);
@@ -497,6 +564,26 @@
 		background: var(--table-panel);
 		backdrop-filter: var(--table-blur);
 		box-shadow: var(--table-shadow);
+	}
+	.start {
+		align-items: center;
+		gap: var(--space-2);
+		padding-inline: var(--space-3);
+		color: var(--table-ink);
+		font-weight: var(--weight-medium);
+	}
+	@media (hover: hover) {
+		.start:hover {
+			background: var(--table-control);
+		}
+	}
+	@media (max-width: 600px) {
+		.start {
+			padding-inline: var(--space-2);
+		}
+		.start .label {
+			display: none;
+		}
 	}
 	.view button {
 		display: grid;

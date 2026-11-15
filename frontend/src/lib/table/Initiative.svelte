@@ -11,6 +11,7 @@
 		accountId,
 		canCombat = true,
 		send,
+		start,
 		hoverToken,
 		locate
 	}: {
@@ -20,6 +21,8 @@
 		accountId: string;
 		canCombat?: boolean;
 		send: (type: string, payload: unknown) => void;
+		/** Starts combat with every token on the map and rolls initiative. Used when the list is empty. */
+		start: () => void;
 		hoverToken: (id: string | null) => void;
 		locate: (token: Token) => void;
 	} = $props();
@@ -61,11 +64,6 @@
 		init = 0;
 		tokenId = '';
 		hidden = false;
-	}
-	function addAll() {
-		for (const token of tokens)
-			if (!combat.entries.some((entry) => entry.tokenId === token.id))
-				send('combat.add', { id: newId(), name: token.name, init: 0, tokenId: token.id });
 	}
 	function locateEntry(token: Token) {
 		locate(token);
@@ -179,10 +177,9 @@
 			<div class="actions controls">
 				{#if !fighting}<Button
 						size="sm"
-						disabled={!combat.entries.length}
-						onclick={() => send('combat.turn', { action: 'start' })}>Start combat</Button
-					><Button variant="secondary" size="sm" disabled={!tokens.length} onclick={addAll}
-						>Add all tokens</Button
+						disabled={!combat.entries.length && !tokens.length}
+						onclick={() => (combat.entries.length ? send('combat.turn', { action: 'start' }) : start())}
+						>Start combat</Button
 					>{:else}<Button
 						variant="secondary"
 						size="sm"
@@ -194,8 +191,8 @@
 					>{/if}{#if combat.entries.length}<Button
 						variant="ghost"
 						size="sm"
-						onclick={() => (confirm = 'clear')}>Clear list</Button
-					>{/if}
+						onclick={() => send('combat.roll', {})}>Roll for all</Button
+					><Button variant="ghost" size="sm" onclick={() => (confirm = 'clear')}>Clear list</Button>{/if}
 			</div>
 			{#if confirm}<div
 					class="confirm"

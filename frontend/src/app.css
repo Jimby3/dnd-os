@@ -90,6 +90,8 @@
 	--table-panel-width: 21rem;
 	--table-sheet-height: 52dvh;
 	--table-tip-gap: 0.5rem;
+	/* A combatant portrait in the turn strip. */
+	--table-face-size: 1.75rem;
 	/* One stacking scale. Higher layers cover lower ones. */
 	--z-panel: 10;
 	--z-popover: 20;

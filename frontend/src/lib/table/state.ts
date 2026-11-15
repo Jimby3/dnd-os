@@ -77,6 +77,7 @@ export type CombatEntry = {
 	id: string;
 	name: string;
 	init: number;
+	mod?: number;
 	tokenId?: string;
 	hidden: boolean;
 	owner: string;

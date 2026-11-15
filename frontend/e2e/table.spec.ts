@@ -462,13 +462,17 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByRole('button', { name: /^Rogue\s*hidden$/ })).toBeVisible();
 	const axeOpen = await new AxeBuilder({ page: dm }).analyze();
 	expect(axeOpen.violations).toEqual([]);
-	await openSide(dm, 'Initiative');
+	// Task 469: no initiative chrome outside combat. The DM opens the list with I.
+	await expect(player.getByRole('button', { name: /^Initiative|Start combat/ })).toHaveCount(0);
+	await dm.keyboard.press('i');
 	await dm.getByRole('button', { name: 'Add combatant' }).click();
 	await dm.getByLabel('Combatant name').fill('Goblin');
 	await dm.getByLabel('Add initiative').fill('20');
 	await dm.getByRole('checkbox', { name: 'Hidden' }).check();
 	await dm.getByRole('button', { name: 'Add', exact: true }).click();
-	await dm.getByRole('button', { name: 'Add all tokens' }).click();
+	await dm.getByLabel('Link token').selectOption({ label: 'Rogue' });
+	await dm.getByLabel('Add initiative').fill('5');
+	await dm.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect(
 		dm.locator('#panel-initiative').getByRole('button', { name: 'Rogue', exact: true })
 	).toBeVisible();
@@ -484,17 +488,17 @@ test('DM and player share map and token changes, including hidden tokens', async
 			Buffer.compare(canvasBeforeLocate, await dm.locator('canvas:not(.dice-canvas)').screenshot())
 		)
 		.not.toBe(0);
+	const goblinRow = dm.locator('li').filter({ has: dm.getByLabel('Initiative for Goblin') });
+	await goblinRow.getByRole('button', { name: 'Goblin' }).click();
+	await goblinRow.getByLabel('Condition rounds for Goblin').fill('2');
+	await goblinRow.getByRole('button', { name: 'Poisoned' }).click();
+	await dm.locator('#panel-initiative').getByRole('button', { name: 'Start combat' }).click();
 	await openSide(player, 'Initiative');
 	await player.getByRole('button', { name: 'Add combatant' }).click();
 	await player.getByLabel('Combatant name').fill('Player');
 	await player.getByLabel('Add initiative').fill('10');
 	await player.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect(player.getByText('You', { exact: true })).toBeVisible();
-	const goblinRow = dm.locator('li').filter({ has: dm.getByLabel('Initiative for Goblin') });
-	await goblinRow.getByRole('button', { name: 'Goblin' }).click();
-	await goblinRow.getByLabel('Condition rounds for Goblin').fill('2');
-	await goblinRow.getByRole('button', { name: 'Poisoned' }).click();
-	await dm.getByRole('button', { name: 'Start combat' }).click();
 	await expect(player.locator('p.turn')).toContainText('DM turn');
 	await dm.getByRole('button', { name: 'Next turn' }).click();
 	await expect(player.locator('p.turn')).toContainText('Your turn');
@@ -523,7 +527,6 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await settings.getByRole('button', { name: 'Save permissions' }).click();
 	await expect(settings.getByText('Permissions saved.')).toBeVisible();
 	await settings.close();
-	await expect(player.getByText('Combat actions are off.')).toBeVisible();
 	await expect(player.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
 	await expect(player.getByRole('button', { name: 'End turn' })).toHaveCount(0);
 	await player.addInitScript(() => {

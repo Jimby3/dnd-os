@@ -1,8 +1,11 @@
 package room
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"math/big"
+	"sort"
 	"strings"
 )
 
@@ -15,6 +18,7 @@ type Entry struct {
 	ID         string      `json:"id"`
 	Name       string      `json:"name"`
 	Init       int         `json:"init"`
+	Mod        int         `json:"mod"`
 	TokenID    string      `json:"tokenId,omitempty"`
 	Hidden     bool        `json:"hidden"`
 	Owner      string      `json:"owner"`
@@ -57,14 +61,17 @@ func (c Combat) For(role Role) Combat {
 
 func applyCombat(s *State, role Role, account string, msg Message) (any, error) {
 	var p struct {
-		ID         string      `json:"id"`
-		Name       *string     `json:"name"`
-		Init       *int        `json:"init"`
-		TokenID    *string     `json:"tokenId"`
-		Hidden     *bool       `json:"hidden"`
-		Dir        int         `json:"dir"`
-		Action     string      `json:"action"`
-		Conditions []Condition `json:"conditions"`
+		ID         string                       `json:"id"`
+		Name       *string                      `json:"name"`
+		Init       *int                         `json:"init"`
+		Mod        int                          `json:"mod"`
+		TokenID    *string                      `json:"tokenId"`
+		Hidden     *bool                        `json:"hidden"`
+		Dir        int                          `json:"dir"`
+		Action     string                       `json:"action"`
+		Conditions []Condition                  `json:"conditions"`
+		IDs        []string                     `json:"ids"`
+		Entries    []map[string]json.RawMessage `json:"entries"`
 	}
 	if json.Unmarshal(msg.Payload, &p) != nil {
 		return nil, errors.New("invalid combat payload")
@@ -87,16 +94,21 @@ func applyCombat(s *State, role Role, account string, msg Message) (any, error) 
 		if len(c.Entries) >= maxCombatEntries {
 			return nil, errors.New("too many combat entries")
 		}
-		if p.ID == "" || p.Name == nil || strings.TrimSpace(*p.Name) == "" || p.Init == nil || index(p.ID) >= 0 {
+		if p.ID == "" || p.Name == nil || strings.TrimSpace(*p.Name) == "" || p.Init == nil || index(p.ID) >= 0 || p.Mod < -20 || p.Mod > 20 {
 			return nil, errors.New("invalid combat entry")
 		}
-		e := Entry{ID: p.ID, Name: strings.TrimSpace(*p.Name), Init: *p.Init, Owner: account, Conditions: []Condition{}}
+		e := Entry{ID: p.ID, Name: strings.TrimSpace(*p.Name), Init: *p.Init, Mod: p.Mod, Owner: account, Conditions: []Condition{}}
 		if role == DM {
 			if p.TokenID != nil {
 				e.TokenID = *p.TokenID
 				if e.TokenID != "" {
-					if _, ok := s.Tokens[e.TokenID]; !ok {
+					t, ok := s.Tokens[e.TokenID]
+					if !ok {
 						return nil, errors.New("token not found")
+					}
+					// The token's player owns the entry, so they get their turn.
+					if t.OwnerAccountID != "" {
+						e.Owner = t.OwnerAccountID
 					}
 				}
 			}
@@ -122,6 +134,53 @@ func applyCombat(s *State, role Role, account string, msg Message) (any, error) 
 			c.Active = e.ID
 		}
 		return e, nil
+	case "combat.start":
+		if role != DM {
+			return nil, errors.New("DM only")
+		}
+		if len(p.Entries) == 0 {
+			return nil, errors.New("no combatants")
+		}
+		saved := *c
+		saved.Entries = append([]Entry{}, c.Entries...)
+		ids := make([]string, 0, len(p.Entries))
+		for _, fields := range p.Entries {
+			if fields == nil {
+				*c = saved
+				return nil, errors.New("invalid combat entry")
+			}
+			// Each entry is a combat.add with init 0. The roll sets it below.
+			fields["init"] = json.RawMessage("0")
+			b, _ := json.Marshal(fields)
+			added, err := applyCombat(s, DM, account, Message{Type: "combat.add", Payload: b})
+			if err != nil {
+				*c = saved
+				return nil, err
+			}
+			ids = append(ids, added.(Entry).ID)
+		}
+		rollInitiative(c, ids)
+		if c.Round == 0 {
+			c.Round = 1
+			c.Active = c.Entries[0].ID
+		}
+		return *c, nil
+	case "combat.roll":
+		ids := p.IDs
+		if len(ids) == 0 {
+			for i, e := range c.Entries {
+				if role == DM || owned(i) {
+					ids = append(ids, e.ID)
+				}
+			}
+		}
+		for _, id := range ids {
+			if i := index(id); i < 0 || (role == Player && !owned(i)) {
+				return nil, errors.New("combat entry not found")
+			}
+		}
+		rollInitiative(c, ids)
+		return *c, nil
 	case "combat.update":
 		i := index(p.ID)
 		if i < 0 || (role == Player && !owned(i)) {
@@ -273,4 +332,20 @@ func applyCombat(s *State, role Role, account string, msg Message) (any, error) 
 		return struct{}{}, nil
 	}
 	return nil, errors.New("unknown combat message")
+}
+
+// rollInitiative sets each listed entry to 1d20 plus its modifier, then sorts by initiative.
+// Ties keep their order. The active turn stays with the same entry.
+func rollInitiative(c *Combat, ids []string) {
+	roll := map[string]bool{}
+	for _, id := range ids {
+		roll[id] = true
+	}
+	for i := range c.Entries {
+		if roll[c.Entries[i].ID] {
+			n, _ := rand.Int(rand.Reader, big.NewInt(20))
+			c.Entries[i].Init = int(n.Int64()) + 1 + c.Entries[i].Mod
+		}
+	}
+	sort.SliceStable(c.Entries, func(a, b int) bool { return c.Entries[a].Init > c.Entries[b].Init })
 }
