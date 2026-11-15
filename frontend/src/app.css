@@ -80,6 +80,14 @@
 	--table-success: var(--success);
 	--table-warning: var(--warning);
 	--table-shadow: var(--shadow);
+	/* Owner colors for measurements and pointers. state.ts ownerColor() picks one per name.
+	   Each reads at 7:1 or more on --bg. No red (danger) and no gold. */
+	--owner-1: var(--accent);
+	--owner-2: #6fd3e6;
+	--owner-3: #8fdc8a;
+	--owner-4: #f59fd8;
+	--owner-5: #f7ad75;
+	--owner-6: #8fb4ff;
 	/* Table panels: the raised surface, slightly translucent, over a blur. */
 	--table-panel: rgb(29 26 44 / 90%);
 	--table-blur: blur(16px) saturate(1.2);

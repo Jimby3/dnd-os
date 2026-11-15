@@ -8,6 +8,7 @@
 		Eye,
 		EyeOff,
 		Pentagon,
+		Pin,
 		Ruler,
 		Slash,
 		Square,
@@ -82,6 +83,26 @@
 				{/each}
 			</div>
 		{/each}
+		{#if active === 'measure'}
+			<span class="hint measure-hint"
+				>Drag to measure.&nbsp;<span class="fine">Click adds a waypoint. Double-click ends.</span></span
+			>
+			<div class="row" role="group" aria-label="Measure actions">
+				<button
+					type="button"
+					aria-pressed={choice.measureKeep === 'on'}
+					data-tip="Keep the measurement on the map"
+					onclick={() => (choice.measureKeep = choice.measureKeep === 'on' ? 'off' : 'on')}
+					><Pin size={16} aria-hidden="true" />Keep</button
+				>
+				<button
+					type="button"
+					data-tip="Clear your measurement (Esc)"
+					onclick={() => window.dispatchEvent(new Event('table-measure-clear'))}
+					><Trash2 size={16} aria-hidden="true" />Clear</button
+				>
+			</div>
+		{/if}
 		{#if active === 'walls'}
 			<span class="hint">Click points to chain walls. Double-click or Done ends.</span>
 			<div class="row" role="group" aria-label="Wall actions">
@@ -232,6 +253,17 @@
 	.hint {
 		padding: 0 var(--space-2);
 		color: var(--table-ink-muted);
+	}
+	/* Waypoints need a mouse, and the phone strip has no room for the long hint. */
+	@media (pointer: coarse), (max-width: 600px) {
+		.fine {
+			display: none;
+		}
+	}
+	@media (max-width: 600px) {
+		.measure-hint {
+			display: none;
+		}
 	}
 	/* On a phone the strip stays one line and scrolls sideways. Mode buttons show icons only. */
 	@media (max-width: 600px) {

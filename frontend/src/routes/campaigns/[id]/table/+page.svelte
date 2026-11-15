@@ -388,6 +388,8 @@
 				{send}
 				{tool}
 				{measureMode}
+				measureKeep={choice.measureKeep === 'on'}
+				me={data.user?.display_name ?? ''}
 				canMeasure={allowed('map.measure')}
 				canMove={allowed('token.move')}
 				canPointer={activeTool === 'pointer' && allowed('map.pointer')}

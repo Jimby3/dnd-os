@@ -3,7 +3,13 @@
 	import type * as Pixi from 'pixi.js';
 	import { lines } from './gridAlign';
 	import {
+		addWaypoint,
 		drawingAt,
+		maxMeasurePoints,
+		measureLabel,
+		ownerColor,
+		ownerColors,
+		pathFeet,
 		drawingBox,
 		dropCell,
 		newId,
@@ -27,6 +33,8 @@
 		send,
 		tool,
 		measureMode = 'none',
+		measureKeep = false,
+		me = '',
 		canMeasure = false,
 		canMove = true,
 		canPointer = true,
@@ -52,6 +60,10 @@
 		send: (type: string, payload: unknown) => void;
 		tool: { mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' };
 		measureMode?: 'none' | 'line' | 'range';
+		/** The measurement stays on the map after the drag ends. */
+		measureKeep?: boolean;
+		/** The user's display name. Measurements by others show their owner's name. */
+		me?: string;
 		canMeasure?: boolean;
 		canMove?: boolean;
 		canPointer?: boolean;
@@ -151,6 +163,7 @@
 	let labelZoom = 0;
 	// Canvas colors come from the app.css tokens.
 	let tagInk = '',
+		tagMuted = '',
 		tagSurface = '',
 		highlight = '',
 		activeColor = '',
@@ -189,8 +202,19 @@
 	// The drawings this user may erase, move, and delete. The server checks the same rule.
 	const canEdit = (d: Drawing) =>
 		role === 'dm' || (room.perms.drawing !== false && !!d.owner && d.owner === account);
-	let measureStart: [number, number] | null = null;
+	// The measurement in progress: its fixed points (start and waypoints) and the pointer.
+	// A drag measures from A to B. On desktop a click without a drag, or Shift on release, keeps the
+	// line going: each click adds a waypoint and a double-click ends it.
+	let measurePoints: number[][] | null = null;
+	let measureCursor: number[] = [];
+	let measureKind: 'line' | 'range' = 'line';
+	let measureChain = false;
+	let measureDown = { x: 0, y: 0 };
+	let measureUp = { x: 0, y: 0, t: -Infinity };
+	// The server holds a measurement of this user.
+	let measureLive = false;
 	let measureLastSent = 0;
+	let ownerInk: string[] = [];
 	let pointerLastSent = 0;
 	let pointerActive = false;
 	let onVisibility: EventListener;
@@ -204,6 +228,10 @@
 	let clearPreviewEvent: EventListener;
 	let centerEvent: EventListener;
 	let wallDone: EventListener;
+	let measureClear: EventListener;
+	const cancelMeasure = () => {
+		if (measurePoints) clearMeasure();
+	};
 	let touchMove: EventListener;
 	let touchEnd: EventListener;
 	let gesture: { distance: number; zoom: number; x: number; y: number } | null = null;
@@ -373,22 +401,86 @@
 		erased.add(id);
 		send('drawing.remove', { id });
 	}
+	// A line or circle in its owner's color, with a dark edge so it reads on any map, and a pill
+	// label at the end point: "30 ft · 6 sq", then the owner name when someone else measures.
+	function drawRuler(
+		kind: 'line' | 'range',
+		points: number[][],
+		radius: number,
+		feet: number,
+		owner: string,
+		gap = 12
+	) {
+		const z = world.scale.x || 1,
+			color = ownerInk[Number(ownerColor(owner).slice(8)) - 1] || highlight,
+			width = 3 / z,
+			edge = { color: tagSurface, width: width + 3 / z, alpha: 0.8, cap: 'round', join: 'round' } as const,
+			line = { color, width, cap: 'round', join: 'round' } as const,
+			g = new PIXI.Graphics(),
+			a = points[0],
+			b = points[points.length - 1];
+		if (kind === 'line') {
+			g.poly(points.flat(), false).stroke(edge).poly(points.flat(), false).stroke(line);
+			for (const [x, y] of points)
+				g.circle(x, y, 4 / z)
+					.fill(color)
+					.stroke({ color: tagSurface, width: 2 / z });
+		} else {
+			g.circle(a[0], a[1], radius).fill({ color, alpha: 0.12 }).stroke(edge);
+			g.circle(a[0], a[1], radius).stroke(line);
+			g.moveTo(a[0], a[1])
+				.lineTo(b[0], b[1])
+				.stroke({ ...line, width: 2 / z });
+			g.circle(a[0], a[1], 4 / z)
+				.fill(color)
+				.stroke({ color: tagSurface, width: 2 / z });
+		}
+		measurementsLayer.addChild(g);
+		const style = { fill: tagInk, fontSize: 14, fontWeight: '500', fontFamily: font } as const,
+			pill = new PIXI.Container(),
+			box = new PIXI.Graphics(),
+			distance = new PIXI.Text({
+				text: measureLabel(feet, room.map?.feetPerGrid || 5),
+				resolution: 2,
+				style
+			}),
+			name =
+				owner !== me &&
+				new PIXI.Text({ text: owner, resolution: 2, style: { ...style, fill: tagMuted, fontWeight: '400' } });
+		distance.position.set(10, 4);
+		pill.addChild(box, distance);
+		if (name) {
+			name.position.set(distance.width + 18, 4);
+			pill.addChild(name);
+		}
+		const w = (name ? distance.width + name.width + 8 : distance.width) + 20,
+			h = distance.height + 8;
+		box
+			.roundRect(0, 0, w, h, h / 2)
+			.fill({ color: tagSurface, alpha: 0.9 })
+			.stroke({ color, width: 1.5 });
+		pill.scale.set(1 / z);
+		// The pill sits below and right of the end point, and flips to stay on screen.
+		const sx = world.x + b[0] * z,
+			sy = world.y + b[1] * z,
+			left = sx + gap + w > app.screen.width - 8 ? -gap - w : gap,
+			top = sy + gap + h > app.screen.height - 8 ? -gap - h : gap;
+		pill.position.set(b[0] + left / z, b[1] + top / z);
+		measurementsLayer.addChild(pill);
+	}
 	function drawMeasurements() {
 		if (!measurementsLayer || !PIXI) return;
 		measurementsLayer.removeChildren().forEach((child) => child.destroy({ children: true }));
-		for (const measurement of room.measurements) {
-			const g = new PIXI.Graphics(),
-				[a, b] = measurement.points;
-			if (measurement.kind === 'line')
-				g.moveTo(a[0], a[1]).lineTo(b[0], b[1]).stroke({ color: highlight, width: 4 });
-			else g.circle(a[0], a[1], measurement.radius ?? 0).stroke({ color: highlight, width: 4 });
-			measurementsLayer.addChild(g);
-			const label = new PIXI.Text({
-				text: `${measurement.feet.toFixed(1)} ft`,
-				style: { fill: highlight, fontSize: 18, fontWeight: 'bold', stroke: { color: tagSurface, width: 4 } }
-			});
-			label.position.set(b[0] + 8, b[1] + 8);
-			measurementsLayer.addChild(label);
+		for (const m of room.measurements) drawRuler(m.kind, m.points, m.radius ?? 0, m.feet, m.owner);
+		// A token drag shows the distance moved, on this client only.
+		const item = dragging?.items.find((i) => i.id === dragging!.id);
+		if (dragging && item && room.map && (dragging.ox || dragging.oy)) {
+			const path = [
+				[item.x, item.y],
+				[item.x + dragging.ox, item.y + dragging.oy]
+			];
+			const half = ((room.map.grid || 70) * (room.tokens[item.id]?.size || 1) * (world.scale.x || 1)) / 2;
+			drawRuler('line', path, 0, pathFeet(room.map, path), me, Math.max(12, half));
 		}
 	}
 	function drawPointers() {
@@ -428,11 +520,34 @@
 	$effect(() => {
 		if (!canPointer) clearPointer();
 	});
-	function clearActiveMeasurement() {
-		if (!measureStart) return;
-		send('measure.clear', {});
-		measureStart = null;
+	function sendMeasure(points: number[][]) {
+		send('measure.set', { kind: measureKind, points });
+		measureLastSent = Date.now();
+		measureLive = true;
 	}
+	const measurePath = () =>
+		measureKind === 'range' ? [measurePoints![0], measureCursor] : [...measurePoints!, measureCursor];
+	// Ends the measurement in progress. With Keep on it stays on the map until the owner clears it.
+	function finishMeasure(points: number[][]) {
+		measurePoints = null;
+		measureChain = false;
+		const length = points
+			.slice(1)
+			.reduce((n, p, i) => n + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]), 0);
+		if (measureKeep && length * zoom > 4) sendMeasure(points);
+		else clearMeasure();
+	}
+	function clearMeasure() {
+		measurePoints = null;
+		measureChain = false;
+		if (measureLive) send('measure.clear', {});
+		measureLive = false;
+	}
+	// Leaving the Measure tool ends a measurement in progress. Turning Keep off clears the kept one.
+	$effect(() => {
+		if ((measureMode === 'none' && measurePoints) || (!measureKeep && measureLive && !measurePoints))
+			clearMeasure();
+	});
 	// Name and condition pills live in one `labels` layer above every token, so no token covers a label.
 	// Text keeps a readable screen size (12 to 16 px). A pill never grows wider than its cell (or the gap to
 	// its nearest neighbour in the row), so labels of adjacent tokens cannot overlap. The name sits on the bottom edge of the cell and the condition
@@ -805,6 +920,8 @@
 			tagInk = token('--table-ink');
 			tagSurface = token('--surface-table');
 			highlight = token('--table-accent-bright');
+			tagMuted = token('--table-ink-muted');
+			ownerInk = Array.from({ length: ownerColors }, (_, i) => token(`--owner-${i + 1}`));
 			revealColor = token('--table-success');
 			hideColor = token('--table-danger');
 			tokenFill = token('--table-control');
@@ -893,8 +1010,13 @@
 				}
 				const p = world.toLocal(e.global);
 				if (measureMode !== 'none' && canMeasure) {
-					measureStart = [p.x, p.y];
-					measureLastSent = 0;
+					// A press during a waypoint line is handled on release.
+					if (e.button === 0 && !measureChain) {
+						measureKind = measureMode;
+						measurePoints = [[p.x, p.y]];
+						measureCursor = [p.x, p.y];
+						measureDown = { x: e.global.x, y: e.global.y };
+					}
 					return;
 				}
 				if (pen.tool !== 'off' && !panTool && !spaceDown) {
@@ -1046,13 +1168,10 @@
 					fogPreview.clear();
 					dashedLine(fogPreview, [wallStart, snapAt(world.toLocal(e.global), e)]);
 				}
-				if (measureStart) {
-					const now = Date.now();
-					if (now - measureLastSent >= 40) {
-						const p = world.toLocal(e.global);
-						send('measure.set', { kind: measureMode, points: [measureStart, [p.x, p.y]] });
-						measureLastSent = now;
-					}
+				if (measurePoints) {
+					const p = world.toLocal(e.global);
+					measureCursor = [p.x, p.y];
+					if (Date.now() - measureLastSent >= 40) sendMeasure(measurePath());
 				} else if (fogStart) {
 					last = { x: e.global.x, y: e.global.y };
 					const [x, y] = snapAt(world.toLocal(e.global), e);
@@ -1090,6 +1209,7 @@
 					dragging.oy = p.y - dragging.sy;
 					for (const item of dragging.items)
 						views.get(item.id)?.position.set(item.x + dragging.ox, item.y + dragging.oy);
+					drawMeasurements();
 				} else if (box) {
 					const p = world.toLocal(e.global);
 					box.b = { x: p.x, y: p.y };
@@ -1183,8 +1303,26 @@
 							x: t.left + half,
 							y: t.top + half
 						});
-				} else if (measureStart) {
-					clearActiveMeasurement();
+				} else if (measurePoints) {
+					const p = world.toLocal(e.global),
+						q = [p.x, p.y],
+						gap = 6 / zoom,
+						dragged = Math.hypot(e.global.x - measureDown.x, e.global.y - measureDown.y) > 4,
+						double =
+							e.timeStamp - measureUp.t < 400 &&
+							Math.hypot(e.global.x - measureUp.x, e.global.y - measureUp.y) < 6;
+					measureCursor = q;
+					if (measureChain && (double || measurePoints.length >= maxMeasurePoints - 1))
+						finishMeasure(double ? measurePoints : [...measurePoints, q]);
+					else if (
+						measureChain ||
+						(measureKind === 'line' && e.pointerType !== 'touch' && (!dragged || e.shiftKey))
+					) {
+						measureChain = true;
+						measurePoints = addWaypoint(measurePoints, q, gap);
+						measureUp = { x: e.global.x, y: e.global.y, t: e.timeStamp };
+						if (measurePoints.length > 1) sendMeasure(measurePoints);
+					} else finishMeasure(measurePath());
 				} else if (draggingAsset) {
 					const asset = room.assets[draggingAsset.id];
 					if (asset) {
@@ -1198,6 +1336,7 @@
 				} else if (dragging) {
 					const drop = dragging;
 					dragging = null;
+					drawMeasurements();
 					cancelPress();
 					const moves = drop.items
 						.filter((item) => room.tokens[item.id])
@@ -1249,14 +1388,15 @@
 			};
 			instance.stage.on('pointerup', end);
 			instance.stage.on('pointerupoutside', end);
-			window.addEventListener('pointerup', clearActiveMeasurement);
+			measureClear = () => clearMeasure();
+			window.addEventListener('table-measure-clear', measureClear);
 			onVisibility = () => {
 				if (document.hidden) clearPointer();
 			};
 			onPointerLeave = () => clearPointer();
 			document.addEventListener('visibilitychange', onVisibility);
 			instance.canvas.addEventListener('pointerleave', onPointerLeave);
-			window.addEventListener('pointercancel', clearActiveMeasurement);
+			window.addEventListener('pointercancel', cancelMeasure);
 			const setZoom = (next: number, px = app.screen.width / 2, py = app.screen.height / 2) => {
 				next = Math.max(0.25, Math.min(4, next));
 				world.position.set(px - ((px - world.x) * next) / zoom, py - ((py - world.y) * next) / zoom);
@@ -1389,6 +1529,7 @@
 				if (labelZoom === world.scale.x) return;
 				labelZoom = world.scale.x;
 				for (const [id, view] of views) if (room.tokens[id]) drawNameTag(view, room.tokens[id]);
+				drawMeasurements();
 			});
 			// A middle click must not start autoscroll or paste.
 			instance.canvas.addEventListener('mousedown', (e) => {
@@ -1436,7 +1577,8 @@
 				const typing = !!target?.closest('input, textarea, select, [contenteditable]');
 				if (k.code === 'Space' && !typing) spaceDown = true;
 				if (k.key === 'Escape') {
-					clearActiveMeasurement();
+					// Escape ends a measurement in progress, and in the Measure tool clears the kept one.
+					if (measurePoints || measureMode !== 'none') clearMeasure();
 					fogStart = null;
 					wallStart = null;
 					selectedAssetId = null;
@@ -1519,7 +1661,9 @@
 					top = Math.min(top, y - half);
 					bottom = Math.max(bottom, y + half);
 				}
-				const rect = left === Infinity ? null : { left, top, right, bottom },
+				// The selection bar hides during a token drag, so it does not cover the distance.
+				const moving = dragging && (dragging.ox || dragging.oy),
+					rect = left === Infinity || moving ? null : { left, top, right, bottom },
 					key = JSON.stringify(rect);
 				if (key !== boundsKey) {
 					boundsKey = key;
@@ -1545,11 +1689,11 @@
 			window.removeEventListener('table-token-drag', tokenDrag);
 			window.removeEventListener('table-token-drop', tokenDrop);
 			window.removeEventListener('table-token-add', tokenAdd);
-			window.removeEventListener('pointerup', clearActiveMeasurement);
+			window.removeEventListener('table-measure-clear', measureClear);
 			document.removeEventListener('visibilitychange', onVisibility);
 			if (app) app.canvas.removeEventListener('pointerleave', onPointerLeave);
 			clearPointer();
-			window.removeEventListener('pointercancel', clearActiveMeasurement);
+			window.removeEventListener('pointercancel', cancelMeasure);
 			window.removeEventListener('keydown', keydown);
 			window.removeEventListener('keyup', keyup);
 			if (app) {
@@ -1657,7 +1801,10 @@
 </ul>
 <ul class="sr-only" aria-label="Active measurements" aria-live="polite">
 	{#each room.measurements as measurement (measurement.id)}<li>
-			{measurement.owner} measures {measurement.kind}: {measurement.feet.toFixed(1)} feet
+			{measurement.owner} measures {measurement.kind}: {measureLabel(
+				measurement.feet,
+				room.map?.feetPerGrid || 5
+			)}
 		</li>{/each}
 </ul>
 

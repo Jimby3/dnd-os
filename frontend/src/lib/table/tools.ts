@@ -85,6 +85,8 @@ export const defaultChoice = (): Choice => ({
 	fogMode: 'reveal',
 	fogShape: 'rect',
 	measure: 'line',
+	// 'on' keeps a measurement on the map after the drag ends.
+	measureKeep: 'off',
 	drawMode: 'brush'
 });
 

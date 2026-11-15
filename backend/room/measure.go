@@ -6,6 +6,9 @@ import (
 	"math"
 )
 
+// MaxLinePoints is the most points a line measurement may have.
+const MaxLinePoints = 8
+
 type Measurement struct {
 	ID     string       `json:"id"`
 	Owner  string       `json:"owner"`
@@ -22,7 +25,8 @@ func CalculateMeasurement(m Map, kind, id, owner string, points [][2]float64) (M
 	if kind != "line" && kind != "range" {
 		return Measurement{}, errors.New("invalid measurement kind")
 	}
-	if len(points) != 2 || id == "" || owner == "" {
+	// A line has a start, up to six waypoints, and an end. A range has a centre and an edge point.
+	if len(points) < 2 || len(points) > MaxLinePoints || (kind == "range" && len(points) != 2) || id == "" || owner == "" {
 		return Measurement{}, errors.New("invalid measurement")
 	}
 	for _, p := range points {
@@ -41,17 +45,22 @@ func CalculateMeasurement(m Map, kind, id, owner string, points [][2]float64) (M
 		last := math.Max(0, math.Floor((bound-offset-m.Grid)/m.Grid))
 		return int(math.Max(0, math.Min(math.Floor((v-offset)/m.Grid), last)))
 	}
-	start := [2]int{cell(points[0][0], m.GridOffsetX, m.Width), cell(points[0][1], m.GridOffsetY, m.Height)}
-	end := [2]int{cell(points[1][0], m.GridOffsetX, m.Width), cell(points[1][1], m.GridOffsetY, m.Height)}
-	result.Points = [][2]float64{{m.GridOffsetX + (float64(start[0])+.5)*m.Grid, m.GridOffsetY + (float64(start[1])+.5)*m.Grid}, {m.GridOffsetX + (float64(end[0])+.5)*m.Grid, m.GridOffsetY + (float64(end[1])+.5)*m.Grid}}
-	for _, p := range result.Points {
-		if p[0] < 0 || p[1] < 0 || p[0] > m.Width || p[1] > m.Height {
+	cells := make([][2]int, len(points))
+	result.Points = make([][2]float64, len(points))
+	for i, p := range points {
+		cells[i] = [2]int{cell(p[0], m.GridOffsetX, m.Width), cell(p[1], m.GridOffsetY, m.Height)}
+		result.Points[i] = [2]float64{m.GridOffsetX + (float64(cells[i][0])+.5)*m.Grid, m.GridOffsetY + (float64(cells[i][1])+.5)*m.Grid}
+		if q := result.Points[i]; q[0] < 0 || q[1] < 0 || q[0] > m.Width || q[1] > m.Height {
 			return Measurement{}, errors.New("snapped measurement point is outside map bounds")
 		}
 	}
-	dx, dy := int(math.Abs(float64(end[0]-start[0]))), int(math.Abs(float64(end[1]-start[1])))
-	diagonal, straight := min(dx, dy), max(dx, dy)-min(dx, dy)
-	squares := straight + diagonal + diagonal/2
+	// Each segment counts on its own. Feet is the sum of the segments.
+	squares := 0
+	for i := 1; i < len(cells); i++ {
+		dx, dy := int(math.Abs(float64(cells[i][0]-cells[i-1][0]))), int(math.Abs(float64(cells[i][1]-cells[i-1][1])))
+		diagonal, straight := min(dx, dy), max(dx, dy)-min(dx, dy)
+		squares += straight + diagonal + diagonal/2
+	}
 	result.Feet = float64(squares) * m.FeetPerGrid
 	return result, nil
 }

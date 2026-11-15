@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+	addWaypoint,
+	measureLabel,
+	ownerColor,
+	pathFeet,
 	drawingAt,
 	movedDrawing,
 	applyEvent,
@@ -478,5 +482,39 @@ describe('drawingAt', () => {
 			[205, 195]
 		]);
 		expect(movedDrawing(note, 1, 2)).toMatchObject({ x: 601, y: 2 });
+	});
+});
+
+describe('measurement labels and waypoints', () => {
+	const map = { url: '', width: 700, height: 700, grid: 70, feetPerGrid: 5 };
+	it('labels feet and squares', () => {
+		expect(measureLabel(30, 5)).toBe('30 ft · 6 sq');
+		expect(measureLabel(17.32, 5)).toBe('17.3 ft · 3.5 sq');
+		expect(measureLabel(20, 10)).toBe('20 ft · 2 sq');
+	});
+	it('sums path segments by the server rule', () => {
+		expect(
+			pathFeet(map, [
+				[35, 35],
+				[175, 35],
+				[175, 175]
+			])
+		).toBe(20);
+		expect(
+			pathFeet(map, [
+				[35, 35],
+				[245, 245]
+			])
+		).toBe(20);
+	});
+	it('adds waypoints up to the limit and skips near points', () => {
+		let points = [[0, 0]];
+		expect(addWaypoint(points, [2, 0], 5)).toBe(points);
+		for (let i = 1; i < 10; i++) points = addWaypoint(points, [i * 10, 0], 5);
+		expect(points).toHaveLength(7);
+	});
+	it('gives one owner one stable color token', () => {
+		expect(ownerColor('Ada')).toBe(ownerColor('Ada'));
+		expect(ownerColor('Ada')).toMatch(/^--owner-[1-6]$/);
 	});
 });
