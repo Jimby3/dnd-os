@@ -60,9 +60,9 @@
 		padding: 0 var(--space-1);
 		border: 2px solid var(--surface-table-raised);
 		border-radius: 999px;
-		background: var(--table-action);
-		color: var(--table-ink);
-		font: 700 var(--text-xs) / 1rem system-ui;
+		background: var(--table-accent-bright);
+		color: var(--table-on-accent);
+		font: 600 var(--text-xs) / 1rem var(--font);
 		text-align: center;
 	}
 </style>

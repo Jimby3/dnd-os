@@ -29,6 +29,10 @@
 	.copy-field input {
 		min-width: 0;
 	}
+	.copy-field :global(.button) {
+		flex: none;
+		white-space: nowrap;
+	}
 	@media (max-width: 500px) {
 		.copy-field {
 			align-items: stretch;

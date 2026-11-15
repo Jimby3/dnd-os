@@ -176,7 +176,7 @@
 		opacity: 1;
 	}
 	.card:hover:not(:disabled) {
-		background: var(--paper-deep);
+		background: var(--control);
 	}
 	img,
 	.blank {
@@ -184,7 +184,7 @@
 		height: 3.25rem;
 		border-radius: var(--radius-sm);
 		object-fit: cover;
-		background: var(--paper-deep);
+		background: var(--control);
 	}
 	.blank {
 		display: grid;
@@ -217,7 +217,7 @@
 		padding: var(--space-1);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-sm);
-		background: var(--paper);
+		background: var(--bg);
 		color: var(--ink);
 	}
 </style>

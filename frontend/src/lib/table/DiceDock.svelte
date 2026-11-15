@@ -382,7 +382,6 @@
 		place-items: center;
 		width: 3.5rem;
 		height: 3.5rem;
-		border: 1px solid var(--accent-hover);
 		border-radius: 50%;
 		background: var(--accent);
 		color: var(--on-accent);
@@ -401,7 +400,7 @@
 		padding: 0 var(--space-1);
 		border-radius: 999px;
 		background: var(--ink);
-		color: var(--paper);
+		color: var(--bg);
 		font-size: var(--text-xs);
 		line-height: 1.4rem;
 		text-align: center;
@@ -411,9 +410,10 @@
 	.flyout {
 		position: absolute;
 		bottom: 0;
-		border: 1px solid var(--line-strong);
+		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--paper);
+		background: var(--table-panel);
+		backdrop-filter: var(--table-blur);
 		box-shadow: var(--shadow-modal);
 		overscroll-behavior: contain;
 	}
@@ -446,7 +446,7 @@
 		min-height: var(--tap);
 		padding-inline: var(--space-1);
 		border-radius: var(--radius-sm);
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.count {
 		position: absolute;
@@ -469,7 +469,7 @@
 		height: 1.5rem;
 		border: 1px solid var(--line-strong);
 		border-radius: 50%;
-		background: var(--paper-raised);
+		background: var(--surface);
 		line-height: 1;
 	}
 	.tools {
@@ -502,7 +502,7 @@
 	.pool {
 		min-height: 2.6em;
 		text-align: center;
-		font-weight: 600;
+		font-weight: 500;
 		overflow-wrap: anywhere;
 	}
 	.problem {
@@ -519,8 +519,7 @@
 		padding: var(--space-1) var(--space-2);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-sm);
-		background: var(--paper);
-		box-shadow: var(--shadow);
+		background: var(--control);
 	}
 	.flyout {
 		inset-inline-start: calc(100% + var(--column) + 2 * var(--space-2));
@@ -590,7 +589,7 @@
 		color: var(--ink);
 	}
 	.expr {
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.result {
 		display: flex;
@@ -599,11 +598,8 @@
 		gap: var(--space-1) var(--space-2);
 	}
 	.total {
-		font:
-			600 var(--text-xl) 'Cormorant Garamond',
-			Georgia,
-			serif;
-		font-variant-numeric: lining-nums;
+		font: 600 var(--text-xl) / 1.1 var(--font);
+		font-variant-numeric: tabular-nums;
 	}
 	.face {
 		display: inline-block;
@@ -618,7 +614,7 @@
 		border-color: var(--accent);
 		background: var(--accent);
 		color: var(--on-accent);
-		font-weight: 700;
+		font-weight: 600;
 	}
 	.face.dropped {
 		color: var(--ink-muted);
@@ -659,7 +655,7 @@
 		.minus:hover,
 		.close:hover,
 		.tool:hover:not(:disabled):not([aria-pressed='true']) {
-			background: var(--paper-deep);
+			background: var(--control);
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {

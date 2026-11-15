@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from '#lib/ui/Button.svelte';
+	import { ChevronDown } from '@lucide/svelte';
 	let {
 		user,
 		breadcrumb,
@@ -16,7 +17,7 @@
 <header class="topbar">
 	<a class="brand" href="/">dnd-os</a>
 	<details>
-		<summary>{user.display_name}</summary>
+		<summary><span>{user.display_name}</span><ChevronDown size={16} aria-hidden="true" /></summary>
 		<div class="menu">
 			<span>{user.display_name}</span>
 			{@render controls()}
@@ -35,24 +36,61 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		min-height: 4rem;
+		min-height: 3.5rem;
 		border-bottom: 1px solid var(--line);
-		padding: 0.55rem max(1rem, calc((100vw - 68rem) / 2));
-		background: color-mix(in srgb, var(--paper-raised) 88%, transparent);
+		padding: var(--space-1) max(1rem, calc((100vw - 68rem) / 2));
+		background: var(--surface);
 	}
 	.brand {
 		color: var(--ink);
-		font-family: 'Cormorant Garamond', Georgia, serif;
-		font-size: 1.55rem;
-		font-weight: 600;
+		font-size: var(--text-lg);
+		font-weight: var(--weight-medium);
+		letter-spacing: -0.01em;
 		text-decoration: none;
 	}
 	details {
 		position: relative;
 	}
 	summary {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
 		max-width: 12rem;
+		border-radius: var(--radius-md);
+		padding: var(--space-1) var(--space-2);
+		color: var(--ink);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
+		list-style: none;
 		cursor: pointer;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary > span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	summary > :global(svg) {
+		flex: none;
+		color: var(--ink-muted);
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		summary > :global(svg) {
+			transition: transform var(--motion) ease-out;
+		}
+	}
+	details[open] > summary > :global(svg) {
+		transform: rotate(180deg);
+	}
+	details[open] > summary {
+		background: var(--control);
+	}
+	@media (hover: hover) {
+		summary:hover {
+			background: var(--control);
+		}
 	}
 	.menu {
 		position: absolute;
@@ -63,10 +101,19 @@
 		gap: 0.6rem;
 		min-width: 12rem;
 		border: 1px solid var(--line);
-		border-radius: var(--radius-md);
-		padding: 0.8rem;
-		background: var(--paper-raised);
-		box-shadow: var(--shadow);
+		border-radius: var(--radius-lg);
+		padding: var(--space-2);
+		background: var(--surface);
+		box-shadow: var(--shadow-modal);
+	}
+	.menu > span {
+		padding: 0 var(--space-1);
+		color: var(--ink-muted);
+		font-size: var(--text-sm);
+	}
+	.menu :global(.button) {
+		justify-content: start;
+		width: 100%;
 	}
 	.menu form {
 		display: block;
@@ -84,9 +131,6 @@
 		margin: 2rem auto 5rem;
 	}
 	@media (max-width: 500px) {
-		.topbar {
-			min-height: 3.5rem;
-		}
 		.page-content {
 			margin-top: 1.25rem;
 		}

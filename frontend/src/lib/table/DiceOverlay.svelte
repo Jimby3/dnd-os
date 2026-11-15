@@ -113,7 +113,7 @@
 		pointer-events: none;
 		opacity: 0;
 	}
-	/* A parchment result card, top center. Crit and fumble also change the border style, so color is not the only cue. */
+	/* A result card, top center. Crit and fumble also change the border style, so color is not the only cue. */
 	.banner {
 		z-index: var(--z-banner);
 		align-self: start;
@@ -135,7 +135,8 @@
 		padding: var(--space-3) var(--space-4);
 		border: 2px solid var(--line-strong);
 		border-radius: var(--radius-lg);
-		background: var(--paper);
+		background: var(--table-panel);
+		backdrop-filter: var(--table-blur);
 		color: var(--ink);
 		box-shadow: var(--shadow-modal);
 		text-align: start;
@@ -143,14 +144,14 @@
 	}
 	@media (hover: hover) {
 		.banner:hover {
-			background: var(--paper-raised);
+			background: var(--surface);
 			color: var(--ink);
 		}
 	}
 	.who {
 		grid-area: who;
 		overflow: hidden;
-		font-weight: 600;
+		font-weight: 500;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -183,22 +184,19 @@
 	.total {
 		grid-area: total;
 		min-width: 1.6em;
-		font:
-			600 var(--text-2xl) 'Cormorant Garamond',
-			Georgia,
-			serif;
-		font-variant-numeric: lining-nums;
+		font: 600 var(--text-2xl) / 1.1 var(--font);
+		font-variant-numeric: tabular-nums;
 		text-align: center;
 	}
 	.tag {
 		grid-area: tag;
 		font-size: var(--text-sm);
-		font-weight: 700;
+		font-weight: 600;
 	}
 	.crit {
 		border-style: double;
 		border-color: var(--accent);
-		box-shadow: var(--table-glow);
+		box-shadow: var(--glow);
 	}
 	.crit .total {
 		color: var(--accent);

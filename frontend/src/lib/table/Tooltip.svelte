@@ -61,7 +61,7 @@
 		background: var(--surface-table);
 		box-shadow: var(--table-shadow);
 		color: var(--table-ink);
-		font: 500 var(--text-xs) / 1.3 system-ui;
+		font: 500 var(--text-xs) / 1.3 var(--font);
 		white-space: nowrap;
 		pointer-events: none;
 	}

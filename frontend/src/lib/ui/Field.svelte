@@ -21,13 +21,12 @@
 		display: grid;
 		gap: 0.35rem;
 	}
-	.field > label {
-		font-weight: 600;
-	}
 	.field-help {
 		color: var(--ink-muted);
+		font-size: var(--text-xs);
 	}
 	.field-error {
 		color: var(--danger);
+		font-size: var(--text-xs);
 	}
 </style>

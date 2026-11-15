@@ -193,10 +193,11 @@
 		outline-offset: 2px;
 	}
 	.danger {
-		background: var(--table-action);
+		background: var(--table-danger);
+		color: var(--table-on-accent);
 	}
 	.danger:hover {
-		background: var(--table-action);
+		background: var(--table-danger);
 		filter: brightness(1.15);
 	}
 	.hint {

@@ -87,7 +87,12 @@
 	// Canvas colors come from the app.css tokens.
 	let tagInk = '',
 		tagSurface = '',
-		dropColor = '';
+		highlight = '',
+		activeColor = '',
+		revealColor = '',
+		hideColor = '',
+		tokenFill = '',
+		font = '';
 	let tokenDrag: EventListener;
 	let tokenDrop: EventListener;
 	let tokenAdd: EventListener;
@@ -129,14 +134,14 @@
 			}
 		}
 		graphics.stroke({
-			color: tool.mode === 'reveal' ? 0x7bdcb5 : tool.mode === 'wall' ? 0xd6c5a0 : 0xff8a8a,
+			color: tool.mode === 'reveal' ? revealColor : tool.mode === 'wall' ? tagInk : hideColor,
 			width: 3,
 			alpha: 0.95
 		});
 	}
 	function drawFog() {
 		if (!fog || !room.map) return;
-		fog.clear().rect(0, 0, room.map.width, room.map.height).fill(0x03040a);
+		fog.clear().rect(0, 0, room.map.width, room.map.height).fill(tagSurface);
 		const fogShapes =
 			role === 'player'
 				? [
@@ -150,11 +155,11 @@
 				const x = Math.min(a[0], b[0]),
 					y = Math.min(a[1], b[1]);
 				if (shape.mode === 'reveal') fog.rect(x, y, Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])).cut();
-				else fog.rect(x, y, Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])).fill(0x03040a);
+				else fog.rect(x, y, Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])).fill(tagSurface);
 			} else if (shape.points.length > 2) {
 				fog.poly(shape.points.flat()).closePath();
 				if (shape.mode === 'reveal') fog.cut();
-				else fog.fill(0x03040a);
+				else fog.fill(tagSurface);
 			}
 		}
 		if (role === 'player')
@@ -165,11 +170,11 @@
 			const visible = new Set(room.visibility.map((cell) => `${cell.x}:${cell.y}`));
 			const shaded = room.exploration.filter((cell) => !visible.has(`${cell.x}:${cell.y}`));
 			for (const run of rowRuns(shaded))
-				exploredShade.rect(run.x * 20, run.y * 20, run.w * 20, 20).fill({ color: 0x03040a, alpha: 0.55 });
+				exploredShade.rect(run.x * 20, run.y * 20, run.w * 20, 20).fill({ color: tagSurface, alpha: 0.55 });
 		}
 		wallGraphics.clear();
 		for (const wall of room.walls) wallGraphics.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2);
-		wallGraphics.stroke({ color: 0xd6c5a0, width: 5, alpha: 0.95 });
+		wallGraphics.stroke({ color: tagInk, width: 5, alpha: 0.95 });
 		fogHighlight.clear();
 		for (const id of [selectedFogId, hoveredFogId]) {
 			const shape = room.fog.find((item) => item.id === id);
@@ -178,12 +183,12 @@
 				const [[x1, y1], [x2, y2]] = shape.points;
 				fogHighlight
 					.rect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1))
-					.stroke({ color: id === selectedFogId ? 0xffd166 : 0x7bdcb5, width: 4 });
+					.stroke({ color: id === selectedFogId ? highlight : revealColor, width: 4 });
 			} else if (shape.points.length > 2)
 				fogHighlight
 					.poly(shape.points.flat())
 					.closePath()
-					.stroke({ color: id === selectedFogId ? 0xffd166 : 0x7bdcb5, width: 4 });
+					.stroke({ color: id === selectedFogId ? highlight : revealColor, width: 4 });
 		}
 	}
 	function drawInk() {
@@ -214,12 +219,12 @@
 			const g = new PIXI.Graphics(),
 				[a, b] = measurement.points;
 			if (measurement.kind === 'line')
-				g.moveTo(a[0], a[1]).lineTo(b[0], b[1]).stroke({ color: 0xffd166, width: 4 });
-			else g.circle(a[0], a[1], measurement.radius ?? 0).stroke({ color: 0xffd166, width: 4 });
+				g.moveTo(a[0], a[1]).lineTo(b[0], b[1]).stroke({ color: highlight, width: 4 });
+			else g.circle(a[0], a[1], measurement.radius ?? 0).stroke({ color: highlight, width: 4 });
 			measurementsLayer.addChild(g);
 			const label = new PIXI.Text({
 				text: `${measurement.feet.toFixed(1)} ft`,
-				style: { fill: 0xffd166, fontSize: 18, fontWeight: 'bold', stroke: { color: 0x03040a, width: 4 } }
+				style: { fill: highlight, fontSize: 18, fontWeight: 'bold', stroke: { color: tagSurface, width: 4 } }
 			});
 			label.position.set(b[0] + 8, b[1] + 8);
 			measurementsLayer.addChild(label);
@@ -313,7 +318,7 @@
 				const tagText = new PIXI.Text({
 					text: '',
 					resolution: 2,
-					style: { fill: tagInk, fontSize: 13, fontWeight: '600', fontFamily: 'system-ui, sans-serif' }
+					style: { fill: tagInk, fontSize: 13, fontWeight: '500', fontFamily: font }
 				});
 				tagText.anchor.set(0.5, 0);
 				tag.addChild(new PIXI.Graphics(), tagText);
@@ -354,19 +359,19 @@
 			disk
 				?.clear()
 				.rect(-half * 0.9, -half * 0.9, extent * 0.9, extent * 0.9)
-				.fill({ color: 0x334155 })
-				.stroke({ color: 0xe2e8f0, width: 3 });
+				.fill({ color: tokenFill })
+				.stroke({ color: tagInk, width: 3 });
 			const image = view.children.find((child) => child.label === 'token-image') as Pixi.Sprite | undefined;
 			if (image) image.width = image.height = extent * 0.9;
 			const active = view.children.find((child) => child.label === 'active-ring') as
 				Pixi.Graphics | undefined;
-			active?.clear().rect(-half, -half, extent, extent).stroke({ color: 0xfacc15, width: 5 });
+			active?.clear().rect(-half, -half, extent, extent).stroke({ color: activeColor, width: 5 });
 			const hover = view.children.find((child) => child.label === 'combat-hover-ring') as
 				Pixi.Graphics | undefined;
 			hover
 				?.clear()
 				.rect(-half * 1.08, -half * 1.08, extent * 1.08, extent * 1.08)
-				.stroke({ color: 0x7bdcb5, width: 4 });
+				.stroke({ color: revealColor, width: 4 });
 			view.visible = role === 'dm' || !token.hidden;
 			const label = view.children.find((child) => child instanceof PIXI.Text) as Pixi.Text | undefined;
 			if (label) label.text = token.name.slice(0, 2).toUpperCase();
@@ -386,7 +391,7 @@
 					const color = Number.parseInt(aura.color.replace('#', ''), 16);
 					rings
 						.circle(0, 0, aura.radius * grid)
-						.stroke({ color: Number.isNaN(color) ? 0xffd166 : color, width: 3, alpha: 0.8 });
+						.stroke({ color: Number.isNaN(color) ? highlight : color, width: 3, alpha: 0.8 });
 				}
 				const lightRadius = token.lightRadius ?? 0;
 				if (lightRadius > 0) {
@@ -478,11 +483,16 @@
 				token = (name: string) => css.getPropertyValue(name).trim();
 			tagInk = token('--table-ink');
 			tagSurface = token('--surface-table');
-			dropColor = token('--table-accent-bright');
+			highlight = token('--table-accent-bright');
+			revealColor = token('--table-success');
+			hideColor = token('--table-danger');
+			tokenFill = token('--table-control');
+			font = token('--font');
+			activeColor = token('--table-accent');
 			const instance = new PIXI.Application();
 			await instance.init({
 				resizeTo: host,
-				background: 0x07080f,
+				background: tagSurface,
 				antialias: true,
 				resolution: devicePixelRatio || 1,
 				autoDensity: true
@@ -780,7 +790,7 @@
 						grid.moveTo(x, 0).lineTo(x, d.height);
 					for (const y of lines(d.height, Math.max(1, d.grid), d.gridOffsetY ?? 0))
 						grid.moveTo(0, y).lineTo(d.width, y);
-					grid.stroke({ color: 0xffd166, alpha: 0.75, width: 2 });
+					grid.stroke({ color: highlight, alpha: 0.75, width: 2 });
 					previewLayer.addChild(grid);
 					zoom = Math.min(app.screen.width / d.width, app.screen.height / d.height) * 0.96;
 					world.scale.set(zoom);
@@ -829,8 +839,8 @@
 				if (cell)
 					dropHighlight
 						.rect(cell.x - g / 2, cell.y - g / 2, g, g)
-						.fill({ color: dropColor, alpha: 0.22 })
-						.stroke({ color: dropColor, width: 3 });
+						.fill({ color: highlight, alpha: 0.22 })
+						.stroke({ color: highlight, width: 3 });
 			};
 			tokenDrop = (e: Event) => {
 				const detail = (e as CustomEvent<TokenRequest & { x: number; y: number }>).detail,

@@ -176,7 +176,7 @@
 		flex-direction: column;
 		gap: var(--space-1);
 		padding-top: var(--space-1);
-		border-top: 2px solid var(--table-accent);
+		border-top: 1px solid var(--surface-table-line);
 	}
 	hr {
 		width: 100%;
@@ -252,7 +252,7 @@
 			padding-top: 0;
 			padding-left: var(--space-1);
 			border-top: 0;
-			border-left: 2px solid var(--table-accent);
+			border-left: 1px solid var(--surface-table-line);
 		}
 		hr {
 			width: auto;
