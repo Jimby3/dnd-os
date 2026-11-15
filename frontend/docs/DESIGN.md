@@ -128,6 +128,16 @@ Keep the bottom right for the zoom cluster and the top right for initiative.
 
 The DM drags a token tile from the Tokens panel onto the map. A ghost follows the pointer, and the cell under it is outlined. The token lands on that cell. Pressing a tile (click, Enter, or Space) adds the token on the nearest free cell to the view center (`token.add` with `free:true`). The optional name field overrides the preset name. A duplicate name gets a number: Goblin, Goblin 2. Each token shows its name in a dark pill below it, in `--font` and table tokens. The pill keeps a 10 to 14 px screen size, hides when the token is under 20 screen px, and cuts long names with an ellipsis. Middle-mouse drag and Space drag pan in every tool.
 
+### Selection and the item menu
+
+In the Move tool a click selects a token and Shift+click adds or removes one. A drag on the empty map draws a selection box; Shift adds to the selection. The box skips locked tokens. Ctrl+A selects every unlocked token. A drag moves every unlocked selected token as a group. Selected tokens have an accent ring. A condition pill above a token lists up to three conditions ("Pro Bli +2"), and the DM also sees "Locked".
+
+The selection bar (`SelectionBar.svelte`, `role="toolbar"`) floats above the selected tokens, or below them near the top edge. It holds icon buttons for Rename, Conditions, Hide, Lock, Duplicate, Delete, and More. Arrow keys move between them.
+
+The item menu (`ItemMenu.svelte`, `role="menu"`) opens on right-click, a 500 ms touch hold, Shift+F10, the ContextMenu key, or More. Submenus (Size, Conditions) and small editors (Rename, Hit points, Delete confirm) replace the list in place, with a Back row. Arrow keys, Home, End, and type-ahead move focus. Escape goes back, then closes. A pointer down outside closes it. Delete removes the selection: the DM gets a toast and Ctrl+Z undo, a player confirms in the menu. A player sees only actions on owned tokens (`selection.ts` `tokenActions`; the server checks the same rules).
+
+Both are anchored popovers: `position: fixed` with `left` and `top` set from JS, clamped to the viewport, like the tooltip. They render last in the `popovers` snippet of `TableLayout`, inside the `main` landmark, so they paint above every region. The bar uses `--z-panel` and the menu `--z-popover`.
+
 ## Table layout
 
 `lib/table/TableLayout.svelte` owns placement on the table page. It is a CSS grid over the map. Each panel renders into one named region snippet. The map is the product. Chrome stays thin, at the edges, and closed by default.
@@ -142,6 +152,7 @@ The DM drags a token tile from the Tokens panel onto the map. A ghost follows th
 | `side` | `TurnStrip` in combat, then the open right panel: Initiative, Chat, or `TokenMenu` |
 | `bottomLeft` | `DiceDock`. The dice tray and flyouts are popovers beside the dice button. |
 | `bottomRight` | Zoom controls |
+| At the item (outside the grid) | `SelectionBar` over the selected tokens and `ItemMenu` at the pointer. See "Selection and the item menu". |
 | `overlay` (front layer) | `DiceOverlay`: dice canvas and roll banner. It ignores pointer events except the banner. |
 
 - One panel per side. The left side holds one DM panel or the dice tray. The right side holds Initiative, Chat, or the token menu. Opening a panel closes the other panel on the same side.

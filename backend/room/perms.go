@@ -12,9 +12,13 @@ const (
 	CapChat        = "chat"
 	CapChatPrivate = "chat.private"
 	CapDrawing     = "drawing"
+	// Owners may rename, resize, and set conditions on their tokens.
+	CapTokenEdit = "token.edit"
+	// Owners may duplicate and delete their tokens.
+	CapTokenCreate = "token.create"
 )
 
-var Known = map[string]bool{CapTokenMove: true, CapDiceRoll: true, CapCombat: true, CapMapMeasure: true, CapQuestStatus: true, CapMapPointer: true, CapChat: true, CapChatPrivate: true, CapDrawing: true}
+var Known = map[string]bool{CapTokenMove: true, CapDiceRoll: true, CapCombat: true, CapMapMeasure: true, CapQuestStatus: true, CapMapPointer: true, CapChat: true, CapChatPrivate: true, CapDrawing: true, CapTokenEdit: true, CapTokenCreate: true}
 
 type Perms struct {
 	Defaults  map[string]bool            `json:"defaults"`

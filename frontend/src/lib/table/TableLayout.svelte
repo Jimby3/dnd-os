@@ -15,6 +15,7 @@
 		side,
 		bottomLeft,
 		bottomRight,
+		popovers,
 		onmapdown
 	}: {
 		map: Snippet;
@@ -26,6 +27,8 @@
 		side?: Region;
 		bottomLeft?: Region;
 		bottomRight?: Region;
+		/** Fixed popovers, such as the selection bar. They render last, inside the landmark. */
+		popovers?: Region;
 		/** A pointer went down on the map, not on a panel. */
 		onmapdown?: () => void;
 	} = $props();
@@ -48,6 +51,7 @@
 	{#if bottomLeft}<div class="region bottom-left">{@render bottomLeft()}</div>{/if}
 	{#if bottomRight}<div class="region bottom-right">{@render bottomRight()}</div>{/if}
 	{#if overlay}<div class="layer overlay">{@render overlay()}</div>{/if}
+	{@render popovers?.()}
 </main>
 
 <style>

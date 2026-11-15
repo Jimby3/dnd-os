@@ -60,4 +60,33 @@ describe('History', () => {
 		h.send('token.move', { id: 't' });
 		expect(h.canUndo).toBe(false);
 	});
+	it('undoes a DM token delete by adding the tokens back', () => {
+		const state = emptyState();
+		const sent: [string, unknown][] = [];
+		state.tokens = {
+			a: { id: 'a', name: 'A', x: 1, y: 2, hidden: false, conditions: ['prone'] },
+			b: { id: 'b', name: 'B', x: 3, y: 4, hidden: false }
+		};
+		const send = (type: string, p: unknown) => {
+			sent.push([type, p]);
+			if (type === 'tokens.remove') for (const id of (p as { ids: string[] }).ids) delete state.tokens[id];
+			if (type === 'token.add') state.tokens[(p as { id: string }).id] = p as never;
+		};
+		const h = new History(send, () => state, true);
+		h.send('tokens.remove', { ids: ['a', 'b'] });
+		expect(state.tokens).toEqual({});
+		h.undo();
+		expect(state.tokens.a).toMatchObject({ x: 1, y: 2, conditions: ['prone'] });
+		expect(state.tokens.b).toBeDefined();
+		h.redo();
+		expect(sent.at(-1)).toEqual(['tokens.remove', { ids: ['a', 'b'] }]);
+	});
+	it('does not record token deletes for players', () => {
+		const h = new History(
+			() => {},
+			() => emptyState()
+		);
+		h.send('tokens.remove', { ids: ['a'] });
+		expect(h.canUndo).toBe(false);
+	});
 });

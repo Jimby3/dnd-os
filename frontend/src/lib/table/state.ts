@@ -26,6 +26,8 @@ export type Token = {
 	lightRadius?: number;
 	visionRadius?: number;
 	auras?: Aura[];
+	locked?: boolean;
+	conditions?: string[];
 };
 export type Wall = { id: string; x1: number; y1: number; x2: number; y2: number };
 export type Cell = { x: number; y: number };
@@ -278,6 +280,24 @@ export function applyEvent(state: State, event: Event): boolean {
 		case 'token.remove':
 			delete state.tokens[p.id];
 			delete state.pending[p.id];
+			break;
+		case 'tokens.move':
+			for (const m of p.moves) {
+				if (state.tokens[m.id]) Object.assign(state.tokens[m.id], { x: m.x, y: m.y });
+				delete state.pending[m.id];
+			}
+			break;
+		case 'tokens.update':
+			for (const u of p.updates) if (state.tokens[u.id]) Object.assign(state.tokens[u.id], u);
+			break;
+		case 'tokens.remove':
+			for (const id of p.ids) {
+				delete state.tokens[id];
+				delete state.pending[id];
+			}
+			break;
+		case 'tokens.duplicate':
+			for (const t of p.tokens) state.tokens[t.id] = t;
 			break;
 		case 'asset.add':
 			state.assets[p.id] = p;
