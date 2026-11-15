@@ -160,9 +160,14 @@ func TestSceneAPIProvidesDMOnlySceneActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	var assetID string
-	if err = store.pool.QueryRow(ctx, `SELECT id::text FROM assets WHERE name='Goblin' AND visibility='builtin'`).Scan(&assetID); err != nil {
+	if err = store.pool.QueryRow(ctx, `SELECT id::text FROM assets WHERE name='Goblin' AND visibility='builtin' AND deleted_at IS NULL`).Scan(&assetID); err != nil {
 		t.Fatal(err)
 	}
+	defer func() {
+		if _, err := store.pool.Exec(ctx, `UPDATE assets SET deleted_at=NULL WHERE id=$1`, assetID); err != nil {
+			t.Error(err)
+		}
+	}()
 	state := room.Empty()
 	state.Assets["placement"] = room.AssetPlacement{ID: "placement", AssetID: assetID, Kind: "token", Image: "/api/assets/" + assetID + "/image?campaign=" + campaign.ID}
 	if err = store.SaveRoom(ctx, campaign.ID, state); err != nil {
@@ -231,7 +236,7 @@ func TestSceneAPIProvidesDMOnlySceneActions(t *testing.T) {
 	imageRequest.SetPathValue("asset", assetID)
 	imageResponse := httptest.NewRecorder()
 	a.assetImage(imageResponse, imageRequest)
-	if imageResponse.Code != http.StatusTemporaryRedirect || imageResponse.Header().Get("Location") != "/tokens/goblin.svg" {
+	if imageResponse.Code != http.StatusTemporaryRedirect || imageResponse.Header().Get("Location") != "/tokens/goblin.webp" {
 		t.Fatalf("placed asset image after switch status=%d location=%s body=%s", imageResponse.Code, imageResponse.Header().Get("Location"), imageResponse.Body.String())
 	}
 	if got := request(http.MethodDelete, dmSession, "", scene.ID, a.scene); got.Code != 200 {

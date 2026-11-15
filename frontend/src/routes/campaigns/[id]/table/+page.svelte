@@ -334,6 +334,7 @@
 			{#if shownRight === 'token' && table.selectedToken}
 				<TablePanel label="Token" id="panel-token" close={() => closeSide('right')}>
 					<TokenMenu
+						campaign={data.campaign.id}
 						token={table.selectedToken}
 						members={data.members ?? []}
 						{send}

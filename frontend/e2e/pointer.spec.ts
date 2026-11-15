@@ -94,7 +94,7 @@ test('DM and player share live pointers and permissions can disable player point
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await expect(player.getByText('Connected')).toBeVisible();
 	await openPanel(dm, 'Map');
-	await dm.getByRole('button', { name: 'Choose frost-cavern.svg' }).click();
+	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
 	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();

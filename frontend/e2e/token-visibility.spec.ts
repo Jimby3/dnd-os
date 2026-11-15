@@ -108,11 +108,13 @@ test('DM assigns token vision to one player and server filters the other player'
 	await expect(first.getByLabel('Visible tokens')).toBeVisible();
 	await expect(second.getByLabel('Visible tokens')).toBeVisible();
 	await openPanel(dm, 'Map');
+	await dm.getByLabel('Map URL').fill('/maps/ashen-keep.svg');
+	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await openPanel(dm, 'Tokens');
 	await dm.getByLabel('Name (optional)').fill('Warden');
-	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
+	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Fighter' }).click();
 	await dm.getByRole('button', { name: 'Fit map' }).click();
 	const box = await dm.locator('canvas:not(.dice-canvas)').boundingBox();
 	expect(box).toBeTruthy();
@@ -129,7 +131,7 @@ test('DM assigns token vision to one player and server filters the other player'
 	await expect(second.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
 	await openPanel(dm, 'Tokens');
 	await dm.getByLabel('Name (optional)').fill('Goblin');
-	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
+	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Fighter' }).click();
 	await expect(first.getByLabel('Visible tokens').getByText(/Goblin at/)).toBeVisible();
 	await expect(second.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
 	await dm.mouse.click(originX + 735 * scale, originY + 455 * scale);

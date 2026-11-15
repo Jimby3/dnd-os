@@ -16,6 +16,7 @@
 		type Token
 	} from './state';
 	import { filterAssets, type LibraryAsset } from './assets';
+	import { builtin, loadBuiltin } from './builtin.svelte';
 	let {
 		campaign,
 		send,
@@ -51,7 +52,7 @@
 		drawings?: number;
 		active: string | null;
 	} = $props();
-	let mapURL = $state('/maps/ashen-keep.svg'),
+	let mapURL = $state(''),
 		mapAsset = $state<{ id: string; url: string } | null>(null),
 		grid = $state(70),
 		gridOffsetX = $state(0),
@@ -78,11 +79,6 @@
 		scenes: 'Scenes',
 		shapes: 'Shapes'
 	};
-	const maps = ['/maps/ashen-keep.svg', '/maps/frost-cavern.svg'];
-	const presets = ['Knight', 'Ranger', 'Mage', 'Goblin', 'Orc', 'Skeleton'].map((name) => ({
-		name,
-		image: `/tokens/${name.toLowerCase()}.svg`
-	}));
 	let assets = $state<LibraryAsset[]>([]),
 		search = $state(''),
 		kind = $state(''),
@@ -91,6 +87,13 @@
 		file = $state<File | null>(null),
 		uploadName = $state(''),
 		uploadKind = $state<LibraryAsset['kind']>('token');
+	$effect(() => {
+		if (active === 'map' || active === 'tokens') void loadBuiltin(campaign);
+	});
+	// The first builtin map is the starting pick.
+	$effect(() => {
+		if (!mapURL && builtin.maps[0]) pickBuiltin(builtin.maps[0]);
+	});
 	// The map preview shows only while the Map panel is open.
 	$effect(() => {
 		if (active === 'map') void previewMap();
@@ -217,6 +220,17 @@
 		gridOffsetX = 0;
 		gridOffsetY = 0;
 	}
+	// A builtin map carries its own grid. The art draws 5 ft squares.
+	function pickBuiltin(asset: LibraryAsset) {
+		pickMap(asset.image_url, { id: asset.id, url: asset.image_url });
+		if (asset.grid_size) {
+			grid = asset.grid_size;
+			gridOffsetX = asset.grid_offset_x;
+			gridOffsetY = asset.grid_offset_y;
+			feetPerGrid = 5;
+			feetDirty = true;
+		}
+	}
 	async function uploadMap(picked: File) {
 		uploading = true;
 		try {
@@ -318,7 +332,7 @@
 					<h2>Tokens</h2>
 					<p class="hint">Drag a token onto the map. Press one to add it near the center.</p>
 					<label>Name (optional)<input bind:value={tokenName} placeholder="Preset name" /></label>
-					<TokenPresets {presets} {tokens} bind:name={tokenName} />
+					<TokenPresets presets={builtin.tokens} {tokens} bind:name={tokenName} />
 					<h3>On the map</h3>
 					<ul class="placed" aria-label="Tokens on the map">
 						{#each tokens as token (token.id)}<li>
@@ -414,14 +428,14 @@
 					<h2>Map</h2>
 					<p class="hint">Pick a map, upload one, or drop an image on the table.</p>
 					<div class="thumbs" role="group" aria-label="Maps">
-						{#each maps as src (src)}<button
+						{#each builtin.maps as item (item.id)}<button
 								class="thumb"
-								aria-label="Choose {src.split('/').at(-1)}"
-								aria-pressed={mapURL === src}
+								aria-label="Choose {item.name}"
+								aria-pressed={mapURL === item.image_url}
 								onclick={() => {
-									pickMap(src);
+									pickBuiltin(item);
 									void previewMap();
-								}}><img {src} alt="" /></button
+								}}><img src={item.thumb_url} alt="" /><span>{item.name}</span></button
 							>{/each}<button class="thumb upload" disabled={uploading} onclick={() => mapFile?.click()}
 							><Upload size={18} aria-hidden="true" />{uploading ? 'Uploading…' : 'Upload map'}</button
 						>
@@ -495,6 +509,7 @@
 								/></label
 							><button onclick={() => (aligning = 'live')}>Align grid</button>
 						</div>{/if}
+					<a class="credits" href="/credits" target="_blank" rel="noopener">Art credits and licenses</a>
 					<div class="footer">
 						{#if showConfirm}<div class="confirm" role="alertdialog" aria-label="Confirm map change">
 								<p>Changing the map clears fog, walls, explored areas, and drawings. Tokens stay.</p>
@@ -708,24 +723,38 @@
 	}
 	.thumbs {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-1);
 	}
 	.rail .thumb {
-		aspect-ratio: 4 / 3;
-		padding: 0;
+		display: grid;
+		align-content: start;
+		gap: var(--space-1);
+		padding: var(--space-1);
 		overflow: hidden;
+		font-size: var(--text-xs);
 	}
 	.thumb img {
 		width: 100%;
-		height: 100%;
+		aspect-ratio: 16 / 9;
 		object-fit: cover;
+		border-radius: var(--radius-sm);
+	}
+	.thumb span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.rail .thumb[aria-pressed='true'] {
 		outline: 2px solid var(--accent);
 		outline-offset: 1px;
 	}
+	.credits {
+		color: var(--ink-muted);
+		font-size: var(--text-xs);
+	}
 	.rail .upload {
+		display: flex;
 		flex-direction: column;
 		padding: var(--space-1);
 		border: 1px dashed var(--line-strong);

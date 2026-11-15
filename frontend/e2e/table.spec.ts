@@ -134,7 +134,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByRole('dialog', { name: 'Send feedback' })).toBeVisible();
 	await dm.getByRole('button', { name: 'Close feedback' }).click();
 	await openPanel(dm, 'Map');
-	await dm.getByRole('button', { name: 'Choose frost-cavern.svg' }).click();
+	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
 	await expect(dm.getByLabel('Map URL')).toHaveValue('/maps/frost-cavern.svg');
 	await dm.getByLabel('Grid size').fill('60');
 	await dm.screenshot({ path: test.info().outputPath('map-grid-preview.png') });
@@ -154,7 +154,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.screenshot({ path: test.info().outputPath('table-desktop.png') });
 	await openPanel(dm, 'Tokens');
 	await dm.getByLabel('Name (optional)').fill('Hero');
-	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
+	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Fighter' }).click();
 	await expect(dm.getByText(/Hero at/)).toBeVisible();
 	await dm.keyboard.press('Escape');
 	await dm.getByRole('button', { name: 'Fog', exact: true }).click();
@@ -183,7 +183,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Change image' }).click();
 	await openPanel(dm, 'Tokens');
 	await dm.getByLabel('Name (optional)').fill('Temporary');
-	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
+	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Fighter' }).click();
 	await dm.getByRole('button', { name: 'Temporary', exact: true }).click();
 	await dm.getByRole('button', { name: 'Delete token' }).click();
 	await expect(player.getByText(/Temporary at/)).toHaveCount(0);
@@ -433,7 +433,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(player.getByText('Stroke 1')).toBeVisible({ timeout: 15000 });
 	await player.getByRole('button', { name: 'Move', exact: true }).click();
 	await openPanel(dm, 'Map');
-	await dm.getByRole('button', { name: 'Choose frost-cavern.svg' }).click();
+	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
 	await expect(dm.getByLabel('Map URL')).toHaveValue('/maps/frost-cavern.svg');
 	await dm.getByLabel('Grid size').fill('60');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
@@ -464,7 +464,9 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('checkbox', { name: 'Hidden' }).check();
 	await dm.getByRole('button', { name: 'Add', exact: true }).click();
 	await dm.getByRole('button', { name: 'Add all tokens' }).click();
-	await expect(dm.getByRole('button', { name: 'Rogue', exact: true })).toBeVisible();
+	await expect(
+		dm.locator('#panel-initiative').getByRole('button', { name: 'Rogue', exact: true })
+	).toBeVisible();
 	await dm.getByLabel('Initiative for Rogue').fill('5');
 	await dm.getByLabel('Initiative for Rogue').press('Enter');
 	await dm.getByLabel('Combatant name').fill('Bandit');
@@ -495,7 +497,9 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(goblinRow.getByText('Poisoned · 1')).toBeVisible();
 	await dm.getByLabel('Initiative for Bandit').fill('5');
 	await dm.getByLabel('Initiative for Bandit').press('Enter');
-	const banditRow = dm.locator('li').filter({ has: dm.getByRole('button', { name: 'Bandit', exact: true }) });
+	const banditRow = dm
+		.locator('#panel-initiative li')
+		.filter({ has: dm.getByLabel('Initiative for Bandit') });
 	await banditRow.getByRole('button', { name: 'Bandit', exact: true }).click();
 	await banditRow.getByRole('button', { name: 'Move Bandit up' }).click();
 	await banditRow.getByLabel('Name for Bandit').fill('Scout');

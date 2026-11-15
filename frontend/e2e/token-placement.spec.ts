@@ -47,6 +47,7 @@ async function mapPoint(page: Page, x: number, y: number) {
 
 async function dragTile(page: Page, name: string, to: { x: number; y: number }) {
 	const tile = page.getByRole('list', { name: 'Token presets' }).getByRole('button', { name, exact: true });
+	await tile.scrollIntoViewIfNeeded();
 	const box = (await tile.boundingBox())!;
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	await page.mouse.down();
@@ -99,7 +100,7 @@ test('DM drags tokens onto cells, presses add without stacking, gets numbered na
 	await page.goto(`/campaigns/${campaignId}/table`);
 	await expect(page.getByText('Connected')).toBeVisible();
 	await openPanel(page, 'Map');
-	await page.getByRole('button', { name: 'Choose frost-cavern.svg' }).click();
+	await page.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
 	await page.getByLabel('Grid size').fill('70');
 	await page.getByRole('button', { name: 'Apply map' }).click();
 	await expect(page.getByText('Map rendered')).toBeAttached();
@@ -113,24 +114,24 @@ test('DM drags tokens onto cells, presses add without stacking, gets numbered na
 	const tiles = page.getByRole('list', { name: 'Token presets' });
 	await tiles.getByRole('button', { name: 'Goblin', exact: true }).click();
 	await tiles.getByRole('button', { name: 'Goblin', exact: true }).press('Enter');
-	await dragTile(page, 'Knight', await mapPoint(page, 740, 460));
+	await dragTile(page, 'Fighter', await mapPoint(page, 740, 460));
 	await expect
 		.poll(() => positions(page))
 		.toEqual({
 			Goblin: '455,315',
 			'Goblin 2': '735,455',
 			'Goblin 3': '665,455',
-			Knight: '735,455'
+			Fighter: '735,455'
 		});
 	await page.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Orc' }).click();
-	const all = Object.entries(await positions(page)).filter(([name]) => name !== 'Knight');
+	const all = Object.entries(await positions(page)).filter(([name]) => name !== 'Fighter');
 	expect(new Set(all.map(([, at]) => at)).size).toBe(all.length);
 
 	// The optional name field names the next token, and duplicates get a number.
 	await page.getByLabel('Name (optional)').fill('Bandit');
-	await tiles.getByRole('button', { name: 'Mage', exact: true }).click();
+	await tiles.getByRole('button', { name: 'Wizard', exact: true }).click();
 	await page.getByLabel('Name (optional)').fill('Bandit');
-	await tiles.getByRole('button', { name: 'Mage', exact: true }).click();
+	await tiles.getByRole('button', { name: 'Wizard', exact: true }).click();
 	await expect
 		.poll(async () => Object.keys(await positions(page)).filter((n) => n.startsWith('Bandit')))
 		.toEqual(['Bandit', 'Bandit 2']);

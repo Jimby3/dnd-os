@@ -23,3 +23,5 @@ databaseChangeLog:
       file: 010_chat_messages.sql
   - include:
       file: 011_scenes.sql
+  - include:
+      file: 012_sample_art.sql
