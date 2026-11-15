@@ -22,12 +22,7 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 export const actions: Actions = {
 	create: async ({ request, cookies }) => {
 		const form = await request.formData();
-		let data;
-		try {
-			data = sheetFromForm(form);
-		} catch {
-			return fail(400, { error: 'Check the section JSON fields.' });
-		}
+		const data = sheetFromForm(form);
 		const { response, data: result } = await api('/api/characters', cookies.get('session'), {
 			owner_account_id: form.get('owner_account_id') || undefined,
 			campaign_id: form.get('campaign_id') || null,
