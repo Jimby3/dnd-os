@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ type Asset struct {
 	ImageURL   string `json:"image_url"`
 	Favorite   bool   `json:"favorite"`
 	CanDelete  bool   `json:"can_delete"`
+	CanRename  bool   `json:"can_rename"`
 	// ThumbURL is a small preview. Builtin art has a static file, so it skips the image redirect.
 	ThumbURL    string  `json:"thumb_url"`
 	GridSize    *int    `json:"grid_size"`
@@ -56,13 +58,14 @@ func thumbURL(a Asset, path string) string {
 }
 
 // SearchAssets lists the library for the DM of campaignID: builtin assets, the DM's own, and shared ones uploaded in that campaign.
+// Favorites sort first, then names. shortcut: 500 rows at most, add paging when a library grows past it.
 func (s *Store) SearchAssets(ctx context.Context, accountID, campaignID, name, kind string) ([]Asset, error) {
-	rows, err := s.pool.Query(ctx, `SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false),a.image_path,a.grid_size,a.grid_offset_x,a.grid_offset_y,a.category
+	rows, err := s.pool.Query(ctx, `SELECT * FROM (SELECT a.id::text,a.name AS name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1) AS fav,COALESCE(a.owner_account_id=$1,false),a.image_path,a.grid_size,a.grid_offset_x,a.grid_offset_y,a.category
 		FROM assets a WHERE a.deleted_at IS NULL AND (a.visibility='builtin' OR (a.visibility='shared' AND (a.upload_campaign_id=$4::uuid OR a.owner_account_id=$1))) AND ($2='' OR a.name ILIKE '%'||$2||'%') AND ($3='' OR a.kind=$3)
 		UNION ALL
 		SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false),a.image_path,a.grid_size,a.grid_offset_x,a.grid_offset_y,a.category
 		FROM assets a WHERE a.deleted_at IS NULL AND a.visibility='private' AND a.owner_account_id=$1 AND ($2='' OR a.name ILIKE '%'||$2||'%') AND ($3='' OR a.kind=$3)
-		ORDER BY 2`, accountID, name, kind, campaignID)
+		) u ORDER BY fav DESC, lower(name), id LIMIT 500`, accountID, name, kind, campaignID)
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +83,7 @@ func (s *Store) SearchAssets(ctx context.Context, accountID, campaignID, name, k
 		}
 		a.ThumbURL = thumbURL(a, path)
 		a.CanDelete = a.Visibility != "builtin" && (a.Owner || a.Visibility == "shared")
+		a.CanRename = a.Owner
 		items = append(items, a)
 	}
 	return items, rows.Err()
@@ -211,6 +215,45 @@ func (a *app) assetFavorite(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 500, map[string]string{"error": "could not remove favorite"})
 			return
 		}
+	}
+	w.WriteHeader(204)
+}
+
+// renameAsset sets the name of an asset. Only its owner can rename it.
+func (a *app) renameAsset(w http.ResponseWriter, r *http.Request) {
+	u, ok := a.account(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" || len(name) > 120 {
+		writeJSON(w, 400, map[string]string{"error": "name must be 1 to 120 characters"})
+		return
+	}
+	var owner string
+	err := a.store.pool.QueryRow(r.Context(), `SELECT COALESCE(owner_account_id::text,'') FROM assets WHERE id=$1 AND deleted_at IS NULL`, r.PathValue("asset")).Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, 404, map[string]string{"error": "asset not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not load asset"})
+		return
+	}
+	if owner != u.ID {
+		writeJSON(w, 403, map[string]string{"error": "only the owner can rename an asset"})
+		return
+	}
+	if _, err = a.store.pool.Exec(r.Context(), `UPDATE assets SET name=$1 WHERE id=$2`, name, r.PathValue("asset")); err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not rename asset"})
+		return
 	}
 	w.WriteHeader(204)
 }

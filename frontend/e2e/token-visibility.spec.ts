@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { openPanel } from './panels';
+import { openPanel, mapURL } from './panels';
 
 const suffix = randomUUID();
 const dmEmail = `task367-dm-${suffix}@example.invalid`;
@@ -108,7 +108,7 @@ test('DM assigns token vision to one player and server filters the other player'
 	await expect(first.getByLabel('Visible tokens')).toBeVisible();
 	await expect(second.getByLabel('Visible tokens')).toBeVisible();
 	await openPanel(dm, 'Map');
-	await dm.getByLabel('Map URL').fill('/maps/ashen-keep.svg');
+	await (await mapURL(dm)).fill('/maps/ashen-keep.svg');
 	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();

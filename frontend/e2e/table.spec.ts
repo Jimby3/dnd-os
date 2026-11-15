@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { openPanel, openSide } from './panels';
+import { openPanel, openSide, mapURL } from './panels';
 
 const email = `task302-${randomUUID()}@example.invalid`;
 const playerEmail = `player-${randomUUID()}@example.invalid`;
@@ -139,7 +139,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(dm.getByLabel('Grid size')).toHaveValue('96');
 	await dm.getByRole('button', { name: 'Choose Roadside Inn' }).click();
 	await expect(dm.getByLabel('Grid size')).toHaveValue('80');
-	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
+	await (await mapURL(dm)).fill('/maps/frost-cavern.svg');
 	await expect(dm.getByLabel('Map URL')).toHaveValue('/maps/frost-cavern.svg');
 	await dm.getByLabel('Grid size').fill('60');
 	await dm.screenshot({ path: test.info().outputPath('map-grid-preview.png') });
@@ -395,7 +395,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	expect(historyAxe.violations).toEqual([]);
 	for (const page of [dm, player]) await closeDice(page);
 	await openPanel(dm, 'Tokens');
-	await dm.getByRole('button', { name: 'Rogue', exact: true }).click();
+	await dm.getByRole('list', { name: 'Tokens on the map' }).getByRole('button', { name: 'Rogue' }).click();
 	await openSide(dm, 'Edit Rogue');
 	await dm.getByRole('button', { name: 'Hide token' }).click();
 	await expect(player.getByText(/Rogue at/)).toHaveCount(0);
@@ -448,7 +448,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(playerDrawings).toContainText('Brush stroke at', { timeout: 15000 });
 	await player.getByRole('button', { name: 'Move', exact: true }).click();
 	await openPanel(dm, 'Map');
-	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
+	await (await mapURL(dm)).fill('/maps/frost-cavern.svg');
 	await expect(dm.getByLabel('Map URL')).toHaveValue('/maps/frost-cavern.svg');
 	await dm.getByLabel('Grid size').fill('60');
 	await dm.getByRole('button', { name: 'Apply map' }).click();

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { Link, Plus, Trash2, Upload } from '@lucide/svelte';
+	import AssetTiles from './AssetTiles.svelte';
 	import Scenes from './Scenes.svelte';
 	import TablePanel from './TablePanel.svelte';
-	import { toast } from './toast.svelte';
+	import { toast, undoTime } from './toast.svelte';
 	import GridAlign from './GridAlign.svelte';
 	import TokenPresets from './TokenPresets.svelte';
 	import type { GridFit } from './gridAlign';
@@ -86,12 +87,29 @@
 		file = $state<File | null>(null),
 		uploadName = $state(''),
 		uploadKind = $state<LibraryAsset['kind']>('token');
+	let maps = $state<LibraryAsset[]>([]),
+		mapQuery = $state(''),
+		linkOpen = $state(false),
+		// Over 200 maps, the search asks the server. Below, the tiles filter the loaded list.
+		serverSearch = $state(false),
+		deleting = $state<string[]>([]);
+	const deleteTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 	$effect(() => {
-		if (active === 'map' || active === 'tokens') void loadBuiltin(campaign);
+		if (active === 'tokens') void loadBuiltin(campaign);
+	});
+	$effect(() => {
+		if (active === 'map') void loadMaps();
+	});
+	$effect(() => {
+		const q = mapQuery;
+		if (!serverSearch) return;
+		const timer = setTimeout(() => void loadMaps(q), 250);
+		return () => clearTimeout(timer);
 	});
 	// The first builtin map is the starting pick.
 	$effect(() => {
-		if (!mapURL && builtin.maps[0]) pickBuiltin(builtin.maps[0]);
+		const first = maps.find((a) => a.visibility === 'builtin');
+		if (!mapURL && first) pickAsset(first);
 	});
 	// The map preview shows only while the Map panel is open.
 	$effect(() => {
@@ -193,11 +211,50 @@
 			toast(await errorText(r, 'Assets could not load'), 'error');
 			return;
 		}
-		assets = (await r.json()).assets ?? [];
+		assets = ((await r.json()).assets ?? []).filter((a: LibraryAsset) => a.kind !== 'map');
 	}
 	$effect(() => {
 		if (active === 'assets') void loadAssets();
 	});
+	async function loadMaps(name = '') {
+		const r = await fetch(`/api/campaigns/${campaign}/assets?kind=map&name=${encodeURIComponent(name)}`);
+		if (!r.ok) {
+			toast(await errorText(r, 'Maps could not load'), 'error');
+			return;
+		}
+		maps = (await r.json()).assets ?? [];
+		if (!name) serverSearch = maps.length > 200;
+	}
+	async function renameMap(asset: LibraryAsset, name: string) {
+		const r = await fetch(`/api/assets/${asset.id}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ name })
+		});
+		if (!r.ok) toast(await errorText(r, 'Map could not be renamed'), 'error');
+		else toast('Map renamed');
+		await loadMaps(serverSearch ? mapQuery : '');
+	}
+	// The delete waits for the Undo toast to expire. Leaving the page sends it at once.
+	async function sendDelete(id: string, keepalive = false) {
+		delete deleteTimers[id];
+		const r = await fetch(`/api/assets/${id}?campaign=${campaign}`, { method: 'DELETE', keepalive });
+		if (!r.ok && !keepalive) toast(await errorText(r, 'Map could not be deleted'), 'error');
+		deleting = deleting.filter((d) => d !== id);
+		if (!keepalive) await loadMaps(serverSearch ? mapQuery : '');
+	}
+	function deleteMap(asset: LibraryAsset) {
+		deleting = [...deleting, asset.id];
+		deleteTimers[asset.id] = setTimeout(() => void sendDelete(asset.id), undoTime);
+		toast(`${asset.name} deleted`, 'info', {
+			label: 'Undo',
+			run: () => {
+				clearTimeout(deleteTimers[asset.id]);
+				delete deleteTimers[asset.id];
+				deleting = deleting.filter((d) => d !== asset.id);
+			}
+		});
+	}
 	async function upload() {
 		if (!file || !uploadName.trim()) return;
 		const form = new FormData();
@@ -223,7 +280,7 @@
 		gridOffsetY = 0;
 	}
 	// A builtin map carries its own grid. The art draws 5 ft squares.
-	function pickBuiltin(asset: LibraryAsset) {
+	function pickAsset(asset: LibraryAsset) {
 		pickMap(asset.image_url, { id: asset.id, url: asset.image_url });
 		if (asset.grid_size) {
 			grid = asset.grid_size;
@@ -250,6 +307,7 @@
 			const url = `/api/assets/${created.id}/image?campaign=${campaign}`;
 			pickMap(url, { id: created.id, url });
 			active = 'map';
+			void loadMaps();
 			if (await previewMap()) aligning = 'new';
 			else toast('The uploaded image could not be read', 'error');
 		} finally {
@@ -272,16 +330,14 @@
 		aligning = null;
 	}
 	function use(asset: LibraryAsset) {
-		if (asset.kind === 'map') {
-			pickMap(asset.image_url, { id: asset.id, url: asset.image_url });
-			active = 'map';
-		} else if (asset.kind === 'token') addToken(asset.name, asset.image_url, asset.id);
+		if (asset.kind === 'token') addToken(asset.name, asset.image_url, asset.id);
 		else send('asset.add', { id: newId(), asset_id: asset.id, ...centerCell(), size: 1 });
 	}
 	async function favorite(asset: LibraryAsset) {
 		const r = await fetch(`/api/assets/${asset.id}/favorite`, { method: asset.favorite ? 'DELETE' : 'PUT' });
 		if (!r.ok) toast(await errorText(r, 'Favorite could not change'), 'error');
-		await loadAssets();
+		if (asset.kind === 'map') await loadMaps(serverSearch ? mapQuery : '');
+		else await loadAssets();
 	}
 	async function removeAsset(asset: LibraryAsset) {
 		const r = await fetch(`/api/assets/${asset.id}?campaign=${campaign}`, { method: 'DELETE' });
@@ -347,9 +403,9 @@
 					<div class="pair">
 						<label>Search<input bind:value={search} oninput={() => void loadAssets()} /></label><label
 							>Kind<select bind:value={kind} onchange={() => void loadAssets()}
-								><option value="">All kinds</option><option value="map">Maps</option><option value="token"
-									>Tokens</option
-								><option value="effect">Spell effects</option><option value="prop">Props</option></select
+								><option value="">All kinds</option><option value="token">Tokens</option><option
+									value="effect">Spell effects</option
+								><option value="prop">Props</option></select
 							></label
 						>
 					</div>
@@ -359,9 +415,8 @@
 							<div>
 								<b>{asset.name}</b><small>{asset.kind} · {asset.visibility}</small>
 								<div class="actions">
-									<button onclick={() => use(asset)}>{asset.kind === 'map' ? 'Use map' : 'Place'}</button
-									><button onclick={() => void favorite(asset)}
-										>{asset.favorite ? 'Unfavorite' : 'Favorite'}</button
+									<button onclick={() => use(asset)}>Place</button><button
+										onclick={() => void favorite(asset)}>{asset.favorite ? 'Unfavorite' : 'Favorite'}</button
 									>{#if asset.can_delete}<button onclick={() => void removeAsset(asset)}>Remove</button>{/if}
 								</div>
 							</div>
@@ -370,9 +425,9 @@
 					<div class="pair">
 						<label>Name<input bind:value={uploadName} /></label><label
 							>Kind<select bind:value={uploadKind}
-								><option value="map">Map</option><option value="token">Token</option><option value="effect"
-									>Spell effect</option
-								><option value="prop">Prop</option></select
+								><option value="token">Token</option><option value="effect">Spell effect</option><option
+									value="prop">Prop</option
+								></select
 							></label
 						>
 					</div>
@@ -399,20 +454,24 @@
 				</section>{/if}
 			{#if active === 'map'}<section class="map" aria-label="Map">
 					<h2>Map</h2>
-					<p class="hint">Pick a map, upload one, or drop an image on the table.</p>
-					<div class="thumbs" role="group" aria-label="Maps">
-						{#each builtin.maps as item (item.id)}<button
-								class="thumb"
-								aria-label="Choose {item.name}"
-								aria-pressed={mapURL === item.image_url}
-								onclick={() => {
-									pickBuiltin(item);
-									void previewMap();
-								}}><img src={item.thumb_url} alt="" /><span>{item.name}</span></button
-							>{/each}<button class="thumb upload" disabled={uploading} onclick={() => mapFile?.click()}
-							><Upload size={18} aria-hidden="true" />{uploading ? 'Uploading…' : 'Upload map'}</button
-						>
-					</div>
+					<p class="hint">Pick a map, or drop an image on the table.</p>
+					<AssetTiles
+						assets={maps.filter((a) => !deleting.includes(a.id))}
+						label="maps"
+						selected={mapAsset?.url === mapURL ? mapAsset.id : null}
+						bind:query={mapQuery}
+						pick={(asset) => {
+							pickAsset(asset);
+							void previewMap();
+						}}
+						{favorite}
+						rename={(asset, name) => void renameMap(asset, name)}
+						remove={deleteMap}
+					>
+						{#snippet first()}<button class="upload" disabled={uploading} onclick={() => mapFile?.click()}
+								><Upload size={18} aria-hidden="true" />{uploading ? 'Uploading…' : 'Upload map'}</button
+							>{/snippet}
+					</AssetTiles>
 					<input
 						bind:this={mapFile}
 						class="hidden"
@@ -425,17 +484,6 @@
 							if (picked) void uploadMap(picked);
 						}}
 					/>
-					<label
-						><span class="with-icon"><Link size={14} aria-hidden="true" />Map URL</span><input
-							bind:value={mapURL}
-							oninput={() => {
-								mapAsset = null;
-								gridOffsetX = 0;
-								gridOffsetY = 0;
-								void previewMap();
-							}}
-						/></label
-					>
 					<div class="pair">
 						<label
 							>Grid size<input
@@ -471,6 +519,18 @@
 						</div>{/if}
 					<a class="credits" href="/credits" target="_blank" rel="noopener">Art credits and licenses</a>
 					<div class="footer">
+						{#if linkOpen && !showConfirm}<label
+								>Map URL<input
+									bind:value={mapURL}
+									{@attach (el) => el.focus()}
+									oninput={() => {
+										mapAsset = null;
+										gridOffsetX = 0;
+										gridOffsetY = 0;
+										void previewMap();
+									}}
+								/></label
+							>{/if}
 						{#if showConfirm}<div class="confirm" role="alertdialog" aria-label="Confirm map change">
 								<p>Changing the map clears fog, walls, explored areas, and drawings. Tokens stay.</p>
 								<div class="actions">
@@ -480,7 +540,15 @@
 										}}>Cancel</button
 									><button class="danger" onclick={applyMap}>Change map</button>
 								</div>
-							</div>{:else}<button class="primary" onclick={applyMap}>Apply map</button>{/if}
+							</div>{:else}<div class="apply">
+								<button
+									class="icon"
+									aria-label="Link"
+									aria-expanded={linkOpen}
+									data-tip="Map from a link"
+									onclick={() => (linkOpen = !linkOpen)}><Link size={18} aria-hidden="true" /></button
+								><button class="primary" onclick={applyMap}>Apply map</button>
+							</div>{/if}
 					</div>
 				</section>{/if}
 		</TablePanel>{/if}
@@ -507,6 +575,7 @@
 </aside>
 
 <svelte:window
+	onpagehide={() => Object.keys(deleteTimers).forEach((id) => void sendDelete(id, true))}
 	ondragover={(e) => {
 		if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
 	}}
@@ -679,41 +748,8 @@
 		align-items: end;
 		gap: var(--space-2);
 	}
-	.with-icon {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-	}
 	.hidden {
 		display: none;
-	}
-	.thumbs {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--space-1);
-	}
-	.rail .thumb {
-		display: grid;
-		align-content: start;
-		gap: var(--space-1);
-		padding: var(--space-1);
-		overflow: hidden;
-		font-size: var(--text-xs);
-	}
-	.thumb img {
-		width: 100%;
-		aspect-ratio: 16 / 9;
-		object-fit: cover;
-		border-radius: var(--radius-sm);
-	}
-	.thumb span {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.rail .thumb[aria-pressed='true'] {
-		outline: 2px solid var(--accent);
-		outline-offset: 1px;
 	}
 	.credits {
 		color: var(--ink-muted);
@@ -722,6 +758,7 @@
 	.rail .upload {
 		display: flex;
 		flex-direction: column;
+		block-size: 100%;
 		padding: var(--space-1);
 		border: 1px dashed var(--line-strong);
 		background: transparent;
@@ -738,6 +775,16 @@
 		padding: var(--space-2) var(--space-3) var(--space-3);
 		border-top: 1px solid var(--line);
 		background: var(--surface-table-raised);
+	}
+	.apply {
+		display: flex;
+		gap: var(--space-1);
+	}
+	.apply .primary {
+		flex: 1;
+	}
+	.footer {
+		gap: var(--space-2);
 	}
 	.confirm {
 		display: grid;

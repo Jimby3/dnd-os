@@ -138,6 +138,7 @@ func main() {
 	mux.HandleFunc("PUT /api/assets/{asset}/favorite", a.assetFavorite)
 	mux.HandleFunc("DELETE /api/assets/{asset}/favorite", a.assetFavorite)
 	mux.HandleFunc("DELETE /api/assets/{asset}", a.deleteAsset)
+	mux.HandleFunc("PATCH /api/assets/{asset}", a.renameAsset)
 	mux.HandleFunc("GET /api/invites/{token}", a.inviteInfo)
 	mux.HandleFunc("POST /api/invites/{token}/register", a.registerInvite)
 	mux.HandleFunc("POST /api/invites/{token}/join", a.joinInvite)

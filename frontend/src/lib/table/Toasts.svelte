@@ -21,7 +21,16 @@
 	</div>
 	<div role="status" class="stack">
 		{#each info as t (t.id)}
-			<p class="toast"><CircleCheck size={16} aria-hidden="true" /><span>{t.text}</span></p>
+			<p class="toast">
+				<CircleCheck size={16} aria-hidden="true" /><span>{t.text}</span>{#if t.action}<button
+						type="button"
+						class="action"
+						onclick={() => {
+							t.action?.run();
+							dismiss(t.id);
+						}}>{t.action.label}</button
+					>{/if}
+			</p>
 		{/each}
 	</div>
 </div>
@@ -76,6 +85,13 @@
 		margin-inline-end: calc(-1 * var(--space-2));
 		border-radius: var(--radius-round);
 		color: var(--table-ink-muted);
+	}
+	.action {
+		width: auto;
+		padding: 0 var(--space-2);
+		border-radius: var(--radius-pill);
+		color: var(--table-accent-bright);
+		font: var(--weight-medium) var(--text-sm) var(--font);
 	}
 	@media (hover: hover) {
 		button:hover {

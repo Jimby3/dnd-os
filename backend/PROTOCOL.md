@@ -32,7 +32,7 @@ Assets of kind `map` may be up to 25 MiB. Other kinds are limited to 10 MiB.
 
 All asset endpoints require a session bearer token. Campaign asset search requires campaign membership.
 
-`GET /api/campaigns/{id}/assets?name=<text>&kind=<kind>` is for the DM only (a player gets 403). It returns built-in assets, the shared assets uploaded in this campaign, and the DM's own uploads from any campaign. Kinds are `map`, `token`, `effect`, and `prop`.
+`GET /api/campaigns/{id}/assets?name=<text>&kind=<kind>` is for the DM only (a player gets 403). It returns built-in assets, the shared assets uploaded in this campaign, and the DM's own uploads from any campaign. Kinds are `map`, `token`, `effect`, and `prop`. Favorites come first, then names. The list holds at most 500 assets.
 
 `GET /api/assets/{asset}/image?campaign={id}` serves a shared image to its owner and to members of its upload campaign. A member of `campaign` also gets a built-in image and any image placed on that campaign's table. A shared asset can be placed only in its upload campaign, or by its owner.
 
@@ -40,7 +40,7 @@ All asset endpoints require a session bearer token. Campaign asset search requir
 
 `GET /api/assets/{asset}/image?campaign={id}` returns an image to a campaign member. The owner can fetch a private image. Campaign members can fetch a private image after its owner places it in the room.
 
-`PUT` and `DELETE /api/assets/{asset}/favorite` add or remove a shared asset favorite. `DELETE /api/assets/{asset}?campaign={id}` removes an asset from search. The uploader or a campaign DM can remove a shared asset. The owner can remove a private asset. Existing room placements keep access to removed images.
+`PUT` and `DELETE /api/assets/{asset}/favorite` add or remove a shared asset favorite. `DELETE /api/assets/{asset}?campaign={id}` removes an asset from search. The uploader or a campaign DM can remove a shared asset. The owner can remove a private asset. Existing room placements keep access to removed images. `PATCH /api/assets/{asset}` with `{"name": "..."}` renames an asset. Only its owner can rename it (403). The name is 1 to 120 characters (400).
 
 Connect to `GET /ws?campaign=<campaign UUID>` with the `session` cookie from login. The browser origin must appear in `WS_ORIGINS` when that setting is non-empty.
 
