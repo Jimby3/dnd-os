@@ -42,7 +42,25 @@ export const tools: Tool[] = [
 		]
 	},
 	{ id: 'walls', label: 'Walls', key: 'w', dmOnly: true },
-	{ id: 'draw', label: 'Draw', key: 'd', perm: 'drawing' },
+	{
+		id: 'draw',
+		label: 'Draw',
+		key: 'd',
+		perm: 'drawing',
+		groups: [
+			{
+				id: 'drawMode',
+				label: 'Draw mode',
+				modes: [
+					{ id: 'brush', label: 'Brush' },
+					{ id: 'line', label: 'Line' },
+					{ id: 'rect', label: 'Rectangle' },
+					{ id: 'circle', label: 'Circle' },
+					{ id: 'eraser', label: 'Eraser' }
+				]
+			}
+		]
+	},
 	{
 		id: 'measure',
 		label: 'Measure',
@@ -63,7 +81,12 @@ export const tools: Tool[] = [
 	{ id: 'text', label: 'Text', key: 't', perm: 'drawing' }
 ];
 
-export const defaultChoice = (): Choice => ({ fogMode: 'reveal', fogShape: 'rect', measure: 'line' });
+export const defaultChoice = (): Choice => ({
+	fogMode: 'reveal',
+	fogShape: 'rect',
+	measure: 'line',
+	drawMode: 'brush'
+});
 
 export const visibleTools = (role: string) => tools.filter((t) => !t.dmOnly || role === 'dm');
 

@@ -14,6 +14,7 @@ export class Room {
 	selectedFogId = $state<string | null>(null);
 	selectFogMode = $state(false);
 	selectedWallId = $state<string | null>(null);
+	selectedDrawingId = $state<string | null>(null);
 	hoveredFogId = $state<string | null>(null);
 	hoveredCombatTokenId = $state<string | null>(null);
 	selectedToken = $derived(this.selectedId ? this.state.tokens[this.selectedId] : undefined);

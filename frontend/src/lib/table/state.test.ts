@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	drawingAt,
+	movedDrawing,
 	applyEvent,
 	applySnapshot,
 	clampZoom,
@@ -22,7 +24,8 @@ import {
 	rowRuns,
 	snapPoint,
 	topFogAt,
-	wallAt
+	wallAt,
+	type Drawing
 } from './state';
 
 describe('table state', () => {
@@ -410,5 +413,70 @@ describe('wallAt', () => {
 		expect(wallAt(walls, 20, 3, 5)).toBe('a');
 		expect(wallAt(walls, 50, 1, 5)).toBe('b');
 		expect(wallAt(walls, 120, 0, 5)).toBeNull();
+	});
+});
+
+describe('drawingAt', () => {
+	const base = { color: '#f5f5f5', width: 2 };
+	const stroke: Drawing = {
+		...base,
+		id: 's',
+		kind: 'stroke',
+		points: [
+			[0, 0],
+			[100, 0],
+			[100, 100]
+		]
+	};
+	const line: Drawing = {
+		...base,
+		id: 'l',
+		kind: 'line',
+		points: [
+			[0, 200],
+			[100, 300]
+		]
+	};
+	const rect: Drawing = {
+		...base,
+		id: 'r',
+		kind: 'rect',
+		points: [
+			[300, 300],
+			[200, 200]
+		]
+	};
+	const circle: Drawing = {
+		...base,
+		id: 'c',
+		kind: 'circle',
+		points: [
+			[500, 500],
+			[550, 500]
+		]
+	};
+	const note: Drawing = { color: '#f5f5f5', id: 'n', kind: 'text', x: 600, y: 0, text: 'Door' };
+	const all = [stroke, line, rect, circle, note];
+	it('hits each kind near its line and misses elsewhere', () => {
+		expect(drawingAt(all, 100, 50, 4)).toBe('s');
+		expect(drawingAt(all, 50, 250, 4)).toBe('l');
+		expect(drawingAt(all, 250, 202, 4)).toBe('r');
+		expect(drawingAt(all, 250, 250, 4)).toBeNull();
+		expect(drawingAt(all, 500, 452, 4)).toBe('c');
+		expect(drawingAt(all, 500, 500, 4)).toBeNull();
+		expect(drawingAt(all, 620, 10, 4)).toBe('n');
+		expect(drawingAt(all, 620, 60, 4)).toBeNull();
+	});
+	it('skips drawings the user may not change and prefers the top one', () => {
+		const top: Drawing = { ...line, id: 'top' };
+		expect(drawingAt([line, top], 50, 250, 4)).toBe('top');
+		expect(drawingAt([line, top], 50, 250, 4, (d) => d.id !== 'top')).toBe('l');
+	});
+	it('moves points and note positions', () => {
+		expect(movedDrawing(rect, 5, -5).points).toEqual([
+			[305, 295],
+			[205, 195]
+		]);
+		expect(movedDrawing(note, 1, 2)).toMatchObject({ x: 601, y: 2 });
 	});
 });

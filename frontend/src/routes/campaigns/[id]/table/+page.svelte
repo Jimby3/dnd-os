@@ -8,7 +8,6 @@
 	import ToolOptions from '#lib/table/ToolOptions.svelte';
 	import DiceDock from '#lib/table/DiceDock.svelte';
 	import DiceOverlay from '#lib/table/DiceOverlay.svelte';
-	import DrawPanel from '#lib/table/DrawPanel.svelte';
 	import Initiative from '#lib/table/Initiative.svelte';
 	import Chat from '#lib/table/Chat.svelte';
 	import TableLayout from '#lib/table/TableLayout.svelte';
@@ -35,11 +34,11 @@
 	const table = createRoom(data.campaign?.id ?? '', data.wsURL, data.wsPort);
 	let room = $derived(table.state);
 	// svelte-ignore state_referenced_locally
-	const history = new History(table.send, () => table.state, data.role === 'dm');
+	const history = new History(table.send, () => table.state, data.role === 'dm', data.accountId ?? '');
 	const send = history.send;
 	let activeTool = $state<ToolId>('move');
 	let choice = $state(defaultChoice());
-	let pen = $state<Pen>({ tool: 'off', color: '#e5484d', width: 4, text: '' });
+	let pen = $state<Pen>({ tool: 'off', color: '#e5484d', width: 4 });
 	let isDM = $derived(data.role === 'dm');
 	const allowed = (perm: string) => isDM || room.perms[perm] !== false;
 	let tool = $derived<{ mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }>(
@@ -55,16 +54,31 @@
 		tool: !allowed('drawing')
 			? 'off'
 			: activeTool === 'draw'
-				? 'stroke'
+				? (choice.drawMode as Pen['tool'])
 				: activeTool === 'text'
 					? 'text'
 					: 'off'
 	});
-	let drawingsOpen = $state(false);
 	const setActive = (id: ToolId) => {
 		activeTool = id;
 		if (id !== 'fog') table.selectFogMode = false;
+		table.selectedDrawingId = null;
 	};
+	// The selected drawing, while it is still on the map.
+	let selectedDrawing = $derived(room.drawings.find((d) => d.id === table.selectedDrawingId));
+	function deleteDrawing() {
+		if (!selectedDrawing) return;
+		send('drawing.remove', { id: selectedDrawing.id });
+		table.selectedDrawingId = null;
+		toast('Deleted the drawing. Press Ctrl+Z to undo.');
+	}
+	function clearDrawings(mine: boolean) {
+		const n = room.drawings.filter((d) => !mine || d.owner === data.accountId).length;
+		if (!n) return toast(mine ? 'You have no drawings to clear.' : 'There are no drawings to clear.');
+		send('drawing.clear', { mine });
+		table.selectedDrawingId = null;
+		toast(`Cleared ${n} drawing${n === 1 ? '' : 's'}. Press Ctrl+Z to undo.`);
+	}
 	let shownRoll = $state('');
 	// A live roll appears in the dock only after its dice come to rest.
 	let shownRolls = $derived(
@@ -116,6 +130,7 @@
 	// Clearing the selection closes the token menu.
 	const select = (ids: string[]) => {
 		table.selected = ids;
+		if (ids.length) table.selectedDrawingId = null;
 		if (!ids.length && right === 'token') right = null;
 	};
 	const selectToken = (id: string | null) => select(id ? [id] : []);
@@ -130,6 +145,8 @@
 			room.perms
 		)
 	);
+	// A drawing selection offers Delete only.
+	const drawingActions = { ...tokenActions([], 'player', '', {}), remove: true };
 	let barShown = $derived(!!bounds && activeTool === 'move' && actions.targets.length > 0);
 	function openMenu(x: number, y: number, view: MenuView = 'main') {
 		if (!actions.targets.length) return;
@@ -232,6 +249,7 @@
 				if (shownRight) void closeSide('right');
 				else if (left) void closeSide('left');
 				else if (table.selection.length) select([]);
+				else table.selectedDrawingId = null;
 				return;
 			}
 			if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]'))
@@ -240,6 +258,11 @@
 				if (!table.selection.length) return;
 				e.preventDefault();
 				openMenuAtSelection();
+				return;
+			}
+			if ((e.key === 'Delete' || e.key === 'Backspace') && selectedDrawing && activeTool === 'move') {
+				e.preventDefault();
+				deleteDrawing();
 				return;
 			}
 			if ((e.key === 'Delete' || e.key === 'Backspace') && table.selection.length && !table.selectedFogId) {
@@ -325,6 +348,9 @@
 				selectFog={(id) => (table.selectedFogId = id)}
 				selectedWallId={table.selectedWallId}
 				selectWall={(id) => (table.selectedWallId = id)}
+				account={data.accountId ?? ''}
+				selectedDrawingId={table.selectedDrawingId}
+				selectDrawing={(id) => (table.selectedDrawingId = id)}
 			/>
 			{#if room.map}<span class="sr-only">Map loaded</span>{:else if !previewing && table.connected}
 				<div class="empty">
@@ -352,19 +378,13 @@
 				bind:choice
 				bind:pen
 				bind:selectFogMode={table.selectFogMode}
-				bind:listOpen={drawingsOpen}
-				drawings={room.drawings.length}
+				{clearDrawings}
+				canClearAll={isDM}
 				clearFog={() => send('fog.clear', {})}
 				deleteWall={table.selectedWallId
 					? () => send('wall.remove', { id: table.selectedWallId })
 					: undefined}
 			/>
-			{#if (activeTool === 'draw' || activeTool === 'text') && drawingsOpen}<DrawPanel
-					drawings={room.drawings}
-					{send}
-					role={data.role}
-					accountId={data.accountId}
-				/>{/if}
 			<Toasts />
 		{/snippet}
 		{#snippet rail()}
@@ -537,7 +557,18 @@
 			</nav>
 		{/snippet}
 		{#snippet popovers()}
-			{#if barShown && bounds}
+			{#if bounds && activeTool === 'move' && selectedDrawing}
+				<SelectionBar
+					actions={drawingActions}
+					count={1}
+					undoable
+					label="Selected drawing"
+					name={selectedDrawing.kind === 'text' ? 'Note' : 'Drawing'}
+					{bounds}
+					run={deleteDrawing}
+					menu={() => {}}
+				/>
+			{:else if barShown && bounds}
 				<SelectionBar
 					{actions}
 					count={table.selection.length}

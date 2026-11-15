@@ -3,13 +3,17 @@
 	import type * as Pixi from 'pixi.js';
 	import { lines } from './gridAlign';
 	import {
+		drawingAt,
+		drawingBox,
 		dropCell,
 		newId,
+		noteSize,
 		newToken,
 		rowRuns,
 		snapPoint,
 		topFogAt,
 		wallAt,
+		type Drawing,
 		type Pen,
 		type State,
 		type Token,
@@ -37,7 +41,10 @@
 		hoveredCombatTokenId,
 		selectFog,
 		selectedWallId,
-		selectWall
+		selectWall,
+		account = '',
+		selectedDrawingId = null,
+		selectDrawing = () => {}
 	}: {
 		pen: Pen;
 		room: State;
@@ -63,6 +70,10 @@
 		selectFog: (id: string | null) => void;
 		selectedWallId: string | null;
 		selectWall: (id: string | null) => void;
+		/** The user's account. A player changes only drawings with this owner. */
+		account?: string;
+		selectedDrawingId?: string | null;
+		selectDrawing?: (id: string | null) => void;
 	} = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
@@ -154,7 +165,30 @@
 	let renderedMap = $state('');
 	let fogStart: number[] | null = null;
 	let ink: Pixi.Container;
+	let inkMarks: Pixi.Graphics;
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const inkViews = new Map<string, Pixi.Graphics | Pixi.Text>();
 	let stroke: number[][] | null = null;
+	// A line, rect, or circle drag from `a` to `b`.
+	let shape: { a: number[]; b: number[] } | null = null;
+	// Ids the eraser removed during this drag, so each is sent once.
+	let erased: Set<string> | null = null;
+	let eraserHover: string | null = null;
+	// A drawing drag in the Move tool. The view shifts by (dx, dy) until the server answers.
+	let inkDrag: { id: string; sx: number; sy: number; dx: number; dy: number } | null = null;
+	// The open text box: a map point, and its screen point and size when it opened.
+	let note = $state<{ x: number; y: number; left: number; top: number; size: number } | null>(null);
+	let noteText = $state('');
+	const kindNames = {
+		stroke: 'Brush stroke',
+		line: 'Line',
+		rect: 'Rectangle',
+		circle: 'Circle',
+		text: 'Note'
+	};
+	// The drawings this user may erase, move, and delete. The server checks the same rule.
+	const canEdit = (d: Drawing) =>
+		role === 'dm' || (room.perms.drawing !== false && !!d.owner && d.owner === account);
 	let measureStart: [number, number] | null = null;
 	let measureLastSent = 0;
 	let pointerLastSent = 0;
@@ -249,26 +283,95 @@
 					.stroke({ color: id === selectedFogId ? highlight : revealColor, width: 4 });
 		}
 	}
+	// Paints a stroke or a shape. The live preview uses the same paint.
+	function paint(g: Pixi.Graphics, d: Pick<Drawing, 'kind' | 'color' | 'width' | 'points'>) {
+		const pts = d.points ?? [],
+			[a, b] = pts;
+		if (d.kind === 'stroke') g.poly(pts.flat(), false);
+		else if (d.kind === 'line') g.moveTo(a[0], a[1]).lineTo(b[0], b[1]);
+		else if (d.kind === 'rect')
+			g.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+		else if (d.kind === 'circle') g.circle(a[0], a[1], Math.hypot(b[0] - a[0], b[1] - a[1]));
+		return g.stroke({
+			color: Number.parseInt(d.color.slice(1), 16),
+			width: d.width ?? 4,
+			cap: 'round',
+			join: 'round'
+		});
+	}
 	function drawInk() {
 		if (!ink) return;
 		ink.removeChildren().forEach((child) => child.destroy());
+		inkViews.clear();
 		for (const d of room.drawings) {
-			const color = Number.parseInt(d.color.slice(1), 16);
-			if (d.kind === 'stroke' && d.points)
-				ink.addChild(
-					new PIXI.Graphics()
-						.poly(d.points.flat(), false)
-						.stroke({ color, width: d.width ?? 4, cap: 'round', join: 'round' })
-				);
-			else if (d.kind === 'text') {
-				const t = new PIXI.Text({
+			let view: Pixi.Graphics | Pixi.Text;
+			if (d.kind === 'text') {
+				view = new PIXI.Text({
 					text: d.text ?? '',
-					style: { fill: color, fontSize: 24, fontWeight: 'bold', stroke: { color: 0x000000, width: 4 } }
+					style: {
+						fill: Number.parseInt(d.color.slice(1), 16),
+						fontSize: noteSize,
+						fontWeight: 'bold',
+						stroke: { color: 0x000000, width: 4 }
+					}
 				});
-				t.position.set(d.x ?? 0, d.y ?? 0);
-				ink.addChild(t);
-			}
+				// The pivot holds the note's place, so a drag offset sets the position of every kind alike.
+				view.pivot.set(-(d.x ?? 0), -(d.y ?? 0));
+			} else if (d.points?.length) view = paint(new PIXI.Graphics(), d);
+			else continue;
+			ink.addChild(view);
+			inkViews.set(d.id, view);
 		}
+		drawInkMarks();
+	}
+	// A box around the selected drawing and around the drawing under the eraser.
+	function drawInkMarks() {
+		if (!inkMarks) return;
+		inkMarks.clear();
+		for (const id of [selectedDrawingId, eraserHover]) {
+			const d = room.drawings.find((item) => item.id === id);
+			if (!d) continue;
+			const b = drawingBox(d),
+				pad = (d.width ?? 0) / 2 + 6 / zoom,
+				[ox, oy] = inkDrag?.id === id ? offsetFor(id, inkDrag.dx, inkDrag.dy) : [0, 0];
+			inkMarks
+				.roundRect(
+					b.left - pad + ox,
+					b.top - pad + oy,
+					b.right - b.left + 2 * pad,
+					b.bottom - b.top + 2 * pad,
+					4 / zoom
+				)
+				.stroke({ color: id === selectedDrawingId ? highlight : hideColor, width: 2 / zoom });
+		}
+	}
+	function saveNote() {
+		const n = note,
+			text = noteText.trim();
+		note = null;
+		noteText = '';
+		if (n && text) send('drawing.add', { id: newId(), kind: 'text', color: pen.color, x: n.x, y: n.y, text });
+	}
+	// A drag offset clamped so every point of the drawing stays on the map, as the server requires.
+	function offsetFor(id: string, dx: number, dy: number): [number, number] {
+		const d = room.drawings.find((item) => item.id === id),
+			m = room.map;
+		if (!d || !m) return [dx, dy];
+		const pts = d.points ?? [[d.x ?? 0, d.y ?? 0]],
+			xs = pts.map((q) => q[0]),
+			ys = pts.map((q) => q[1]),
+			clamp = (v: number, lo: number, hi: number) => Math.max(Math.min(lo, 0), Math.min(Math.max(hi, 0), v));
+		return [
+			clamp(dx, -Math.min(...xs), m.width - Math.max(...xs)),
+			clamp(dy, -Math.min(...ys), m.height - Math.max(...ys))
+		];
+	}
+	// Sends a remove for the top drawing this user may erase under a map point.
+	function eraseAt(p: { x: number; y: number }) {
+		const id = drawingAt(room.drawings, p.x, p.y, 8 / zoom, canEdit);
+		if (!id || !erased || erased.has(id)) return;
+		erased.add(id);
+		send('drawing.remove', { id });
 	}
 	function drawMeasurements() {
 		if (!measurementsLayer || !PIXI) return;
@@ -312,6 +415,14 @@
 	$effect(() => {
 		if (tool.mode !== 'wall') wallStart = null;
 		if (tool.mode === 'move') snapDot?.clear();
+	});
+	// Leaving the eraser drops its highlight. Leaving the Text tool closes the text box.
+	$effect(() => {
+		if (pen.tool !== 'eraser' && eraserHover) {
+			eraserHover = null;
+			drawInkMarks();
+		}
+		if (pen.tool !== 'text') note = null;
 	});
 	// Leaving the Pointer tool clears the shared pointer.
 	$effect(() => {
@@ -728,6 +839,7 @@
 			measurementsLayer = new PIXI.Container();
 			pointersLayer = new PIXI.Container();
 			ink = new PIXI.Container();
+			inkMarks = new PIXI.Graphics();
 			dropHighlight = new PIXI.Graphics();
 			boxGraphics = new PIXI.Graphics();
 			snapDot = new PIXI.Graphics();
@@ -754,6 +866,7 @@
 				fogPreview,
 				fogHighlight,
 				ink,
+				inkMarks,
 				measurementsLayer,
 				pointersLayer,
 				boxGraphics,
@@ -785,16 +898,14 @@
 					return;
 				}
 				if (pen.tool !== 'off' && !panTool && !spaceDown) {
-					if (pen.tool === 'stroke') stroke = [[p.x, p.y]];
-					else if (pen.text.trim())
-						send('drawing.add', {
-							id: newId(),
-							kind: 'text',
-							color: pen.color,
-							x: p.x,
-							y: p.y,
-							text: pen.text.trim()
-						});
+					// The text box opens on the tap, after the browser moves focus.
+					if (e.button !== 0 || pen.tool === 'text') return;
+					if (pen.tool === 'brush') stroke = [[p.x, p.y]];
+					else if (pen.tool === 'eraser') {
+						// eslint-disable-next-line svelte/prefer-svelte-reactivity
+						erased = new Set();
+						eraseAt(p);
+					} else shape = { a: [p.x, p.y], b: [p.x, p.y] };
 					return;
 				}
 				if (selectFogMode) {
@@ -802,6 +913,7 @@
 					return;
 				}
 				if (tool.mode === 'move' && !panTool && !spaceDown) {
+					selectDrawing(null);
 					const asset =
 						role === 'dm' &&
 						Object.values(room.assets).find(
@@ -817,6 +929,13 @@
 					const token = tokenAt(p);
 					if (token) {
 						if (e.button === 0) grab(token, e);
+						return;
+					}
+					const hit = e.button === 0 && drawingAt(room.drawings, p.x, p.y, 8 / zoom, canEdit);
+					if (hit) {
+						select([]);
+						selectDrawing(hit);
+						inkDrag = { id: hit, sx: p.x, sy: p.y, dx: 0, dy: 0 };
 						return;
 					}
 					if (e.button === 0 && !selectFogMode) {
@@ -868,6 +987,35 @@
 							join: 'round'
 						});
 					}
+					return;
+				}
+				if (shape) {
+					const p = world.toLocal(e.global);
+					shape.b = [p.x, p.y];
+					paint(fogPreview.clear(), {
+						kind: pen.tool as Drawing['kind'],
+						color: pen.color,
+						width: pen.width,
+						points: [shape.a, shape.b]
+					});
+					return;
+				}
+				if (pen.tool === 'eraser' && !pan) {
+					const p = world.toLocal(e.global);
+					if (erased) eraseAt(p);
+					const hover = erased ? null : drawingAt(room.drawings, p.x, p.y, 8 / zoom, canEdit);
+					if (hover !== eraserHover) {
+						eraserHover = hover;
+						drawInkMarks();
+					}
+					return;
+				}
+				if (inkDrag) {
+					const p = world.toLocal(e.global);
+					inkDrag.dx = p.x - inkDrag.sx;
+					inkDrag.dy = p.y - inkDrag.sy;
+					inkViews.get(inkDrag.id)?.position.set(...offsetFor(inkDrag.id, inkDrag.dx, inkDrag.dy));
+					drawInkMarks();
 					return;
 				}
 				if (resizing) {
@@ -963,6 +1111,11 @@
 			});
 			instance.stage.on('pointertap', (e) => {
 				if (selectFogMode || e.button !== 0 || spaceDown) return;
+				if (pen.tool === 'text' && !panTool) {
+					const p = world.toLocal(e.global);
+					note = { x: p.x, y: p.y, left: e.global.x, top: e.global.y, size: Math.max(16, noteSize * zoom) };
+					return;
+				}
 				if ((tool.mode === 'reveal' || tool.mode === 'hide') && tool.shape === 'poly') {
 					const p = world.toLocal(e.global);
 					const first = polygonPoints[0];
@@ -987,6 +1140,35 @@
 						});
 					stroke = null;
 					fogPreview.clear();
+					return;
+				}
+				if (shape) {
+					const { a, b } = shape;
+					shape = null;
+					fogPreview.clear();
+					if (Math.hypot(b[0] - a[0], b[1] - a[1]) * zoom > 4)
+						send('drawing.add', {
+							id: newId(),
+							kind: pen.tool,
+							color: pen.color,
+							width: pen.width,
+							points: [a, b]
+						});
+					return;
+				}
+				if (erased) {
+					erased = null;
+					return;
+				}
+				if (inkDrag) {
+					const { id, dx, dy } = inkDrag,
+						[x, y] = offsetFor(id, dx, dy);
+					inkDrag = null;
+					if (x || y) {
+						send('drawing.move', { id, dx: x, dy: y });
+						// A rejected move gets no echo. Put the drawing back.
+						setTimeout(drawInk, 1500);
+					}
 					return;
 				}
 				const free = role === 'dm' && e.altKey ? { free: true } : {};
@@ -1221,6 +1403,8 @@
 				t.preventDefault();
 				fogStart = null;
 				stroke = null;
+				shape = null;
+				erased = null;
 				box = null;
 				cancelPress();
 				fogPreview.clear();
@@ -1258,6 +1442,7 @@
 					selectedAssetId = null;
 					polygonPoints = [];
 					box = null;
+					shape = null;
 					fogPreview.clear();
 					boxGraphics.clear();
 				}
@@ -1311,6 +1496,17 @@
 					top = Infinity,
 					right = -Infinity,
 					bottom = -Infinity;
+				const d = room.drawings.find((item) => item.id === selectedDrawingId);
+				if (d) {
+					const b = drawingBox(d),
+						[ox, oy] = inkDrag ? offsetFor(d.id, inkDrag.dx, inkDrag.dy) : [0, 0],
+						x = r.left + world.x,
+						y = r.top + world.y;
+					left = x + (b.left + ox) * zoom;
+					right = x + (b.right + ox) * zoom;
+					top = y + (b.top + oy) * zoom;
+					bottom = y + (b.bottom + oy) * zoom;
+				}
 				for (const id of selection) {
 					const view = views.get(id),
 						t = room.tokens[id];
@@ -1369,6 +1565,7 @@
 			selected = selectedFogId,
 			combatHover = hoveredCombatTokenId,
 			wallSelected = selectedWallId,
+			drawingSelected = selectedDrawingId,
 			measurements = room.measurements;
 		if (ready) {
 			const map = room.map;
@@ -1388,6 +1585,7 @@
 			void selected;
 			void combatHover;
 			void wallSelected;
+			void drawingSelected;
 			void measurements;
 		}
 	});
@@ -1400,6 +1598,29 @@
 	role="application"
 	aria-label="Campaign map"
 ></div>
+{#if note}
+	<input
+		class="note"
+		aria-label="Note text"
+		placeholder="Type a note"
+		maxlength="200"
+		style:left="{note.left}px"
+		style:top="{note.top}px"
+		style:color={pen.color}
+		style:font-size="{note.size}px"
+		style:width="{Math.max(8, noteText.length + 2)}ch"
+		bind:value={noteText}
+		onkeydown={(e) => {
+			if (e.key === 'Enter') saveNote();
+			else if (e.key === 'Escape') {
+				note = null;
+				noteText = '';
+			}
+		}}
+		onblur={saveNote}
+		{@attach (el) => el.focus()}
+	/>
+{/if}
 {#if renderedMap}<span class="sr-only">Map rendered</span>{/if}
 <ul class="sr-only" aria-label="Visible tokens">
 	{#each Object.values(room.tokens) as token (token.id)}<li data-token-id={token.id}>
@@ -1424,6 +1645,16 @@
 			{pointer.name} ({pointer.role}) at {Math.round(pointer.x)}, {Math.round(pointer.y)}
 		</li>{/each}
 </ul>
+<ul class="sr-only" aria-label="Drawings">
+	{#each room.drawings as d (d.id)}
+		{@const b = drawingBox(d)}
+		<li>
+			{kindNames[d.kind]}{d.kind === 'text' ? ` "${d.text}"` : ''} at {Math.round(b.left)}, {Math.round(
+				b.top
+			)}{d.owner && d.owner === account ? ', yours' : ''}
+		</li>
+	{/each}
+</ul>
 <ul class="sr-only" aria-label="Active measurements" aria-live="polite">
 	{#each room.measurements as measurement (measurement.id)}<li>
 			{measurement.owner} measures {measurement.kind}: {measurement.feet.toFixed(1)} feet
@@ -1439,6 +1670,24 @@
 	}
 	.canvas :global(canvas) {
 		display: block;
+	}
+	/* The text box opens at the clicked map point. Its type matches the note size at this zoom. */
+	.note {
+		position: absolute;
+		z-index: var(--z-panel);
+		max-width: calc(100% - var(--gutter));
+		padding: 0 var(--space-1);
+		border: 1px solid var(--table-accent);
+		border-radius: var(--radius-sm);
+		background: var(--table-panel);
+		box-shadow: var(--table-shadow);
+		font-family: var(--font);
+		font-weight: var(--weight-bold);
+		line-height: 1.25;
+	}
+	.note:focus {
+		outline: none;
+		box-shadow: var(--focus);
 	}
 	/* Pixi sets an inline cursor on the canvas, so the pan cursor needs !important. */
 	.grab :global(canvas) {

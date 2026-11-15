@@ -1,17 +1,34 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import { Check, Circle, Eye, EyeOff, List, Pentagon, Ruler, Square, Trash2 } from '@lucide/svelte';
+	import {
+		Brush,
+		Check,
+		Circle,
+		Eraser,
+		Eye,
+		EyeOff,
+		Pentagon,
+		Ruler,
+		Slash,
+		Square,
+		Trash2
+	} from '@lucide/svelte';
 	import { drawColors, drawWidths, type Pen } from './state';
 	import { tools, type Choice, type ToolId } from './tools';
 
-	// Each mode has an icon beside its name.
+	// Each mode has an icon beside its name, by group and mode.
 	const modeIcons: Record<string, Component> = {
-		reveal: Eye,
-		hide: EyeOff,
-		rect: Square,
-		poly: Pentagon,
-		line: Ruler,
-		range: Circle
+		'fogMode.reveal': Eye,
+		'fogMode.hide': EyeOff,
+		'fogShape.rect': Square,
+		'fogShape.poly': Pentagon,
+		'measure.line': Ruler,
+		'measure.range': Circle,
+		'drawMode.brush': Brush,
+		'drawMode.line': Slash,
+		'drawMode.rect': Square,
+		'drawMode.circle': Circle,
+		'drawMode.eraser': Eraser
 	};
 
 	let {
@@ -21,8 +38,8 @@
 		selectFogMode = $bindable(),
 		clearFog,
 		deleteWall,
-		drawings = 0,
-		listOpen = $bindable(false)
+		clearDrawings,
+		canClearAll = false
 	}: {
 		active: ToolId;
 		choice: Choice;
@@ -31,10 +48,10 @@
 		clearFog: () => void;
 		/** Removes the selected wall. Unset when no wall is selected. */
 		deleteWall?: () => void;
-		/** How many drawings and notes are on the map. */
-		drawings?: number;
-		/** The drawings list is open below the options. */
-		listOpen?: boolean;
+		/** Removes the user's drawings, or every drawing when `mine` is false. */
+		clearDrawings: (mine: boolean) => void;
+		/** The DM may clear every drawing. */
+		canClearAll?: boolean;
 	} = $props();
 
 	let tool = $derived(tools.find((t) => t.id === active)!);
@@ -52,14 +69,15 @@
 		{#each tool.groups ?? [] as group (group.id)}
 			<div class="row" role="group" aria-label={group.label}>
 				{#each group.modes as m (m.id)}
-					{@const Icon = modeIcons[m.id]}
+					{@const Icon = modeIcons[`${group.id}.${m.id}`]}
 					<button
 						type="button"
 						class="mode"
 						aria-pressed={choice[group.id] === m.id}
+						aria-label={m.label}
 						data-tip="{m.label} ({digit[m.id]})"
 						onclick={() => (choice[group.id] = m.id)}
-						>{#if Icon}<Icon size={16} aria-hidden="true" />{/if}{m.label}</button
+						>{#if Icon}<Icon size={16} aria-hidden="true" />{/if}<span class="label">{m.label}</span></button
 					>
 				{/each}
 			</div>
@@ -101,24 +119,20 @@
 				{/each}
 			</div>
 		{/if}
-		{#if active === 'draw' || active === 'text'}
-			<button
-				type="button"
-				class="mode"
-				aria-expanded={listOpen}
-				aria-controls="drawings-list"
-				data-tip="Drawings on the map"
-				onclick={() => (listOpen = !listOpen)}
-				><List size={16} aria-hidden="true" />Drawings {drawings}</button
-			>
-		{/if}
 		{#if active === 'text'}
-			<input
-				aria-label="Note text"
-				maxlength="200"
-				placeholder="Note text, then click the map"
-				bind:value={pen.text}
-			/>
+			<span class="hint">Click the map to add a note.</span>
+		{/if}
+		{#if active === 'draw' || active === 'text'}
+			<div class="row" role="group" aria-label="Clear drawings">
+				<button type="button" data-tip="Remove your drawings and notes" onclick={() => clearDrawings(true)}
+					><Trash2 size={16} aria-hidden="true" />Clear mine</button
+				>
+				{#if canClearAll}<button
+						type="button"
+						data-tip="Remove every drawing and note"
+						onclick={() => clearDrawings(false)}>Clear all</button
+					>{/if}
+			</div>
 		{/if}
 		{#if active === 'fog'}
 			<div class="row" role="group" aria-label="Fog actions">
@@ -170,8 +184,8 @@
 	}
 	/* A divider between groups. */
 	.options > .row + .row,
-	.options > .row + .mode,
-	.options > .row + input {
+	.options > .row + .hint,
+	.options > .hint + .row {
 		padding-inline-start: var(--space-2);
 		border-inline-start: 1px solid var(--surface-table-line);
 	}
@@ -191,8 +205,7 @@
 			background: var(--table-control);
 		}
 	}
-	button[aria-pressed='true'],
-	button[aria-expanded='true'] {
+	button[aria-pressed='true'] {
 		background: var(--table-accent);
 		color: var(--table-on-accent);
 	}
@@ -220,18 +233,24 @@
 		padding: 0 var(--space-2);
 		color: var(--table-ink-muted);
 	}
-	input {
-		width: 15rem;
-		min-height: var(--table-control-size);
-		padding: 0 var(--space-2);
-		border: 1px solid var(--surface-table-line);
-		border-radius: var(--radius-md);
-		background: var(--table-control);
-		color: var(--table-ink);
-	}
+	/* On a phone the strip stays one line and scrolls sideways. Mode buttons show icons only. */
 	@media (max-width: 600px) {
-		input {
-			width: 100%;
+		.options,
+		.row {
+			flex-wrap: nowrap;
+		}
+		.options {
+			justify-content: flex-start;
+			overflow-x: auto;
+		}
+		.options > * {
+			flex: none;
+		}
+		.hint {
+			white-space: nowrap;
+		}
+		.mode:has(:global(svg)) .label {
+			display: none;
 		}
 	}
 </style>

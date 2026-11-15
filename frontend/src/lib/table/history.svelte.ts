@@ -1,11 +1,13 @@
-import type { State, Token } from './state';
+import type { Drawing, State, Token } from './state';
 
-// Client-side undo/redo of the user's own fog, wall, and drawing adds and removes,
-// and of the DM's token deletes. Undo re-sends the inverse message. The server needs no change.
+// Client-side undo/redo of the user's own fog, wall, and drawing adds and removes, drawing moves
+// and clears, and of the DM's token deletes. Undo re-sends the inverse message. The server needs no change.
 type Coll = 'fog' | 'wall' | 'drawing';
 type Entry =
 	| { op: 'add' | 'remove'; coll: Coll; obj: { id: string } }
-	| { op: 'remove'; coll: 'tokens'; tokens: Token[] };
+	| { op: 'move'; coll: 'drawing'; obj: { id: string }; dx: number; dy: number }
+	| { op: 'remove'; coll: 'tokens'; tokens: Token[] }
+	| { op: 'remove'; coll: 'drawings'; drawings: Drawing[] };
 const list = (s: State, c: Coll): { id: string }[] =>
 	c === 'wall' ? s.walls : c === 'fog' ? s.fog : s.drawings;
 
@@ -15,20 +17,35 @@ export class History {
 	#send: (type: string, payload: unknown) => void;
 	#state: () => State;
 	#tokens: boolean;
+	#account: string;
 	canUndo = $derived(this.#undo.length > 0);
 	canRedo = $derived(this.#redo.length > 0);
 
-	/** `tokens` records token deletes. Only the DM can re-add a token. */
-	constructor(send: (type: string, payload: unknown) => void, state: () => State, tokens = false) {
+	/** `tokens` records token deletes. Only the DM can re-add a token. `account` names the user's drawings. */
+	constructor(
+		send: (type: string, payload: unknown) => void,
+		state: () => State,
+		tokens = false,
+		account = ''
+	) {
 		this.#send = send;
 		this.#state = state;
 		this.#tokens = tokens;
+		this.#account = account;
 	}
 
 	#find = (e: Entry) =>
 		e.coll === 'tokens'
 			? e.tokens.find((t) => this.#state().tokens[t.id])
-			: list(this.#state(), e.coll).find((o) => o.id === e.obj.id);
+			: e.coll === 'drawings'
+				? e.drawings.find((d) => this.#has(d.id))
+				: list(this.#state(), e.coll).find((o) => o.id === e.obj.id);
+	#has = (id: string) => this.#state().drawings.some((d) => d.id === id);
+
+	#push(e: Entry) {
+		this.#undo.push(e);
+		this.#redo = [];
+	}
 
 	// Sends the message and records it when it is a tracked add or remove.
 	send = (type: string, payload: unknown) => {
@@ -38,13 +55,26 @@ export class History {
 			const all = this.#state().tokens,
 				tokens = (payload as { ids: string[] }).ids.flatMap((id) => (all[id] ? [{ ...all[id] }] : []));
 			this.#send(type, payload);
-			this.#undo.push({ op: 'remove', coll: 'tokens', tokens });
-			this.#redo = [];
+			this.#push({ op: 'remove', coll: 'tokens', tokens });
+			return;
+		}
+		if (type === 'drawing.move') {
+			const { id, dx, dy } = payload as { id: string; dx: number; dy: number };
+			this.#send(type, payload);
+			this.#push({ op: 'move', coll: 'drawing', obj: { id }, dx, dy });
+			return;
+		}
+		if (type === 'drawing.clear') {
+			const mine = (payload as { mine: boolean }).mine,
+				drawings = this.#state().drawings.filter((d) => !mine || d.owner === this.#account);
+			this.#send(type, payload);
+			if (drawings.length)
+				this.#push({ op: 'remove', coll: 'drawings', drawings: drawings.map((d) => ({ ...d })) });
 			return;
 		}
 		const m = /^(fog|wall|drawing)\.(add|remove)$/.exec(type);
 		const coll = m?.[1] as Coll,
-			op = m?.[2] as Entry['op'];
+			op = m?.[2] as 'add' | 'remove';
 		// Look up a removed object before the server drops it.
 		const obj = !m
 			? null
@@ -52,18 +82,29 @@ export class History {
 				? (payload as { id: string })
 				: this.#find({ op, coll, obj: payload as { id: string } });
 		this.#send(type, payload);
-		if (!obj) return;
-		this.#undo.push({ op, coll, obj: { ...obj } });
-		this.#redo = [];
+		if (obj) this.#push({ op, coll, obj: { ...obj } });
 	};
 
 	// Applies the opposite of an entry. Returns false when the target is already gone or back.
 	#apply(e: Entry, inverse: boolean) {
+		if (e.op === 'move') {
+			if (!this.#find(e)) return false;
+			const sign = inverse ? -1 : 1;
+			this.#send('drawing.move', { id: e.obj.id, dx: sign * e.dx, dy: sign * e.dy });
+			return true;
+		}
 		const add = (e.op === 'add') !== inverse;
 		if (!!this.#find(e) === add) return false;
 		if (e.coll === 'tokens') {
 			if (add) for (const t of e.tokens) this.#send('token.add', t);
 			else this.#send('tokens.remove', { ids: e.tokens.map((t) => t.id) });
+			return true;
+		}
+		if (e.coll === 'drawings') {
+			// shortcut: a re-added drawing belongs to the sender, so a DM undo of "Clear all" takes over players' drawings.
+			for (const d of e.drawings)
+				if (this.#has(d.id) !== add)
+					this.#send(add ? 'drawing.add' : 'drawing.remove', add ? d : { id: d.id });
 			return true;
 		}
 		this.#send(`${e.coll}.${add ? 'add' : 'remove'}`, add ? e.obj : { id: e.obj.id });

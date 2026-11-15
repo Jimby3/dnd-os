@@ -416,26 +416,36 @@ test('DM and player share map and token changes, including hidden tokens', async
 		.getByRole('button', { name: 'Clear fog' })
 		.click();
 	// Task 320: player note and stroke sync, DM removes the note, map change clears the stroke.
+	// Task 359: the note is typed at the click point. The DM erases it on the canvas.
+	const dmDrawings = dm.getByLabel('Drawings', { exact: true }),
+		playerDrawings = player.getByLabel('Drawings', { exact: true });
 	await player.getByRole('button', { name: 'Text', exact: true }).click();
-	await player.getByLabel('Note text').fill('Trap here');
 	await player.mouse.click(startX, startY);
-	await dm.getByRole('button', { name: 'Text', exact: true }).click();
-	await dm.getByRole('button', { name: /^Drawings/ }).click();
-	await expect(dm.getByText('Note: Trap here')).toBeVisible();
-	await dm.getByRole('button', { name: /Remove text/ }).click();
-	await expect(player.getByText('Note: Trap here')).toHaveCount(0);
+	await player.getByLabel('Note text').fill('Trap here');
+	await player.getByLabel('Note text').press('Enter');
+	await expect(dmDrawings).toContainText('Note "Trap here"');
+	await dm.getByRole('button', { name: 'Draw', exact: true }).click();
+	await dm.getByRole('button', { name: 'Eraser', exact: true }).click();
+	await dm.getByRole('button', { name: 'Fit map' }).click();
+	const fitBox = (await dm.locator('canvas:not(.dice-canvas)').boundingBox())!;
+	const fit = Math.min(fitBox.width / 1400, fitBox.height / 900) * 0.96;
+	const noteX = fitBox.x + (fitBox.width - 1400 * fit) / 2 + 740 * fit,
+		noteY = fitBox.y + (fitBox.height - 900 * fit) / 2 + 465 * fit;
+	await dm.mouse.move(noteX, noteY);
+	await dm.mouse.down();
+	await dm.mouse.move(noteX + 40 * fit, noteY, { steps: 5 });
+	await dm.mouse.up();
+	await expect(playerDrawings).not.toContainText('Trap here');
 	await player.getByRole('button', { name: 'Draw', exact: true }).click();
 	await player.mouse.move(startX - 60, startY - 60);
 	await player.mouse.down();
 	await player.mouse.move(startX - 20, startY - 30, { steps: 5 });
 	await player.mouse.move(startX + 40, startY - 60, { steps: 5 });
 	await player.mouse.up();
-	await expect(dm.getByText('Stroke 1')).toBeVisible();
+	await expect(dmDrawings).toContainText('Brush stroke at');
 	await player.reload();
 	await expect(player.getByText('Connected')).toBeVisible({ timeout: 15000 });
-	await player.getByRole('button', { name: 'Draw', exact: true }).click();
-	await player.getByRole('button', { name: /^Drawings/ }).click();
-	await expect(player.getByText('Stroke 1')).toBeVisible({ timeout: 15000 });
+	await expect(playerDrawings).toContainText('Brush stroke at', { timeout: 15000 });
 	await player.getByRole('button', { name: 'Move', exact: true }).click();
 	await openPanel(dm, 'Map');
 	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
@@ -454,8 +464,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 		.getByRole('button', { name: 'Change map' })
 		.click();
 	await expect(dm.getByText('Map set')).toBeVisible();
-	await expect(dm.getByText('Stroke 1')).toHaveCount(0);
-	await expect(player.getByText('Stroke 1')).toHaveCount(0);
+	await expect(dmDrawings.getByRole('listitem')).toHaveCount(0);
+	await expect(playerDrawings.getByRole('listitem')).toHaveCount(0);
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await dm.getByRole('button', { name: 'Move', exact: true }).click();
 	await openPanel(dm, 'Tokens');

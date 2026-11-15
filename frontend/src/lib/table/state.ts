@@ -60,7 +60,7 @@ export type Pointer = {
 export type Fog = { id: string; mode: 'reveal' | 'hide'; shape: 'rect' | 'poly'; points: number[][] };
 export type Drawing = {
 	id: string;
-	kind: 'stroke' | 'text';
+	kind: 'stroke' | 'line' | 'rect' | 'circle' | 'text';
 	color: string;
 	width?: number;
 	points?: number[][];
@@ -69,7 +69,10 @@ export type Drawing = {
 	text?: string;
 	owner?: string;
 };
-export type Pen = { tool: 'off' | 'stroke' | 'text'; color: string; width: number; text: string };
+export type PenTool = 'off' | 'brush' | 'line' | 'rect' | 'circle' | 'eraser' | 'text';
+export type Pen = { tool: PenTool; color: string; width: number };
+/** Note text size in map pixels. */
+export const noteSize = 24;
 export const drawColors = ['#f5f5f5', '#e5484d', '#f5a524', '#30a46c', '#3e63dd', '#8e4ec6'];
 export const drawWidths = [2, 4, 8];
 export type Condition = { label: string; rounds: number };
@@ -340,6 +343,12 @@ export function applyEvent(state: State, event: Event): boolean {
 		case 'drawing.remove':
 			state.drawings = state.drawings.filter((d) => d.id !== p.id);
 			break;
+		case 'drawing.move':
+			state.drawings = state.drawings.map((d) => (d.id === p.id ? movedDrawing(d, p.dx, p.dy) : d));
+			break;
+		case 'drawing.clear':
+			state.drawings = p.mine ? state.drawings.filter((d) => d.owner !== p.owner) : [];
+			break;
 		case 'map.set':
 			state.map = mapDefaults(p);
 			state.drawings = [];
@@ -418,13 +427,84 @@ export function snapPoint(map: MapData, x: number, y: number): [number, number] 
 		);
 	return [Math.max(0, Math.min(map.width, px)), Math.max(0, Math.min(map.height, py))];
 }
+/** Distance from a point to the segment from (x1, y1) to (x2, y2). */
+function segmentDistance(x: number, y: number, x1: number, y1: number, x2: number, y2: number) {
+	const l = (x2 - x1) ** 2 + (y2 - y1) ** 2,
+		t = l ? Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / l)) : 0;
+	return Math.hypot(x - x1 - t * (x2 - x1), y - y1 - t * (y2 - y1));
+}
 /** Id of the topmost wall within `reach` of a map point, or null. */
 export function wallAt(walls: Wall[], x: number, y: number, reach: number) {
 	for (let i = walls.length - 1; i >= 0; i--) {
-		const { x1, y1, x2, y2 } = walls[i],
-			l = (x2 - x1) ** 2 + (y2 - y1) ** 2,
-			t = l ? Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / l)) : 0;
-		if (Math.hypot(x - x1 - t * (x2 - x1), y - y1 - t * (y2 - y1)) <= reach) return walls[i].id;
+		const { x1, y1, x2, y2 } = walls[i];
+		if (segmentDistance(x, y, x1, y1, x2, y2) <= reach) return walls[i].id;
+	}
+	return null;
+}
+/** A drawing shifted by (dx, dy). */
+export const movedDrawing = (d: Drawing, dx: number, dy: number): Drawing => ({
+	...d,
+	...(d.points ? { points: d.points.map(([x, y]) => [x + dx, y + dy]) } : {}),
+	...(d.kind === 'text' ? { x: (d.x ?? 0) + dx, y: (d.y ?? 0) + dy } : {})
+});
+/** Map-space box around a drawing. A note's box is estimated from its text length. */
+export function drawingBox(d: Drawing) {
+	if (d.kind === 'text') {
+		const x = d.x ?? 0,
+			y = d.y ?? 0;
+		return {
+			left: x,
+			top: y,
+			right: x + (d.text ?? '').length * noteSize * 0.6,
+			bottom: y + noteSize * 1.25
+		};
+	}
+	const pts = d.points ?? [[0, 0]];
+	if (d.kind === 'circle') {
+		const [[cx, cy], [ex, ey] = [cx, cy]] = pts,
+			r = Math.hypot(ex - cx, ey - cy);
+		return { left: cx - r, top: cy - r, right: cx + r, bottom: cy + r };
+	}
+	const xs = pts.map((q) => q[0]),
+		ys = pts.map((q) => q[1]);
+	return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+}
+/**
+ * Id of the topmost drawing under a map point, or null. Strokes, lines, and shape outlines hit within
+ * `reach` plus half the pen width. A note hits inside its box. `can` skips drawings the user may not change.
+ */
+export function drawingAt(
+	drawings: Drawing[],
+	x: number,
+	y: number,
+	reach: number,
+	can: (d: Drawing) => boolean = () => true
+) {
+	for (let i = drawings.length - 1; i >= 0; i--) {
+		const d = drawings[i];
+		if (!can(d)) continue;
+		const r = reach + (d.width ?? 0) / 2,
+			b = drawingBox(d),
+			pts = d.points ?? [];
+		let hit = false;
+		if (d.kind === 'text') hit = x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+		else if (d.kind === 'circle')
+			hit = Math.abs(Math.hypot(x - pts[0][0], y - pts[0][1]) - (b.right - b.left) / 2) <= r;
+		else {
+			const path =
+				d.kind === 'rect'
+					? [
+							[b.left, b.top],
+							[b.right, b.top],
+							[b.right, b.bottom],
+							[b.left, b.bottom],
+							[b.left, b.top]
+						]
+					: pts;
+			for (let j = 1; j < path.length && !hit; j++)
+				hit = segmentDistance(x, y, path[j - 1][0], path[j - 1][1], path[j][0], path[j][1]) <= r;
+		}
+		if (hit) return d.id;
 	}
 	return null;
 }

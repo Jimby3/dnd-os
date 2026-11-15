@@ -23,7 +23,8 @@
 		bounds,
 		run,
 		menu,
-		combat
+		combat,
+		label = 'Selected tokens'
 	}: {
 		actions: ReturnType<typeof tokenActions>;
 		count: number;
@@ -37,6 +38,8 @@
 		menu: (x: number, y: number, view: MenuView) => void;
 		/** Start combat with the selection, or add it to the running combat. DM only. */
 		combat?: { label: string; run: () => void };
+		/** The toolbar name. */
+		label?: string;
 	} = $props();
 	let bar = $state<HTMLElement>();
 	let width = $state(0);
@@ -100,7 +103,13 @@
 				icon: Trash2,
 				onclick: () => (undoable ? run('remove') : below('delete'))
 			},
-			{ label: 'More actions', tip: 'More (Shift+F10)', icon: Ellipsis, onclick: () => below('main') }
+			// The item menu holds token actions only.
+			tokens.length > 0 && {
+				label: 'More actions',
+				tip: 'More (Shift+F10)',
+				icon: Ellipsis,
+				onclick: () => below('main')
+			}
 		].filter((b): b is Button => !!b)
 	);
 	// Arrow keys move focus between the buttons. Tab leaves the bar.
@@ -130,7 +139,7 @@
 	bind:offsetHeight={height}
 	class="bar"
 	role="toolbar"
-	aria-label="Selected tokens"
+	aria-label={label}
 	data-item-bar
 	tabindex="-1"
 	style:left="{left}px"
