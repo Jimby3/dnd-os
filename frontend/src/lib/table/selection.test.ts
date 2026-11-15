@@ -93,8 +93,10 @@ describe('tokens.* events', () => {
 	it('moves, updates, duplicates, and removes several tokens', () => {
 		const s = emptyState();
 		s.tokens = { a: tok('a'), b: tok('b') };
+		s.pending = { a: tok('a'), b: tok('b') };
 		applyEvent(s, { type: 'tokens.move', rev: 1, payload: { moves: [{ id: 'a', x: 70, y: 140 }] } });
 		expect(s.tokens.a).toMatchObject({ x: 70, y: 140 });
+		expect(Object.keys(s.pending)).toEqual(['b']);
 		applyEvent(s, {
 			type: 'tokens.update',
 			rev: 2,
@@ -105,5 +107,7 @@ describe('tokens.* events', () => {
 		expect(Object.keys(s.tokens)).toEqual(['a', 'b', 'c']);
 		applyEvent(s, { type: 'tokens.remove', rev: 4, payload: { ids: ['a', 'c'] } });
 		expect(Object.keys(s.tokens)).toEqual(['b']);
+		applyEvent(s, { type: 'tokens.remove', rev: 5, payload: { ids: ['b'] } });
+		expect(s.pending).toEqual({});
 	});
 });

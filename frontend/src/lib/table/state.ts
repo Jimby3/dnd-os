@@ -282,13 +282,19 @@ export function applyEvent(state: State, event: Event): boolean {
 			delete state.pending[p.id];
 			break;
 		case 'tokens.move':
-			for (const m of p.moves) if (state.tokens[m.id]) Object.assign(state.tokens[m.id], { x: m.x, y: m.y });
+			for (const m of p.moves) {
+				if (state.tokens[m.id]) Object.assign(state.tokens[m.id], { x: m.x, y: m.y });
+				delete state.pending[m.id];
+			}
 			break;
 		case 'tokens.update':
 			for (const u of p.updates) if (state.tokens[u.id]) Object.assign(state.tokens[u.id], u);
 			break;
 		case 'tokens.remove':
-			for (const id of p.ids) delete state.tokens[id];
+			for (const id of p.ids) {
+				delete state.tokens[id];
+				delete state.pending[id];
+			}
 			break;
 		case 'tokens.duplicate':
 			for (const t of p.tokens) state.tokens[t.id] = t;

@@ -183,7 +183,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Edit Hero' }).click();
 	await expect(dm.getByRole('button', { name: 'Change image' })).toBeVisible();
 	await dm.getByLabel('New token name').fill('Rogue');
-	await dm.getByRole('button', { name: 'Rename' }).click();
+	await dm.getByRole('button', { name: 'Rename', exact: true }).click();
 	await expect(player.getByText(/Rogue at/)).toBeVisible();
 	await dm.getByRole('button', { name: 'Change image' }).click();
 	await openPanel(dm, 'Tokens');

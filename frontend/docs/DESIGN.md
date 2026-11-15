@@ -136,7 +136,7 @@ The selection bar (`SelectionBar.svelte`, `role="toolbar"`) floats above the sel
 
 The item menu (`ItemMenu.svelte`, `role="menu"`) opens on right-click, a 500 ms touch hold, Shift+F10, the ContextMenu key, or More. Submenus (Size, Conditions) and small editors (Rename, Hit points, Delete confirm) replace the list in place, with a Back row. Arrow keys, Home, End, and type-ahead move focus. Escape goes back, then closes. A pointer down outside closes it. Delete removes the selection: the DM gets a toast and Ctrl+Z undo, a player confirms in the menu. A player sees only actions on owned tokens (`selection.ts` `tokenActions`; the server checks the same rules).
 
-Both are anchored popovers: `position: fixed` with `left` and `top` set from JS, clamped to the viewport, like the tooltip. They render outside `TableLayout`, so they paint above every region. The bar uses `--z-panel` and the menu `--z-popover`.
+Both are anchored popovers: `position: fixed` with `left` and `top` set from JS, clamped to the viewport, like the tooltip. They render last in the `popovers` snippet of `TableLayout`, inside the `main` landmark, so they paint above every region. The bar uses `--z-panel` and the menu `--z-popover`.
 
 ## Table layout
 

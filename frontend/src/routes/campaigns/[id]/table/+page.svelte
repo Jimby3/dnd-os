@@ -458,31 +458,33 @@
 				>
 			</nav>
 		{/snippet}
+		{#snippet popovers()}
+			{#if barShown && bounds}
+				<SelectionBar
+					{actions}
+					count={table.selection.length}
+					undoable={isDM}
+					name={table.selectedToken?.name ?? ''}
+					{bounds}
+					{run}
+					menu={openMenu}
+				/>
+			{/if}
+			{#if menu && actions.targets.length}
+				<ItemMenu
+					{actions}
+					count={table.selection.length}
+					undoable={isDM}
+					x={menu.x}
+					y={menu.y}
+					bind:view={menu.view}
+					{send}
+					{run}
+					close={closeMenu}
+				/>
+			{/if}
+		{/snippet}
 	</TableLayout>
-	{#if barShown && bounds}
-		<SelectionBar
-			{actions}
-			count={table.selection.length}
-			undoable={isDM}
-			name={table.selectedToken?.name ?? ''}
-			{bounds}
-			{run}
-			menu={openMenu}
-		/>
-	{/if}
-	{#if menu && actions.targets.length}
-		<ItemMenu
-			{actions}
-			count={table.selection.length}
-			undoable={isDM}
-			x={menu.x}
-			y={menu.y}
-			bind:view={menu.view}
-			{send}
-			{run}
-			close={closeMenu}
-		/>
-	{/if}
 {/if}
 
 <style>
