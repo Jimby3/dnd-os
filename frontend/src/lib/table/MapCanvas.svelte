@@ -2,7 +2,17 @@
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
 	import { lines } from './gridAlign';
-	import { dropCell, newId, newToken, topFogAt, type Pen, type State, type TokenRequest } from './state';
+	import {
+		dropCell,
+		newId,
+		newToken,
+		topFogAt,
+		type Pen,
+		type State,
+		type Token,
+		type TokenRequest
+	} from './state';
+	import { conditionBadge, inBox } from './selection';
 	let {
 		pen,
 		room,
@@ -14,8 +24,10 @@
 		canMove = true,
 		canPointer = true,
 		panTool,
-		selectedId,
-		selectToken,
+		selection,
+		select,
+		openMenu,
+		onbounds,
 		selectFogMode,
 		selectedFogId,
 		hoveredFogId,
@@ -32,8 +44,13 @@
 		canMove?: boolean;
 		canPointer?: boolean;
 		panTool: boolean;
-		selectedId: string | null;
-		selectToken: (id: string | null) => void;
+		/** Selected token ids. */
+		selection: string[];
+		select: (ids: string[]) => void;
+		/** Opens the item menu at a client point. */
+		openMenu: (x: number, y: number) => void;
+		/** Client rect around the selected tokens, or null when none shows. */
+		onbounds: (rect: { left: number; top: number; right: number; bottom: number } | null) => void;
 		selectFogMode: boolean;
 		selectedFogId: string | null;
 		hoveredFogId: string | null;
@@ -60,11 +77,25 @@
 	const assetViews = new Map<string, Pixi.Sprite>();
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const views = new Map<string, Pixi.Container>();
-	// A token drag moves only its view. The room changes when the server answers the move.
-	// `settle` holds the dropped view in place until then.
-	type TokenDrag = { id: string; dx: number; dy: number; x: number; y: number; cx?: number; cy?: number };
+	// A token drag moves only the views of the selected tokens. The room changes when the server
+	// answers the move. `settle` holds each dropped view in place until then.
+	type TokenDrag = {
+		id: string;
+		sx: number;
+		sy: number;
+		ox: number;
+		oy: number;
+		items: { id: string; x: number; y: number }[];
+	};
 	let dragging: TokenDrag | null = null;
-	let settle: TokenDrag | null = null;
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const settle = new Map<string, { x: number; y: number; cx: number; cy: number }>();
+	// A box drag on the empty map selects the tokens inside it.
+	let box: { a: { x: number; y: number }; b: { x: number; y: number }; add: boolean } | null = null;
+	let boxGraphics: Pixi.Graphics;
+	// A touch held still on a token for 500 ms opens the item menu.
+	let press: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+	let boundsKey = '';
 	let draggingAsset: { id: string; dx: number; dy: number; x: number; y: number } | null = null;
 	// Uploaded asset URLs have no file extension, so Pixi cannot pick a loader from the URL.
 	const textureSource = (url: string) =>
@@ -261,6 +292,8 @@
 			scale = font / 13 / z,
 			maxWidth = Math.min(160, Math.max(84, screenCell * 1.6)) / (font / 13);
 		tag.visible = screenCell >= 20;
+		const badge = view.getChildByLabel('condition-tag') as Pixi.Container | null;
+		if (badge) badge.visible = tag.visible;
 		if (!tag.visible) return;
 		text.text = token.name;
 		for (let n = token.name.length - 1; text.width > maxWidth && n > 1; n--)
@@ -274,6 +307,67 @@
 		text.position.set(0, 2);
 		tag.scale.set(scale);
 		tag.position.set(0, (cell / 2) * 0.92);
+		// The condition pill sits above the token in the same screen size.
+		if (!badge) return;
+		const [bpill, btext] = badge.children as [Pixi.Graphics, Pixi.Text];
+		btext.text = [role === 'dm' && token.locked ? 'Locked' : '', conditionBadge(token.conditions)]
+			.filter(Boolean)
+			.join(' · ');
+		badge.visible = !!btext.text;
+		const bw = btext.width + 12,
+			bh = btext.height + 4;
+		bpill
+			.clear()
+			.roundRect(-bw / 2, -bh, bw, bh, bh / 2)
+			.fill({ color: tagSurface, alpha: 0.9 });
+		btext.position.set(0, -2);
+		badge.scale.set(scale);
+		badge.position.set(0, -(cell / 2) * 0.92);
+	}
+	// The topmost visible token under a world point.
+	function tokenAt(p: { x: number; y: number }) {
+		const g = room.map?.grid || 70;
+		return Object.values(room.tokens).findLast(
+			(t) =>
+				(role === 'dm' || !t.hidden) &&
+				Math.abs(t.x - p.x) < (g * (t.size || 1)) / 2 &&
+				Math.abs(t.y - p.y) < (g * (t.size || 1)) / 2
+		);
+	}
+	// A press on a token. Shift toggles it in the selection. Otherwise the press selects it,
+	// keeps a selection that holds it, and starts a drag of the unlocked selected tokens.
+	function grab(token: Token, e: Pixi.FederatedPointerEvent) {
+		if (e.shiftKey) {
+			select(
+				selection.includes(token.id) ? selection.filter((id) => id !== token.id) : [...selection, token.id]
+			);
+			return;
+		}
+		const ids = selection.includes(token.id) ? selection : [token.id];
+		if (ids !== selection) select(ids);
+		const p = world.toLocal(e.global),
+			items = ids.flatMap((id) => {
+				const t = room.tokens[id];
+				return t && canMove && !t.locked ? [{ id, x: t.x, y: t.y }] : [];
+			});
+		dragging = { id: token.id, sx: p.x, sy: p.y, ox: 0, oy: 0, items };
+		if (e.pointerType === 'touch') {
+			const { clientX: x, clientY: y } = e;
+			press = {
+				x,
+				y,
+				timer: setTimeout(() => {
+					press = null;
+					if (dragging) for (const item of dragging.items) views.get(item.id)?.position.set(item.x, item.y);
+					dragging = null;
+					openMenu(x, y);
+				}, 500)
+			};
+		}
+	}
+	function cancelPress() {
+		if (press) clearTimeout(press.timer);
+		press = null;
 	}
 	function redrawTokens() {
 		if (!ready) return;
@@ -293,6 +387,8 @@
 				const hoverRing = new PIXI.Graphics();
 				hoverRing.label = 'combat-hover-ring';
 				hoverRing.visible = false;
+				const selectRing = new PIXI.Graphics();
+				selectRing.label = 'select-ring';
 				const disk = new PIXI.Graphics();
 				disk.label = 'token-disk';
 				const label = new PIXI.Text({
@@ -311,7 +407,16 @@
 				});
 				tagText.anchor.set(0.5, 0);
 				tag.addChild(new PIXI.Graphics(), tagText);
-				view.addChild(auraRing, activeRing, hoverRing, disk, label, tag);
+				const badge = new PIXI.Container();
+				badge.label = 'condition-tag';
+				const badgeText = new PIXI.Text({
+					text: '',
+					resolution: 2,
+					style: { fill: highlight, fontSize: 13, fontWeight: '600', fontFamily: font }
+				});
+				badgeText.anchor.set(0.5, 1);
+				badge.addChild(new PIXI.Graphics(), badgeText);
+				view.addChild(auraRing, activeRing, hoverRing, selectRing, disk, label, tag, badge);
 				if (token.image)
 					void PIXI.Assets.load(textureSource(token.image))
 						.then((texture: Pixi.Texture) => {
@@ -330,15 +435,16 @@
 				view.on('pointerdown', (e) => {
 					if (e.button !== 0 || !canMove || tool.mode !== 'move' || panTool || spaceDown) return;
 					e.stopPropagation();
-					selectToken(token.id);
-					const p = world.toLocal(e.global);
-					dragging = { id: token.id, dx: p.x - token.x, dy: p.y - token.y, x: token.x, y: token.y };
+					const t = room.tokens[token.id];
+					if (t) grab(t, e);
 				});
 				views.set(token.id, view);
 				tokens.addChild(view);
 			}
-			if (settle?.id === token.id && (token.x !== settle.x || token.y !== settle.y)) settle = null;
-			const hold = dragging?.id === token.id ? dragging : settle?.id === token.id ? settle : null;
+			const held = settle.get(token.id);
+			if (held && (token.x !== held.x || token.y !== held.y)) settle.delete(token.id);
+			const item = dragging?.items.find((i) => i.id === token.id),
+				hold = item ? { cx: item.x + dragging!.ox, cy: item.y + dragging!.oy } : settle.get(token.id);
 			view.position.set(hold?.cx ?? token.x, hold?.cy ?? token.y);
 			view.alpha = role === 'dm' && token.hidden ? 0.4 : 1;
 			view.eventMode = canMove && tool.mode === 'move' && !selectFogMode ? 'static' : 'none';
@@ -355,6 +461,16 @@
 			const active = view.children.find((child) => child.label === 'active-ring') as
 				Pixi.Graphics | undefined;
 			active?.clear().rect(-half, -half, extent, extent).stroke({ color: activeColor, width: 5 });
+			const ring = view.children.find((child) => child.label === 'select-ring') as Pixi.Graphics | undefined;
+			if (ring) {
+				ring.clear();
+				if (selection.includes(token.id))
+					ring
+						.rect(-half * 1.14, -half * 1.14, extent * 1.14, extent * 1.14)
+						.stroke({ color: highlight, width: 3 })
+						.rect(-half * 1.14, -half * 1.14, extent * 1.14, extent * 1.14)
+						.fill({ color: highlight, alpha: 0.12 });
+			}
 			const hover = view.children.find((child) => child.label === 'combat-hover-ring') as
 				Pixi.Graphics | undefined;
 			hover
@@ -507,6 +623,7 @@
 			pointersLayer = new PIXI.Container();
 			ink = new PIXI.Container();
 			dropHighlight = new PIXI.Graphics();
+			boxGraphics = new PIXI.Graphics();
 			world.addChild(
 				assetLayer,
 				dropHighlight,
@@ -518,7 +635,8 @@
 				fogHighlight,
 				ink,
 				measurementsLayer,
-				pointersLayer
+				pointersLayer,
+				boxGraphics
 			);
 			instance.stage.eventMode = 'static';
 			instance.stage.hitArea = instance.screen;
@@ -564,19 +682,18 @@
 						draggingAsset = { id: asset.id, dx: p.x - asset.x, dy: p.y - asset.y, x: asset.x, y: asset.y };
 						return;
 					}
-					const token = Object.values(room.tokens).find(
-						(item) =>
-							Math.abs(item.x - p.x) < ((room.map?.grid || 70) * (item.size || 1)) / 2 &&
-							Math.abs(item.y - p.y) < ((room.map?.grid || 70) * (item.size || 1)) / 2
-					);
+					const token = tokenAt(p);
 					if (token) {
-						selectToken(token.id);
-						if (canMove)
-							dragging = { id: token.id, dx: p.x - token.x, dy: p.y - token.y, x: token.x, y: token.y };
+						grab(token, e);
+						return;
+					}
+					if (e.button === 0 && !selectFogMode) {
+						if (!e.shiftKey) select([]);
+						box = { a: { x: p.x, y: p.y }, b: { x: p.x, y: p.y }, add: e.shiftKey };
 						return;
 					}
 				}
-				selectToken(null);
+				select([]);
 				last = { x: e.global.x, y: e.global.y };
 				pan = panTool || spaceDown;
 				if (tool.mode !== 'move' && !spaceDown) {
@@ -644,10 +761,26 @@
 						redrawAssets();
 					}
 				} else if (dragging) {
+					if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancelPress();
+					if (press) return;
 					const p = world.toLocal(e.global);
-					dragging.cx = p.x - dragging.dx;
-					dragging.cy = p.y - dragging.dy;
-					views.get(dragging.id)?.position.set(dragging.cx, dragging.cy);
+					dragging.ox = p.x - dragging.sx;
+					dragging.oy = p.y - dragging.sy;
+					for (const item of dragging.items)
+						views.get(item.id)?.position.set(item.x + dragging.ox, item.y + dragging.oy);
+				} else if (box) {
+					const p = world.toLocal(e.global);
+					box.b = { x: p.x, y: p.y };
+					boxGraphics
+						.clear()
+						.rect(
+							Math.min(box.a.x, p.x),
+							Math.min(box.a.y, p.y),
+							Math.abs(p.x - box.a.x),
+							Math.abs(p.y - box.a.y)
+						)
+						.fill({ color: highlight, alpha: 0.1 })
+						.stroke({ color: highlight, width: 2 / zoom });
 				} else if (pan) {
 					world.x += e.global.x - last.x;
 					world.y += e.global.y - last.y;
@@ -697,15 +830,36 @@
 				} else if (dragging) {
 					const drop = dragging;
 					dragging = null;
-					if (drop.cx !== undefined && room.tokens[drop.id]) {
-						send('token.move', { id: drop.id, x: drop.cx, y: drop.cy });
-						settle = drop;
+					cancelPress();
+					const moves = drop.items
+						.filter((item) => room.tokens[item.id])
+						.map((item) => ({ id: item.id, x: item.x + drop.ox, y: item.y + drop.oy }));
+					if ((drop.ox || drop.oy) && moves.length) {
+						if (moves.length === 1) send('token.move', moves[0]);
+						else send('tokens.move', { moves });
+						const held = drop.items.map((item) => {
+							const s = { x: item.x, y: item.y, cx: item.x + drop.ox, cy: item.y + drop.oy };
+							settle.set(item.id, s);
+							return [item.id, s] as const;
+						});
 						// A rejected move, or a move back to the same cell, sends no change.
-						// A newer drop replaces `settle`, so redraw this token even then.
+						// A newer drop replaces the hold, so redraw these tokens even then.
 						setTimeout(() => {
-							if (settle === drop) settle = null;
+							for (const [id, s] of held) if (settle.get(id) === s) settle.delete(id);
 							redrawTokens();
 						}, 1500);
+					} else if (!drop.ox && !drop.oy && !e.shiftKey && selection.length > 1) select([drop.id]);
+				} else if (box) {
+					const b = box;
+					box = null;
+					boxGraphics.clear();
+					if (Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y) * zoom > 4) {
+						const ids = inBox(
+							Object.values(room.tokens).filter((t) => role === 'dm' || !t.hidden),
+							b.a,
+							b.b
+						);
+						select(b.add ? [...new Set([...selection, ...ids])] : ids);
 					}
 				} else if (fogStart && tool.mode === 'wall') {
 					last = { x: e.global.x, y: e.global.y };
@@ -871,7 +1025,10 @@
 				t.preventDefault();
 				fogStart = null;
 				stroke = null;
+				box = null;
+				cancelPress();
 				fogPreview.clear();
+				boxGraphics.clear();
 				const rect = instance.canvas.getBoundingClientRect(),
 					a = t.touches[0],
 					b = t.touches[1],
@@ -896,23 +1053,24 @@
 			keydown = (e: Event) => {
 				const k = e as KeyboardEvent,
 					target = k.target as HTMLElement | null;
-				if (k.code === 'Space' && !target?.closest('input, textarea, select, [contenteditable]'))
-					spaceDown = true;
+				const typing = !!target?.closest('input, textarea, select, [contenteditable]');
+				if (k.code === 'Space' && !typing) spaceDown = true;
 				if (k.key === 'Escape') {
 					clearActiveMeasurement();
 					fogStart = null;
 					polygonPoints = [];
+					box = null;
 					fogPreview.clear();
+					boxGraphics.clear();
 				}
 				if (k.key === 'Enter' && tool.shape === 'poly' && polygonPoints.length > 2) {
 					send('fog.add', { id: newId(), mode: tool.mode, shape: 'poly', points: polygonPoints });
 					polygonPoints = [];
 					fogPreview.clear();
 				}
-				if ((k.key === 'Delete' || k.key === 'Backspace') && selectedFogId)
+				// The table page deletes selected tokens.
+				if ((k.key === 'Delete' || k.key === 'Backspace') && selectedFogId && !typing)
 					send('fog.remove', { id: selectedFogId });
-				else if ((k.key === 'Delete' || k.key === 'Backspace') && selectedId)
-					send('token.remove', { id: selectedId });
 			};
 			keyup = (e: Event) => {
 				if ((e as KeyboardEvent).code === 'Space') spaceDown = false;
@@ -930,6 +1088,43 @@
 				},
 				{ passive: false }
 			);
+			// Right-click on a token selects it and opens the item menu.
+			instance.canvas.addEventListener('contextmenu', (e) => {
+				e.preventDefault();
+				if (tool.mode !== 'move' || selectFogMode) return;
+				const r = instance.canvas.getBoundingClientRect(),
+					token = tokenAt(world.toLocal({ x: e.clientX - r.left, y: e.clientY - r.top }));
+				if (!token) return;
+				if (!selection.includes(token.id)) select([token.id]);
+				openMenu(e.clientX, e.clientY);
+			});
+			// The page anchors the selection bar to the selected tokens.
+			instance.ticker.add(() => {
+				const r = instance.canvas.getBoundingClientRect(),
+					g = room.map?.grid || 70;
+				let left = Infinity,
+					top = Infinity,
+					right = -Infinity,
+					bottom = -Infinity;
+				for (const id of selection) {
+					const view = views.get(id),
+						t = room.tokens[id];
+					if (!view?.visible || !t) continue;
+					const half = ((g * (t.size || 1)) / 2) * zoom,
+						x = r.left + world.x + view.x * zoom,
+						y = r.top + world.y + view.y * zoom;
+					left = Math.min(left, x - half);
+					right = Math.max(right, x + half);
+					top = Math.min(top, y - half);
+					bottom = Math.max(bottom, y + half);
+				}
+				const rect = left === Infinity ? null : { left, top, right, bottom },
+					key = JSON.stringify(rect);
+				if (key !== boundsKey) {
+					boundsKey = key;
+					onbounds(rect);
+				}
+			});
 			ready = true;
 			drawFog();
 			drawInk();
@@ -992,6 +1187,7 @@
 
 <div
 	bind:this={host}
+	tabindex="-1"
 	class={['canvas', pan ? 'grabbing' : (spaceDown || panTool) && 'grab']}
 	role="application"
 	aria-label="Campaign map"
@@ -999,7 +1195,10 @@
 {#if renderedMap}<span class="sr-only">Map rendered</span>{/if}
 <ul class="sr-only" aria-label="Visible tokens">
 	{#each Object.values(room.tokens) as token (token.id)}<li data-token-id={token.id}>
-			{token.name} at {Math.round(token.x)}, {Math.round(token.y)}
+			{token.name} at {Math.round(token.x)}, {Math.round(token.y)}{token.locked ? ', locked' : ''}{token
+				.conditions?.length
+				? `, ${token.conditions.join(', ')}`
+				: ''}
 		</li>{/each}
 </ul>
 <ul class="sr-only" aria-label="Placed assets">

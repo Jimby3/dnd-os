@@ -6,7 +6,10 @@ import { toast } from './toast.svelte';
 export class Room {
 	state: State = $state(emptyState());
 	connected = $state(false);
-	selectedId = $state<string | null>(null);
+	/** Selected token ids. Ids of tokens that left the view drop out of `selection`. */
+	selected = $state<string[]>([]);
+	selection = $derived(this.selected.filter((id) => this.state.tokens[id]));
+	selectedId = $derived(this.selection.length === 1 ? this.selection[0] : null);
 	lastFogId = $state<string | null>(null);
 	selectedFogId = $state<string | null>(null);
 	selectFogMode = $state(false);

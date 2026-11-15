@@ -19,6 +19,10 @@
 	import Toasts from '#lib/table/Toasts.svelte';
 	import Tooltip from '#lib/table/Tooltip.svelte';
 	import TokenMenu from '#lib/table/TokenMenu.svelte';
+	import SelectionBar from '#lib/table/SelectionBar.svelte';
+	import ItemMenu from '#lib/table/ItemMenu.svelte';
+	import { tokenActions, type BarAction, type MenuView } from '#lib/table/selection.ts';
+	import { toast } from '#lib/table/toast.svelte.ts';
 	import { createRoom } from '#lib/table/room.svelte.ts';
 	import { History } from '#lib/table/history.svelte.ts';
 	import { defaultChoice, keyToMode, keyToTool, toolEnabled, tools, type ToolId } from '#lib/table/tools.ts';
@@ -29,7 +33,8 @@
 	// svelte-ignore state_referenced_locally
 	const table = createRoom(data.campaign?.id ?? '', data.wsURL);
 	let room = $derived(table.state);
-	const history = new History(table.send, () => table.state);
+	// svelte-ignore state_referenced_locally
+	const history = new History(table.send, () => table.state, data.role === 'dm');
 	const send = history.send;
 	let activeTool = $state<ToolId>('move');
 	let choice = $state(defaultChoice());
@@ -102,10 +107,60 @@
 		return seen < 0 ? (seenChat ? 0 : room.messages.length) : room.messages.length - 1 - seen;
 	});
 	// Clearing the selection closes the token menu.
-	const selectToken = (id: string | null) => {
-		table.selectedId = id;
-		if (!id && right === 'token') right = null;
+	const select = (ids: string[]) => {
+		table.selected = ids;
+		if (!ids.length && right === 'token') right = null;
 	};
+	const selectToken = (id: string | null) => select(id ? [id] : []);
+	// The selection bar sits over the selected tokens. The item menu opens at a point.
+	let bounds = $state<{ left: number; top: number; right: number; bottom: number } | null>(null);
+	let menu = $state<{ x: number; y: number; view: MenuView; from: HTMLElement | null } | null>(null);
+	let actions = $derived(
+		tokenActions(
+			table.selection.map((id) => room.tokens[id]),
+			data.role,
+			data.accountId ?? '',
+			room.perms
+		)
+	);
+	let barShown = $derived(!!bounds && activeTool === 'move' && actions.targets.length > 0);
+	function openMenu(x: number, y: number, view: MenuView = 'main') {
+		if (!actions.targets.length) return;
+		const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		menu = { x, y, view, from: from === document.body ? null : from };
+	}
+	// Opens the menu under the selection, for keyboard users.
+	function openMenuAtSelection(view: MenuView = 'main') {
+		const b = bounds;
+		if (b) openMenu((b.left + b.right) / 2, b.bottom + 6, view);
+		else openMenu(innerWidth / 2, innerHeight / 2, view);
+	}
+	function closeMenu(restore: boolean) {
+		const from = menu?.from;
+		menu = null;
+		if (restore) (from ?? document.querySelector<HTMLElement>('[aria-label="Campaign map"]'))?.focus();
+	}
+	const plural = (n: number) => `${n} token${n === 1 ? '' : 's'}`;
+	function run(action: BarAction) {
+		const t = actions.targets,
+			ids = t.map((x) => x.id),
+			updates = (f: (x: (typeof t)[number]) => object) =>
+				send('tokens.update', { updates: t.map((x) => ({ id: x.id, ...f(x) })) });
+		if (action === 'hide') {
+			const hidden = !t.every((x) => x.hidden);
+			updates(() => ({ hidden }));
+		} else if (action === 'lock') {
+			const locked = !t.every((x) => x.locked);
+			updates(() => ({ locked }));
+		} else if (action === 'duplicate') send('tokens.duplicate', { ids });
+		else if (action === 'details') setRight('token');
+		else if (action === 'remove') {
+			send('tokens.remove', { ids });
+			select([]);
+			toast(isDM ? `Deleted ${plural(ids.length)}. Press Ctrl+Z to undo.` : `Deleted ${plural(ids.length)}.`);
+		}
+		if (action !== 'hide' && action !== 'lock') closeMenu(action !== 'details');
+	}
 	let panelButtons = $derived([
 		{ id: 'initiative', label: 'Initiative', tip: 'Initiative (I)', icon: Swords },
 		{ id: 'chat', label: 'Chat', tip: 'Chat (C)', icon: MessageSquare, badge: unread },
@@ -136,10 +191,29 @@
 				if (e.defaultPrevented || document.querySelector('dialog[open]') || left === 'dice') return;
 				if (shownRight) void closeSide('right');
 				else if (left) void closeSide('left');
+				else if (table.selection.length) select([]);
 				return;
 			}
 			if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]'))
 				return;
+			if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') {
+				if (!table.selection.length) return;
+				e.preventDefault();
+				openMenuAtSelection();
+				return;
+			}
+			if ((e.key === 'Delete' || e.key === 'Backspace') && table.selection.length && !table.selectedFogId) {
+				e.preventDefault();
+				if (!actions.remove) return;
+				if (isDM) run('remove');
+				else openMenuAtSelection('delete');
+				return;
+			}
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && activeTool === 'move') {
+				e.preventDefault();
+				select(Object.values(room.tokens).flatMap((t) => (t.locked || (!isDM && t.hidden) ? [] : [t.id])));
+				return;
+			}
 			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
 				e.preventDefault();
 				if (e.shiftKey) history.redo();
@@ -199,8 +273,10 @@
 				canMove={allowed('token.move')}
 				canPointer={activeTool === 'pointer' && allowed('map.pointer')}
 				panTool={activeTool === 'pan'}
-				selectedId={table.selectedId}
-				{selectToken}
+				selection={table.selection}
+				{select}
+				openMenu={(x, y) => openMenu(x, y)}
+				onbounds={(b) => (bounds = b)}
 				selectFogMode={table.selectFogMode}
 				selectedFogId={table.selectedFogId}
 				hoveredFogId={table.hoveredFogId}
@@ -381,6 +457,30 @@
 			</nav>
 		{/snippet}
 	</TableLayout>
+	{#if barShown && bounds}
+		<SelectionBar
+			{actions}
+			count={table.selection.length}
+			undoable={isDM}
+			name={table.selectedToken?.name ?? ''}
+			{bounds}
+			{run}
+			menu={openMenu}
+		/>
+	{/if}
+	{#if menu && actions.targets.length}
+		<ItemMenu
+			{actions}
+			count={table.selection.length}
+			undoable={isDM}
+			x={menu.x}
+			y={menu.y}
+			bind:view={menu.view}
+			{send}
+			{run}
+			close={closeMenu}
+		/>
+	{/if}
 {/if}
 
 <style>
