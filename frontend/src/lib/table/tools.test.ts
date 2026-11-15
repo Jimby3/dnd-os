@@ -28,6 +28,6 @@ describe('tools', () => {
 		expect(keyToMode(tool('fog'), '4')).toEqual({ group: 'fogShape', mode: 'poly' });
 		expect(keyToMode(tool('fog'), '5')).toBeUndefined();
 		expect(keyToMode(tool('measure'), '2')).toEqual({ group: 'measure', mode: 'range' });
-		expect(keyToMode(tool('draw'), '1')).toBeUndefined();
+		expect(keyToMode(tool('draw'), '5')).toEqual({ group: 'drawMode', mode: 'eraser' });
 	});
 });

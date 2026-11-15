@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { History } from './history.svelte';
-import { emptyState } from './state';
+import { applyEvent, emptyState, type Drawing } from './state';
 
 function setup() {
 	const state = emptyState();
@@ -88,5 +88,39 @@ describe('History', () => {
 		);
 		h.send('tokens.remove', { ids: ['a'] });
 		expect(h.canUndo).toBe(false);
+	});
+	it('undoes a drawing move and a clear of own drawings', () => {
+		const state = emptyState();
+		const sent: [string, unknown][] = [];
+		const draw = (id: string, owner: string): Drawing => ({
+			id,
+			kind: 'line',
+			color: '#f5f5f5',
+			width: 2,
+			points: [
+				[0, 0],
+				[1, 1]
+			],
+			owner
+		});
+		state.drawings = [draw('a', 'me'), draw('b', 'other')];
+		const send = (type: string, p: unknown) => {
+			sent.push([type, p]);
+			applyEvent(state, { type, rev: state.rev + 1, payload: { owner: 'me', ...(p as object) } });
+		};
+		const h = new History(send, () => state, false, 'me');
+		h.send('drawing.move', { id: 'a', dx: 5, dy: 0 });
+		h.undo();
+		expect(sent.at(-1)).toEqual(['drawing.move', { id: 'a', dx: -5, dy: -0 }]);
+		expect(state.drawings[0].points).toEqual([
+			[0, 0],
+			[1, 1]
+		]);
+		h.send('drawing.clear', { mine: true });
+		expect(state.drawings.map((d) => d.id)).toEqual(['b']);
+		h.undo();
+		expect(state.drawings.map((d) => d.id).sort()).toEqual(['a', 'b']);
+		h.redo();
+		expect(state.drawings.map((d) => d.id)).toEqual(['b']);
 	});
 });
