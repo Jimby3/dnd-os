@@ -7,6 +7,9 @@
 	color: var(--ink);
 	background: var(--bg);
 	color-scheme: dark;
+	accent-color: var(--accent);
+	caret-color: var(--accent);
+	scrollbar-color: var(--line-strong) transparent;
 	font-synthesis: none;
 	text-rendering: optimizeLegibility;
 	/* Surfaces: page, raised panel, control, pressed control. */
@@ -24,34 +27,45 @@
 	--accent-hover: #c0b2ff;
 	--on-accent: #14121f;
 	--danger: #ff8b8e;
+	--danger-hover: #ffa8aa;
 	--success: #7ed6a5;
 	--warning: #f0c36a;
+	/* Elevation. Page content is flat. Only floating layers cast a shadow:
+	   --shadow for table panels and chrome, --shadow-modal for menus and dialogs. */
 	--shadow: 0 8px 24px rgb(6 4 16 / 40%);
 	--shadow-modal: 0 20px 56px rgb(6 4 16 / 55%);
+	/* shortcut: only the dice crit banner uses it, remove in pass 2 of task 489. */
 	--glow: 0 0 24px rgb(169 150 255 / 45%);
 	--scrim: rgb(8 6 16 / 72%);
 	--radius-sm: 0.5rem;
 	--radius-md: 0.75rem;
 	--radius-lg: 1rem;
 	--radius-pill: 999px;
-	--space-1: 0.35rem;
-	--space-2: 0.65rem;
+	--radius-round: 50%;
+	/* One 4px-based spacing scale for every padding, gap, and margin. */
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
 	--space-3: 1rem;
 	--space-4: 1.5rem;
-	--space-5: 2.25rem;
-	--space-6: 3.5rem;
+	--space-5: 2rem;
+	--space-6: 3rem;
+	/* Width of the signed-in page column and the focused public panel. */
+	--page-width: 68rem;
+	--panel-width: 28rem;
 	/* A page-color gap, then an accent ring: 3:1 or more against every surface. */
 	--focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-hover);
-	--text-xs: 0.78rem;
+	--text-xs: 0.75rem;
 	--text-sm: 0.875rem;
 	--text-base: 1rem;
 	--text-lg: 1.125rem;
-	--text-xl: 1.3rem;
-	--text-2xl: clamp(1.6rem, 4vw, 2rem);
+	--text-xl: 1.25rem;
+	--text-2xl: clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem);
 	--weight-medium: 500;
+	--weight-bold: 600;
 	--motion: 140ms;
 	/* Height of buttons and inputs. Phones use the touch target. */
 	--control-height: 2.5rem;
+	--control-height-sm: 2rem;
 	/* Table chrome uses the same palette. These names stay for the table components. */
 	--surface-table: var(--bg);
 	--surface-table-raised: var(--surface);
@@ -116,8 +130,10 @@ h2,
 h3 {
 	font-weight: var(--weight-medium);
 	line-height: 1.2;
-	letter-spacing: -0.01em;
 	text-wrap: balance;
+}
+h1 {
+	letter-spacing: -0.02em;
 }
 h1 {
 	margin: 0 0 var(--space-3);
@@ -128,18 +144,23 @@ h2 {
 	font-size: var(--text-xl);
 }
 h3 {
+	margin: 0 0 var(--space-2);
 	font-size: var(--text-lg);
 }
 p {
 	margin: 0 0 var(--space-3);
 }
+/* Links are ink with a quiet underline. The accent marks primary actions and live state only. */
 a {
-	color: var(--accent);
+	color: var(--ink);
+	text-decoration-color: var(--line-strong);
 	text-decoration-thickness: 1px;
-	text-underline-offset: 0.18em;
+	text-underline-offset: 0.2em;
 }
-a:hover {
-	color: var(--accent-hover);
+@media (hover: hover) {
+	a:hover {
+		text-decoration-color: var(--accent);
+	}
 }
 button,
 input,
@@ -171,9 +192,15 @@ textarea {
 	min-height: var(--control-height);
 	border: 1px solid var(--line-strong);
 	border-radius: var(--radius-md);
-	padding: 0.45rem 0.75rem;
+	padding: var(--space-2) var(--space-3);
 	background: var(--bg);
 	color: var(--ink);
+}
+input[type='number'] {
+	font-variant-numeric: tabular-nums;
+}
+textarea {
+	resize: vertical;
 }
 input[type='file'] {
 	padding: var(--space-1);
@@ -210,11 +237,13 @@ legend {
 input[type='checkbox'],
 input[type='radio'] {
 	justify-self: start;
-	accent-color: var(--accent);
+	width: 1.125rem;
+	height: 1.125rem;
+	margin: 0;
 }
 label {
 	display: grid;
-	gap: 0.35rem;
+	gap: var(--space-1);
 	font-size: var(--text-sm);
 	font-weight: var(--weight-medium);
 }
@@ -229,6 +258,10 @@ small,
 form {
 	display: grid;
 	gap: var(--space-3);
+}
+/* A form's action button keeps its own width. */
+form > .button {
+	justify-self: start;
 }
 ::selection {
 	background: var(--accent);

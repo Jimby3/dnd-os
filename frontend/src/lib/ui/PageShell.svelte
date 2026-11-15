@@ -8,7 +8,7 @@
 		children
 	}: {
 		user: { display_name: string };
-		breadcrumb?: string;
+		breadcrumb?: { href?: string; label: string }[];
 		controls: import('svelte').Snippet;
 		children: import('svelte').Snippet;
 	} = $props();
@@ -19,16 +19,17 @@
 	<details>
 		<summary><span>{user.display_name}</span><ChevronDown size={16} aria-hidden="true" /></summary>
 		<div class="menu">
-			<span>{user.display_name}</span>
 			{@render controls()}
-			<form method="POST" action="/logout"><Button variant="secondary" type="submit">Log out</Button></form>
+			<form method="POST" action="/logout"><Button variant="ghost" type="submit">Log out</Button></form>
 		</div>
 	</details>
 </header>
-<nav aria-label="Breadcrumb" class="breadcrumbs">
-	<a href="/">My campaigns</a>
-	{#if breadcrumb}<span aria-hidden="true">/</span><span aria-current="page">{breadcrumb}</span>{/if}
-</nav>
+{#if breadcrumb?.length}<nav aria-label="Breadcrumb" class="breadcrumbs">
+		<a href="/">My campaigns</a>
+		{#each breadcrumb as crumb (crumb.href ?? 'current')}<span aria-hidden="true">/</span>{#if crumb.href}<a
+					href={crumb.href}>{crumb.label}</a
+				>{:else}<span aria-current="page">{crumb.label}</span>{/if}{/each}
+	</nav>{/if}
 <main class="page-content">{@render children()}</main>
 
 <style>
@@ -38,14 +39,12 @@
 		justify-content: space-between;
 		min-height: 3.5rem;
 		border-bottom: 1px solid var(--line);
-		padding: var(--space-1) max(1rem, calc((100vw - 68rem) / 2));
+		padding: var(--space-1) max(var(--space-3), calc((100vw - var(--page-width)) / 2));
 		background: var(--surface);
 	}
 	.brand {
-		color: var(--ink);
 		font-size: var(--text-lg);
 		font-weight: var(--weight-medium);
-		letter-spacing: -0.01em;
 		text-decoration: none;
 	}
 	details {
@@ -56,13 +55,15 @@
 		align-items: center;
 		gap: var(--space-1);
 		max-width: 12rem;
+		min-height: var(--control-height);
 		border-radius: var(--radius-md);
-		padding: var(--space-1) var(--space-2);
+		padding: 0 var(--space-2) 0 var(--space-3);
 		color: var(--ink);
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
 		list-style: none;
 		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
 	}
 	summary::-webkit-details-marker {
 		display: none;
@@ -92,24 +93,20 @@
 			background: var(--control);
 		}
 	}
+	/* Padding plus the button radius equals the menu radius. */
 	.menu {
 		position: absolute;
 		z-index: var(--z-popover);
-		top: calc(100% + 0.65rem);
+		top: calc(100% + var(--space-2));
 		right: 0;
 		display: grid;
-		gap: 0.6rem;
+		gap: var(--space-1);
 		min-width: 12rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		padding: var(--space-2);
+		padding: var(--space-1);
 		background: var(--surface);
 		box-shadow: var(--shadow-modal);
-	}
-	.menu > span {
-		padding: 0 var(--space-1);
-		color: var(--ink-muted);
-		font-size: var(--text-sm);
 	}
 	.menu :global(.button) {
 		justify-content: start;
@@ -120,19 +117,26 @@
 	}
 	.breadcrumbs {
 		display: flex;
-		gap: 0.65rem;
-		width: min(100% - 2rem, 68rem);
-		margin: 1rem auto;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		width: min(100% - 2 * var(--space-3), var(--page-width));
+		margin: var(--space-4) auto 0;
 		color: var(--ink-muted);
 		font-size: var(--text-sm);
 	}
+	.breadcrumbs a {
+		color: var(--ink-muted);
+	}
+	.breadcrumbs [aria-current] {
+		color: var(--ink);
+	}
 	.page-content {
-		width: min(100% - 2rem, 68rem);
-		margin: 2rem auto 5rem;
+		width: min(100% - 2 * var(--space-3), var(--page-width));
+		margin: var(--space-5) auto var(--space-6);
 	}
 	@media (max-width: 500px) {
 		.page-content {
-			margin-top: 1.25rem;
+			margin-top: var(--space-4);
 		}
 		summary {
 			max-width: 9rem;
