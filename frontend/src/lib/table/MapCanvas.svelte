@@ -2,7 +2,16 @@
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
 	import { lines } from './gridAlign';
-	import { dropCell, newId, newToken, topFogAt, type Pen, type State, type TokenRequest } from './state';
+	import {
+		dropCell,
+		newId,
+		newToken,
+		rowRuns,
+		topFogAt,
+		type Pen,
+		type State,
+		type TokenRequest
+	} from './state';
 	let {
 		pen,
 		room,
@@ -149,13 +158,15 @@
 			}
 		}
 		if (role === 'player')
-			for (const cell of room.visibility) fog.rect(cell.x * 20, cell.y * 20, 20, 20).cut();
+			for (const run of rowRuns(room.visibility)) fog.rect(run.x * 20, run.y * 20, run.w * 20, 20).cut();
 		fog.alpha = role === 'dm' ? 0.5 : 1;
 		exploredShade.clear();
-		if (role === 'player')
-			for (const cell of room.exploration)
-				if (!room.visibility.some((current) => current.x === cell.x && current.y === cell.y))
-					exploredShade.rect(cell.x * 20, cell.y * 20, 20, 20).fill({ color: 0x03040a, alpha: 0.55 });
+		if (role === 'player') {
+			const visible = new Set(room.visibility.map((cell) => `${cell.x}:${cell.y}`));
+			const shaded = room.exploration.filter((cell) => !visible.has(`${cell.x}:${cell.y}`));
+			for (const run of rowRuns(shaded))
+				exploredShade.rect(run.x * 20, run.y * 20, run.w * 20, 20).fill({ color: 0x03040a, alpha: 0.55 });
+		}
 		wallGraphics.clear();
 		for (const wall of room.walls) wallGraphics.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2);
 		wallGraphics.stroke({ color: 0xd6c5a0, width: 5, alpha: 0.95 });

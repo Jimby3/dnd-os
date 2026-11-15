@@ -19,6 +19,7 @@ import {
 	receiveRoll,
 	receiveSecret,
 	rejectPending,
+	rowRuns,
 	topFogAt
 } from './state';
 
@@ -355,5 +356,25 @@ describe('table state', () => {
 		expect(s.drawings).toEqual([]);
 		expect(applyEvent(s, { type: 'drawing.add', payload: { id: 'c' }, rev: 9 })).toBe(false);
 		expect(s.needsSync).toBe(true);
+	});
+});
+
+describe('rowRuns', () => {
+	it('merges touching cells in a row and covers the same cells', () => {
+		const cells = [
+			{ x: 3, y: 1 },
+			{ x: 1, y: 1 },
+			{ x: 2, y: 1 },
+			{ x: 5, y: 1 },
+			{ x: 2, y: 0 }
+		];
+		const runs = rowRuns(cells);
+		expect(runs).toEqual([
+			{ x: 2, y: 0, w: 1 },
+			{ x: 1, y: 1, w: 3 },
+			{ x: 5, y: 1, w: 1 }
+		]);
+		const covered = runs.flatMap((r) => Array.from({ length: r.w }, (_, i) => `${r.x + i}:${r.y}`));
+		expect(covered.sort()).toEqual(cells.map((c) => `${c.x}:${c.y}`).sort());
 	});
 });

@@ -123,7 +123,7 @@ test('DM assigns token vision to one player and server filters the other player'
 	await dm.getByRole('button', { name: 'Edit Warden' }).click();
 	await expect(dm.getByLabel('Owner')).toBeVisible();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 367 Player One' });
-	await dm.getByLabel('Vision radius (squares)').fill('3');
+	await dm.getByLabel('Vision radius (squares)').fill('10');
 	await dm.getByLabel('Vision radius (squares)').dispatchEvent('change');
 	await expect(first.getByLabel('Visible tokens').getByText(/Warden at/)).toBeVisible();
 	await expect(second.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
