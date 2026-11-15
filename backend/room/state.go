@@ -535,7 +535,7 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		}
 		delete(s.Assets, p.ID)
 		payload = p
-	case "combat.add", "combat.update", "combat.remove", "combat.move", "combat.conditions", "combat.turn", "combat.clear":
+	case "combat.add", "combat.start", "combat.roll", "combat.update", "combat.remove", "combat.move", "combat.conditions", "combat.turn", "combat.clear":
 		payload, err = applyCombat(s, role, account, msg)
 		if err != nil {
 			return Event{}, err

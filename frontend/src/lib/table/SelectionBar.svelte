@@ -1,5 +1,16 @@
 <script lang="ts">
-	import { Copy, Ellipsis, Eye, EyeOff, HeartPulse, Lock, LockOpen, Pencil, Trash2 } from '@lucide/svelte';
+	import {
+		Copy,
+		Ellipsis,
+		Eye,
+		EyeOff,
+		HeartPulse,
+		Lock,
+		LockOpen,
+		Pencil,
+		Swords,
+		Trash2
+	} from '@lucide/svelte';
 	import type { BarAction, MenuView, tokenActions } from './selection';
 
 	// A small tool bar above the selected tokens. It holds the common actions.
@@ -11,7 +22,8 @@
 		name,
 		bounds,
 		run,
-		menu
+		menu,
+		combat
 	}: {
 		actions: ReturnType<typeof tokenActions>;
 		count: number;
@@ -23,6 +35,8 @@
 		run: (action: BarAction) => void;
 		/** Opens the item menu at a client point. */
 		menu: (x: number, y: number, view: MenuView) => void;
+		/** Start combat with the selection, or add it to the running combat. DM only. */
+		combat?: { label: string; run: () => void };
 	} = $props();
 	let bar = $state<HTMLElement>();
 	let width = $state(0);
@@ -59,6 +73,7 @@
 				icon: HeartPulse,
 				onclick: () => below('conditions')
 			},
+			combat && { label: combat.label, tip: combat.label, icon: Swords, onclick: combat.run },
 			actions.hide && {
 				label: 'Hidden from players',
 				tip: allHidden ? 'Show to players' : 'Hide from players',

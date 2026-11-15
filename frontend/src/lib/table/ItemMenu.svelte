@@ -21,7 +21,8 @@
 		view = $bindable('main'),
 		send,
 		run,
-		close
+		close,
+		combat
 	}: {
 		actions: ReturnType<typeof tokenActions>;
 		/** Selected tokens, including ones this user cannot act on. */
@@ -35,6 +36,8 @@
 		run: (action: BarAction) => void;
 		/** `restore` returns focus to the control that opened the menu. */
 		close: (restore: boolean) => void;
+		/** Start combat with the selection, or add it to the running combat. DM only. */
+		combat?: { label: string; run: () => void };
 	} = $props();
 	let box = $state<HTMLElement>();
 	let width = $state(0);
@@ -153,6 +156,14 @@
 				>Conditions<ChevronRight class="chev" size={16} aria-hidden="true" /></button
 			>{/if}
 		{#if actions.hp}<button type="button" role="menuitem" onclick={() => open('hp')}>Hit points…</button>{/if}
+		{#if combat}<button
+				type="button"
+				role="menuitem"
+				onclick={() => {
+					combat.run();
+					close(true);
+				}}>{combat.label}</button
+			>{/if}
 		{#if actions.hide || actions.lock || actions.duplicate}<hr />{/if}
 		{#if actions.hide}<button type="button" role="menuitem" onclick={() => run('hide')}
 				>{allHidden ? 'Show to players' : 'Hide from players'}</button

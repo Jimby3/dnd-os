@@ -98,9 +98,17 @@ top center. DM panels open beside the tool bar on desktop and above it on
 phones. Everyone gets zoom and fit controls at the lower right. Keep the canvas interactive area full-screen and preserve its
 screen-reader token list and map-rendered status.
 
-The initiative tracker opens on the right from the Initiative button. It is
-closed by default. In combat a compact turn strip under the panel buttons
-shows the round and active combatant. Rows expand for combat
+Outside combat the table shows no initiative chrome. The DM gets one "Start
+combat" button at the top right, and players get nothing. Start combat uses
+the selected tokens, or every token when none is selected. The selection bar
+and the item menu also have "Start combat", and "Add to combat" in combat.
+The server rolls initiative with each token owner's sheet modifier. In combat
+a compact turn strip under the panel buttons shows the round, the active
+combatant, and up to six portraits in turn order from the current one, with
+"+N" for the rest. The current portrait has an accent ring. A hidden entry has
+a dashed edge (DM only). The DM gets Previous and Next. A player gets "End
+turn" on their own turn. The strip opens the initiative list (`I` too; players
+only in combat). The list has "+" for a manual entry and "Roll for all". Rows expand for combat
 controls, conditions, and token links. Players see their own editable entries
 when the campaign grants the `combat` permission. The active token has an accent
 ring, and a hovered tracker row highlights its linked token in green.
@@ -148,7 +156,7 @@ Both are anchored popovers: `position: fixed` with `left` and `top` set from JS,
 | `topLeft` | `HeaderChip`: back link, campaign and scene, connection dot, More menu (Send feedback) |
 | `topCenter` | `ToolOptions` for the active tool, the drawings list (`DrawPanel`) when its toggle is on, then `Toasts` |
 | `rail` | `ToolBar` for every role, then the open DM panel (`Rail`: Tokens, Asset library, Map, Scenes, Shapes) beside it. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
-| `topRight` | `PanelButtons`: Initiative, Chat (unread badge), and Edit token (DM, when a token is selected) |
+| `topRight` | "Start combat" (DM, no combat), then `PanelButtons`: Chat (unread badge) and Edit token (DM, when a token is selected) |
 | `side` | `TurnStrip` in combat, then the open right panel: Initiative, Chat, or `TokenMenu` |
 | `bottomLeft` | `DiceDock`. The dice tray and flyouts are popovers beside the dice button. |
 | `bottomRight` | Zoom controls |
