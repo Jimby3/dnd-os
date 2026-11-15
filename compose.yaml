@@ -31,6 +31,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      # Migrations run before every backend start, so new code never meets an old schema.
+      liquibase:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 5s
@@ -39,7 +42,7 @@ services:
 
   liquibase:
     build: ./db
-    profiles: [tools]
+    command: update
     environment:
       LIQUIBASE_COMMAND_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       LIQUIBASE_COMMAND_USERNAME: ${POSTGRES_USER}

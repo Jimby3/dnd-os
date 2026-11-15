@@ -10,7 +10,8 @@ Go WebSocket server, SvelteKit and PixiJS frontend, Postgres, Docker Compose.
 
 Compose runs the SvelteKit frontend, Go backend, and Postgres. The backend has
 login, campaign membership, and authoritative WebSocket rooms. Room snapshots
-use the `room_state` table. Apply schema changes with Liquibase before use.
+use the `room_state` table. `docker compose up` applies Liquibase migrations
+before the backend starts.
 The client table canvas is available at `/campaigns/<id>/table` on
 `https://dnd.jimmyohara.com`. Run:
 
