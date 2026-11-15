@@ -127,7 +127,7 @@
 	}}
 >
 	<span class="count"
-		>{#if count === 1}{name}{:else}{count}<span class="word"> selected</span>{/if}</span
+		>{#if count === 1}{name}{:else}{count}<span class="word">{' selected'}</span>{/if}</span
 	>
 	{#each buttons as b, i (b.label)}
 		<button

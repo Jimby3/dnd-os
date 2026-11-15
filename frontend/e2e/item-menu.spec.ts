@@ -139,7 +139,7 @@ test('DM and player use the token item menu and multi-select', async ({ browser 
 	await openPanel(dm, 'Tokens');
 	for (const name of [...names, 'Hero']) {
 		await dm.getByLabel('Name (optional)').fill(name);
-		await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
+		await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Fighter' }).click();
 		await expect(player.getByLabel('Visible tokens')).toContainText(`${name} at`);
 	}
 	await dm.getByRole('button', { name: 'Hero', exact: true }).click();
