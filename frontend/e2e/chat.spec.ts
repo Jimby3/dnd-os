@@ -48,7 +48,7 @@ function accountID(email: string) {
 	return sql(`SELECT id FROM accounts WHERE email='${email}';`).trim();
 }
 async function login(page: Page, email: string) {
-	await page.goto('/login');
+	await page.goto('/login', { waitUntil: 'networkidle' }); // hydrate before filling (task 399)
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password', { exact: true }).fill(password);
 	await page.getByRole('button', { name: 'Log in' }).click();
@@ -85,15 +85,32 @@ test('group and private chat reaches only participants and persists', async ({ b
 	}
 	const [dm, a, b, c] = pages;
 	await a.getByLabel('Message').fill('Group hello');
-	await a.getByRole('button', { name: 'Send to group' }).click();
+	await a.getByRole('button', { name: 'Send', exact: true }).click();
 	for (const page of pages) await expect(page.getByText('Group hello')).toBeVisible();
-	await a.getByLabel(`${emails.b} (player)`).check();
+	await a.getByRole('button', { name: /^Send to:/ }).click();
+	await a.getByRole('menuitemcheckbox', { name: new RegExp(emails.b) }).press('Enter');
+	await a.keyboard.press('Escape');
+	await expect(a.getByRole('menu')).toHaveCount(0);
+	await expect(a.getByRole('button', { name: `Send to: ${emails.b}` })).toBeFocused();
 	await a.getByLabel('Message').fill('Private note');
-	await a.getByRole('button', { name: 'Send private' }).click();
+	await a.getByRole('button', { name: 'Send', exact: true }).click();
 	await expect(a.getByText('Private note')).toBeVisible();
 	await expect(b.getByText('Private note')).toBeVisible();
+	await expect(b.getByText(`to you`)).toBeVisible();
+	await expect(a.locator('.to', { hasText: emails.b })).toBeVisible();
 	await expect(c.getByText('Private note')).toHaveCount(0);
 	await expect(dm.getByText('Private note')).toHaveCount(0);
+	// Reply goes to the sender only. The DM and C do not see it.
+	await b.getByRole('button', { name: /^Reply privately/ }).click();
+	await b.getByLabel('Message').fill('Private reply');
+	await b.keyboard.press('Enter');
+	await expect(a.getByText('Private reply')).toBeVisible();
+	await expect(c.getByText('Private reply')).toHaveCount(0);
+	// /w from the DM reaches only A.
+	await dm.getByLabel('Message').fill(`/w ${emails.a.slice(0, 12)} psst`);
+	await dm.keyboard.press('Enter');
+	await expect(a.getByText('psst')).toBeVisible();
+	await expect(b.getByText('psst')).toHaveCount(0);
 	await b.reload();
 	await expect(b.getByText('Connected')).toBeVisible();
 	await openSide(b, 'Chat');
@@ -111,8 +128,8 @@ test('group and private chat reaches only participants and persists', async ({ b
 	await a.reload();
 	await expect(a.getByText('Connected')).toBeVisible();
 	await openSide(a, 'Chat');
-	await a.getByLabel(`${emails.b} (player)`).check();
-	await expect(a.getByRole('button', { name: 'Send private' })).toBeDisabled();
+	await a.getByRole('button', { name: /^Send to:/ }).click();
+	await expect(a.getByRole('menuitemcheckbox')).toHaveCount(0);
 	const denied = await a.evaluate(
 		async ({ campaignId, recipientId, wsBase }) => {
 			const url = new URL(wsBase);
