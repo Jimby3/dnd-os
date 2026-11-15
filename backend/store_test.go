@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -461,5 +462,44 @@ func TestInviteConcurrentAccept(t *testing.T) {
 	first, second := <-results, <-results
 	if (first == nil) == (second == nil) {
 		t.Fatalf("concurrent accepts returned %v and %v", first, second)
+	}
+}
+
+func TestCreateOwnedCampaignLimitAndValidation(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	owner, _, err := store.CreateOwner(ctx, "create-"+fmt.Sprint(time.Now().UnixNano())+"@example.invalid", "Owner", "owner-password", "Campaign 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"", "   ", strings.Repeat("x", 81)} {
+		if _, err := store.CreateOwnedCampaign(ctx, owner.ID, name); !errors.Is(err, ErrInvalidName) {
+			t.Fatalf("name %q err=%v", name, err)
+		}
+	}
+	for i := 2; i <= 10; i++ {
+		c, err := store.CreateOwnedCampaign(ctx, owner.ID, fmt.Sprintf("  Campaign %d ", i))
+		if err != nil || c.OwnerAccountID != owner.ID || c.Name != fmt.Sprintf("Campaign %d", i) {
+			t.Fatalf("campaign %d: %+v %v", i, c, err)
+		}
+	}
+	if _, err := store.CreateOwnedCampaign(ctx, owner.ID, "Eleven"); !errors.Is(err, ErrCampaignLimit) {
+		t.Fatalf("limit err=%v", err)
+	}
+	items, err := store.ListMyCampaigns(ctx, owner.ID)
+	if err != nil || len(items) != 10 {
+		t.Fatalf("items=%d err=%v", len(items), err)
+	}
+	for _, item := range items {
+		if item.Role != RoleDM {
+			t.Fatalf("role=%v", item.Role)
+		}
 	}
 }
