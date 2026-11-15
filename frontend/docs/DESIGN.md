@@ -138,7 +138,7 @@ The DM drags a token tile from the Tokens panel onto the map. A ghost follows th
 
 ### Selection and the item menu
 
-In the Move tool a click selects a token and Shift+click adds or removes one. A drag on the empty map draws a selection box; Shift adds to the selection. The box skips locked tokens. Ctrl+A selects every unlocked token. A drag moves every unlocked selected token as a group. Selected tokens have an accent ring. A condition pill above a token lists up to three conditions ("Pro Bli +2"), and the DM also sees "Locked".
+In the Move tool a click selects a token and Shift+click adds or removes one. A drag on the empty map draws a selection box; Shift adds to the selection. The box skips locked tokens. Ctrl+A selects every unlocked token. A drag moves every unlocked selected token as a group. Selected tokens have an accent ring. Name pills and condition pills draw in one label layer above every token, so no token covers a label. The name pill sits on the bottom edge of the token's cell. The condition pill sits on the top edge of the cell, inside it, so it never meets the name of the token above. A pill is never wider than its cell and ends a long text with an ellipsis. The condition pill shows the first condition in full and "+N" for the rest ("Prone +2"), and the DM also sees "Locked". The screen-reader token list and the item menu list every condition.
 
 The selection bar (`SelectionBar.svelte`, `role="toolbar"`) floats above the selected tokens, or below them near the top edge. It holds icon buttons for Rename, Conditions, Hide, Lock, Duplicate, Delete, and More. Arrow keys move between them.
 
