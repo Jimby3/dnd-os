@@ -24,7 +24,19 @@ function sql(input: string) {
 }
 function createOwner(email: string) {
 	const output = docker(
-		['exec', '-T', 'backend', '/backend', 'create-owner', '--email', email, '--name', email, '--campaign', 'Task 382'],
+		[
+			'exec',
+			'-T',
+			'backend',
+			'/backend',
+			'create-owner',
+			'--email',
+			email,
+			'--name',
+			email,
+			'--campaign',
+			'Task 382'
+		],
 		`${password}\n`
 	);
 	return output.match(/campaign .+ \(([0-9a-f-]{36})\)/)![1];
@@ -75,7 +87,9 @@ test('a .dd2vtt map loads its walls and a player sees only their own room', asyn
 	const campaign = createOwner(dmEmail);
 	createOwner(playerEmail);
 	const player = sql(`SELECT id FROM accounts WHERE email='${playerEmail}';`).trim();
-	sql(`INSERT INTO campaign_memberships(campaign_id,account_id,role) VALUES ('${campaign}','${player}','player');`);
+	sql(
+		`INSERT INTO campaign_memberships(campaign_id,account_id,role) VALUES ('${campaign}','${player}','player');`
+	);
 	const headers = { 'x-forwarded-proto': appURL.protocol.slice(0, -1), 'x-forwarded-host': appURL.host };
 	const [dmContext, playerContext] = await Promise.all([
 		browser.newContext({ extraHTTPHeaders: headers }),
