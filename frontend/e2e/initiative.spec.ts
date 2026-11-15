@@ -232,7 +232,9 @@ test('DM starts combat from the selection, rolls, and runs turns', async ({ brow
 	await player.setViewportSize({ width: 1400, height: 860 });
 	await endTurn.click();
 	await expect(playerStrip).not.toContainText('Your turn');
-	await expect(player.getByLabel('Visible tokens').getByText(/Hero at .*current turn/)).toHaveCount(0);
+	await expect(player.getByLabel('Visible tokens').getByText(/Hero at \d+, \d+, current turn/)).toHaveCount(
+		0
+	);
 
 	// Next turns wrap into round 2.
 	for (let i = 0; i < 4 && !(await panel.getByText(/Round 2/).isVisible()); i++) {
