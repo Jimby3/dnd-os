@@ -122,6 +122,8 @@ test('DM and player use the token item menu and multi-select', async ({ browser 
 	await dm.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await openPanel(dm, 'Map');
+	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
+	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	// Players see tokens only in revealed or lit cells. Reveal the whole map.
