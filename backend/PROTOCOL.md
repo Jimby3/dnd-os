@@ -36,7 +36,7 @@ All asset endpoints require a session bearer token. Campaign asset search requir
 
 `GET /api/assets/{asset}/image?campaign={id}` serves a shared image to its owner and to members of its upload campaign. A member of `campaign` also gets a built-in image and any image placed on that campaign's table. A shared asset can be placed only in its upload campaign, or by its owner.
 
-`POST /api/campaigns/{id}/assets` is for the DM only. It accepts multipart fields `file`, `name`, `kind`, and optional `visibility`. Uploads accept PNG, JPEG, and WebP files up to 10 MiB. Visibility is `shared` by default or `private` for an owner-only upload.
+`POST /api/campaigns/{id}/assets` is for the DM only. It accepts multipart fields `file`, `name`, `kind`, and optional `visibility`. Uploads accept PNG, JPEG, and WebP files up to 10 MiB. A `map` upload also accepts a Universal VTT file (`.dd2vtt`, `.uvtt`, up to 25 MiB). The server stores its image, sets `grid_size` to the file's pixels per grid, and stores its walls (2000 at most). The response and the asset list carry `walls`, the wall count. Visibility is `shared` by default or `private` for an owner-only upload.
 
 `GET /api/assets/{asset}/image?campaign={id}` returns an image to a campaign member. The owner can fetch a private image. Campaign members can fetch a private image after its owner places it in the room.
 
@@ -74,7 +74,7 @@ Clients send JSON objects with `type` and `payload` fields:
 | `drawing.remove` | `{id}` | DM, or player with `drawing` for a drawing they own |
 | `drawing.move` | `{id,dx,dy}` | As `drawing.remove`; the moved drawing must stay on the map |
 | `drawing.clear` | `{mine}` | `mine: true` removes the sender's drawings: DM, or player with `drawing`. `mine: false` removes all drawings: DM only. The event adds `owner`, the sender's account |
-| `map.set` | `{url,width,height,grid,feetPerGrid,gridVisible?,snap?,asset_id?}` | DM; with `asset_id`, the server checks the asset and sets `url` |
+| `map.set` | `{url,width,height,grid,feetPerGrid,gridVisible?,snap?,asset_id?,importWalls?}` | DM; with `asset_id`, the server checks the asset, sets `url`, and loads the asset's walls unless `importWalls` is `false` |
 | `map.settings` | `{grid?,gridVisible?,snap?}` | DM; changes current map settings without clearing fog or drawings |
 | `pointer.set` | `{x,y}` | DM or player with `map.pointer`; temporary map coordinates |
 | `pointer.clear` | `{}` | DM or player; clears the sender's pointer |
@@ -144,7 +144,7 @@ A player may change `name` (1 to 100 characters after trimming), `size`, and `co
 
 ## Map measurements
 
-`map.set` requires positive `width`, `height`, `grid`, and `feetPerGrid` values. `feetPerGrid` defaults to 5 when an older saved map omits it.
+`map.set` requires positive `width`, `height`, `grid`, and `feetPerGrid` values. A map asset uploaded from a Universal VTT file (`.dd2vtt`, `.uvtt`) stores its walls, and builtin maps can have walls too. `map.set` with that `asset_id` replaces the room walls with them, IDs `map-0`, `map-1`, and so on, in the same revision. The DM event payload has the map fields plus `walls`. Players get `view.set` with no walls. Walls come only from the asset: a `walls` field in the client payload is ignored. Portals load as plain walls. `feetPerGrid` defaults to 5 when an older saved map omits it.
 
 Maps default `gridVisible` and `snap` to true, including older saved maps. `map.settings` accepts any nonempty subset of `grid`, `gridVisible`, and `snap`. It leaves the image, fog, walls, and drawings in place. Grid spacing defaults to 70 pixels if saved spacing is zero. The grid renders only when `gridVisible` is true.
 

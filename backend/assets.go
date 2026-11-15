@@ -28,7 +28,9 @@ type Asset struct {
 	GridOffsetX int     `json:"grid_offset_x"`
 	GridOffsetY int     `json:"grid_offset_y"`
 	Category    *string `json:"category"`
-	Owner       bool    `json:"-"`
+	// Walls is the count of walls the map loads with (task 382).
+	Walls int  `json:"walls"`
+	Owner bool `json:"-"`
 }
 
 const (
@@ -60,10 +62,10 @@ func thumbURL(a Asset, path string) string {
 // SearchAssets lists the library for the DM of campaignID: builtin assets, the DM's own, and shared ones uploaded in that campaign.
 // Favorites sort first, then names. shortcut: 500 rows at most, add paging when a library grows past it.
 func (s *Store) SearchAssets(ctx context.Context, accountID, campaignID, name, kind string) ([]Asset, error) {
-	rows, err := s.pool.Query(ctx, `SELECT * FROM (SELECT a.id::text,a.name AS name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1) AS fav,COALESCE(a.owner_account_id=$1,false),a.image_path,a.grid_size,a.grid_offset_x,a.grid_offset_y,a.category
+	rows, err := s.pool.Query(ctx, `SELECT * FROM (SELECT a.id::text,a.name AS name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1) AS fav,COALESCE(a.owner_account_id=$1,false),a.image_path,a.grid_size,a.grid_offset_x,a.grid_offset_y,a.category,COALESCE(jsonb_array_length(a.walls),0)
 		FROM assets a WHERE a.deleted_at IS NULL AND (a.visibility='builtin' OR (a.visibility='shared' AND (a.upload_campaign_id=$4::uuid OR a.owner_account_id=$1))) AND ($2='' OR a.name ILIKE '%'||$2||'%') AND ($3='' OR a.kind=$3)
 		UNION ALL
-		SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false),a.image_path,a.grid_size,a.grid_offset_x,a.grid_offset_y,a.category
+		SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false),a.image_path,a.grid_size,a.grid_offset_x,a.grid_offset_y,a.category,COALESCE(jsonb_array_length(a.walls),0)
 		FROM assets a WHERE a.deleted_at IS NULL AND a.visibility='private' AND a.owner_account_id=$1 AND ($2='' OR a.name ILIKE '%'||$2||'%') AND ($3='' OR a.kind=$3)
 		) u ORDER BY fav DESC, lower(name), id LIMIT 500`, accountID, name, kind, campaignID)
 	if err != nil {
@@ -74,7 +76,7 @@ func (s *Store) SearchAssets(ctx context.Context, accountID, campaignID, name, k
 	for rows.Next() {
 		var a Asset
 		var path string
-		if err := rows.Scan(&a.ID, &a.Name, &a.Kind, &a.Visibility, &a.Favorite, &a.Owner, &path, &a.GridSize, &a.GridOffsetX, &a.GridOffsetY, &a.Category); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Kind, &a.Visibility, &a.Favorite, &a.Owner, &path, &a.GridSize, &a.GridOffsetX, &a.GridOffsetY, &a.Category, &a.Walls); err != nil {
 			return nil, err
 		}
 		a.ImageURL = "/api/assets/" + a.ID + "/image"
@@ -130,7 +132,7 @@ func (a *app) uploadAsset(w http.ResponseWriter, r *http.Request, account, campa
 		writeJSON(w, 400, map[string]string{"error": "invalid or oversized upload"})
 		return
 	}
-	file, _, err := r.FormFile("file")
+	file, header, err := r.FormFile("file")
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": "image file is required"})
 		return
@@ -150,6 +152,17 @@ func (a *app) uploadAsset(w http.ResponseWriter, r *http.Request, account, campa
 	if err != nil || !validAssetSize(kind, int64(len(data))) {
 		writeJSON(w, 400, map[string]string{"error": fmt.Sprintf("image must be between 1 byte and %d MiB for kind %s", assetLimit(kind)>>20, kind)})
 		return
+	}
+	var grid *int
+	var walls [][4]float64
+	lower := strings.ToLower(header.Filename)
+	if kind == "map" && (strings.HasSuffix(lower, ".dd2vtt") || strings.HasSuffix(lower, ".uvtt") || strings.HasPrefix(strings.TrimSpace(string(data[:min(len(data), 64)])), "{")) {
+		var g int
+		if data, _, g, walls, err = parseUVTT(data); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		grid = &g
 	}
 	mimeType := http.DetectContentType(data)
 	if mimeType != "image/png" && mimeType != "image/jpeg" && mimeType != "image/webp" {
@@ -187,13 +200,18 @@ func (a *app) uploadAsset(w http.ResponseWriter, r *http.Request, account, campa
 		return
 	}
 	var out Asset
-	err = a.store.pool.QueryRow(r.Context(), `INSERT INTO assets(name,kind,owner_account_id,upload_campaign_id,visibility,image_path,mime_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text,name,kind,visibility`, name, kind, account, campaign, visibility, stored, mimeType).Scan(&out.ID, &out.Name, &out.Kind, &out.Visibility)
+	var wallJSON []byte
+	if walls != nil {
+		wallJSON, _ = json.Marshal(walls)
+	}
+	err = a.store.pool.QueryRow(r.Context(), `INSERT INTO assets(name,kind,owner_account_id,upload_campaign_id,visibility,image_path,mime_type,grid_size,walls) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text,name,kind,visibility,grid_size`, name, kind, account, campaign, visibility, stored, mimeType, grid, wallJSON).Scan(&out.ID, &out.Name, &out.Kind, &out.Visibility, &out.GridSize)
 	if err != nil {
 		_ = os.Remove(stored)
 		writeJSON(w, 500, map[string]string{"error": "could not save asset"})
 		return
 	}
 	out.ImageURL = "/api/assets/" + out.ID + "/image"
+	out.Walls = len(walls)
 	writeJSON(w, 201, out)
 }
 

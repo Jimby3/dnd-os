@@ -91,7 +91,7 @@ type DiceStore interface {
 	SaveDiceRoll(context.Context, string, DiceRoll) (DiceRoll, error)
 }
 type AssetStore interface {
-	ResolveAsset(context.Context, string, string, string) (string, string, error)
+	ResolveAsset(context.Context, string, string, string) (string, string, [][4]float64, error)
 }
 type DiceHistoryStore interface {
 	// LoadDiceHistory returns up to limit rolls older than the roll `before`, newest first.
@@ -816,13 +816,19 @@ func (r *Room) resolveAsset(c *Client, m *Message) (bool, error) {
 		return false, errors.New("asset storage unavailable")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	image, kind, err := assets.ResolveAsset(ctx, r.id, c.Account, id)
+	image, kind, walls, err := assets.ResolveAsset(ctx, r.id, c.Account, id)
 	cancel()
 	if err != nil || want != "" && kind != want || want == "" && kind != "effect" && kind != "prop" {
 		return false, errors.New("asset not allowed here")
 	}
 	if m.Type == "map.set" {
 		p["url"] = image
+		// A map asset brings its walls. They come only from the asset, never from the client.
+		if p["importWalls"] != false {
+			for i, w := range walls {
+				m.Walls = append(m.Walls, Wall{ID: "map-" + strconv.Itoa(i), X1: w[0], Y1: w[1], X2: w[2], Y2: w[3]})
+			}
+		}
 	} else {
 		p["image"] = image
 	}

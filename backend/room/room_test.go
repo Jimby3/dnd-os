@@ -160,12 +160,15 @@ func (m *diceMemoryStore) SaveDiceRoll(_ context.Context, _ string, roll DiceRol
 	return roll, nil
 }
 
-func (m *memoryStore) ResolveAsset(_ context.Context, _, _, id string) (string, string, error) {
-	kinds := map[string]string{"prop": "prop", "map": "map", "token": "token"}
+func (m *memoryStore) ResolveAsset(_ context.Context, _, _, id string) (string, string, [][4]float64, error) {
+	kinds := map[string]string{"prop": "prop", "map": "map", "token": "token", "walled": "map"}
 	if kinds[id] == "" {
-		return "", "", errors.New("missing")
+		return "", "", nil, errors.New("missing")
 	}
-	return "/img/" + id, kinds[id], nil
+	if id == "walled" {
+		return "/img/" + id, "map", [][4]float64{{100, 0, 100, 200}, {0, 100, 50, 100}}, nil
+	}
+	return "/img/" + id, kinds[id], nil, nil
 }
 
 func (m *memoryStore) SaveRoom(_ context.Context, _ string, s State) error {
@@ -1426,5 +1429,62 @@ func TestMessageRateLimit(t *testing.T) {
 	case <-dm.Done:
 		t.Fatal("rate limited client was disconnected")
 	default:
+	}
+}
+
+func TestMapSetLoadsAssetWallsForDMOnly(t *testing.T) {
+	r, clients := startTestRoom(t, 2)
+	dm, player := clients[0], clients[1]
+	event := func(c *Client) (string, string) {
+		t.Helper()
+		for {
+			select {
+			case b := <-c.Send:
+				var e struct {
+					Type   string `json:"type"`
+					Change struct {
+						Type string `json:"type"`
+					} `json:"change"`
+				}
+				_ = json.Unmarshal(b, &e)
+				if e.Type == "event" {
+					return e.Change.Type, string(b)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("no event")
+			}
+		}
+	}
+	walls := func() []Wall {
+		r.Submit(dm, Message{Type: "sync", Payload: json.RawMessage(`{}`)})
+		got := expectMessage(t, dm, "snapshot")
+		b, _ := json.Marshal(got["state"].(map[string]any)["walls"])
+		var w []Wall
+		_ = json.Unmarshal(b, &w)
+		return w
+	}
+	// A client walls field is ignored. Only the asset brings walls.
+	r.Submit(dm, Message{Type: "map.set", Payload: json.RawMessage(`{"asset_id":"walled","width":200,"height":200,"grid":10,"walls":[{"id":"x","x1":0,"y1":0,"x2":1,"y2":1}]}`)})
+	if typ, b := event(dm); typ != "map.set" || !strings.Contains(b, `"walls":[{"id":"map-0","x1":100,"y1":0,"x2":100,"y2":200}`) {
+		t.Fatalf("DM event lacks the asset walls: %s %s", typ, b)
+	}
+	if typ, b := event(player); typ != "view.set" || strings.Contains(b, "walls") {
+		t.Fatalf("walls reached the player: %s %s", typ, b)
+	}
+	if w := walls(); len(w) != 2 || w[1] != (Wall{ID: "map-1", X1: 0, Y1: 100, X2: 50, Y2: 100}) {
+		t.Fatalf("room walls = %+v", w)
+	}
+	r.Submit(dm, Message{Type: "map.set", Payload: json.RawMessage(`{"asset_id":"walled","width":200,"height":200,"grid":10,"importWalls":false}`)})
+	event(dm)
+	if w := walls(); len(w) != 0 {
+		t.Fatalf("importWalls false loaded walls: %+v", w)
+	}
+	r.Submit(dm, Message{Type: "map.set", Payload: json.RawMessage(`{"url":"/m.png","width":200,"height":200,"grid":10,"walls":[{"id":"x","x1":0,"y1":0,"x2":1,"y2":1}]}`)})
+	event(dm)
+	if w := walls(); len(w) != 0 {
+		t.Fatalf("client walls loaded: %+v", w)
+	}
+	for _, c := range clients {
+		r.Leave(c)
 	}
 }

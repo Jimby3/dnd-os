@@ -349,15 +349,18 @@ export function applyEvent(state: State, event: Event): boolean {
 		case 'drawing.clear':
 			state.drawings = p.mine ? state.drawings.filter((d) => d.owner !== p.owner) : [];
 			break;
-		case 'map.set':
-			state.map = mapDefaults(p);
+		case 'map.set': {
+			// A map asset brings its walls (task 382).
+			const { walls, ...map } = p;
+			state.map = mapDefaults(map);
 			state.drawings = [];
-			state.walls = [];
+			state.walls = walls ?? [];
 			state.exploration = [];
 			state.visibility = [];
 			state.measurements = [];
 			state.pointers = [];
 			break;
+		}
 		case 'map.settings':
 			state.map = mapDefaults(p);
 			break;
