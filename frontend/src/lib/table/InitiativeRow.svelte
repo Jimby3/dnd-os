@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ArrowDown, ArrowUp, LocateFixed, X } from '@lucide/svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import type { CombatEntry, Token } from './state';
 	let {
@@ -100,14 +101,14 @@
 				variant="secondary"
 				size="sm"
 				aria-label="Locate {entry.name}"
-				onclick={() => locate(linkedToken!)}>⌖</Button
+				onclick={() => locate(linkedToken!)}><LocateFixed aria-hidden="true" /></Button
 			>{/if}
 	</div>
 	{#if entry.conditions.length}<div class="chips">
 			{#each entry.conditions as condition, i (i)}<span class="chip"
 					>{condition.label}{condition.rounds > 0 ? ` · ${condition.rounds}` : ''}{#if editable}<button
 							aria-label="Remove {condition.label} from {entry.name}"
-							onclick={() => removeCondition(i)}>×</button
+							onclick={() => removeCondition(i)}><X aria-hidden="true" /></button
 						>{/if}</span
 				>{/each}
 		</div>{/if}
@@ -141,12 +142,14 @@
 						variant="secondary"
 						disabled={index === 0 || entries[index - 1].init !== entry.init}
 						aria-label="Move {entry.name} up"
-						onclick={() => send('combat.move', { id: entry.id, dir: -1 })}>↑</Button
+						onclick={() => send('combat.move', { id: entry.id, dir: -1 })}
+						><ArrowUp aria-hidden="true" /></Button
 					><Button
 						variant="secondary"
 						disabled={index === entries.length - 1 || entries[index + 1].init !== entry.init}
 						aria-label="Move {entry.name} down"
-						onclick={() => send('combat.move', { id: entry.id, dir: 1 })}>↓</Button
+						onclick={() => send('combat.move', { id: entry.id, dir: 1 })}
+						><ArrowDown aria-hidden="true" /></Button
 					>
 				</div>
 			{/if}
@@ -186,8 +189,8 @@
 <style>
 	li {
 		list-style: none;
-		margin: 0.45rem 0;
-		padding: 0.55rem;
+		margin: var(--space-2) 0;
+		padding: var(--space-2);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-md);
 		background: var(--surface);
@@ -201,7 +204,7 @@
 	.confirm {
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--space-2);
 		flex-wrap: wrap;
 	}
 	.row input {
@@ -209,11 +212,11 @@
 	}
 	.expand {
 		flex: 1;
-		text-align: left;
+		text-align: start;
 		background: transparent;
 		color: var(--ink);
 		border-color: transparent;
-		padding: 0.3rem;
+		padding: var(--space-1);
 	}
 	.init {
 		min-width: 2rem;
@@ -222,30 +225,44 @@
 	.chip {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.2rem;
-		border-radius: 999px;
-		padding: 0.1rem 0.5rem;
+		gap: var(--space-1);
+		border-radius: var(--radius-pill);
+		padding: 0 var(--space-2);
 		background: var(--control);
-		font-size: 0.85em;
+		font-size: var(--text-xs);
 	}
 	.chip button {
-		min-height: 1.2rem;
-		padding: 0 0.2rem;
+		display: grid;
+		place-items: center;
+		min-height: 1.25rem;
+		padding: 0;
 		background: transparent;
 		color: var(--ink);
 		border: 0;
 	}
+	.row :global(svg) {
+		width: 1rem;
+		height: 1rem;
+	}
+	.chip :global(svg) {
+		width: 0.875rem;
+		height: 0.875rem;
+	}
+	.actions :global(svg) {
+		width: 1.25rem;
+		height: 1.25rem;
+	}
 	.chips {
-		margin-top: 0.35rem;
+		margin-top: var(--space-2);
 	}
 	section {
 		display: grid;
-		gap: 0.55rem;
-		padding-top: 0.65rem;
+		gap: var(--space-2);
+		padding-top: var(--space-3);
 	}
 	.condition-grid {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.3rem;
+		gap: var(--space-1);
 	}
 </style>

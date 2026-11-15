@@ -37,8 +37,8 @@ Measured text contrast (WCAG): `--ink` 15.8:1 on `--bg` and 12.4:1 on `--control
 - Use the spacing, type, radius, shadow, motion, and z-index tokens before adding local values.
 - Spacing is a 4px grid: `--space-1` 0.25rem, `--space-2` 0.5rem, `--space-3` 1rem, `--space-4` 1.5rem, `--space-5` 2rem, `--space-6` 3rem.
 - Sizes: `--page-width` (68rem) for account pages, `--panel-width` (28rem) for public forms, `--control-height-sm` (2rem) for small buttons. `--radius-round` (50%) for circles.
-- `--glow` is a known shortcut used only by the dice crit banner. Remove it when the table pass replaces that banner style.
 - Browser surfaces follow the theme: `accent-color`, `caret-color`, and `scrollbar-color` are set on the root.
+- `.sr-only` in `app.css` hides text visually and keeps it for screen readers. Do not copy it into a component.
 - The `--table-*` and `--surface-table*` tokens alias the shared tokens for the table components. `--table-panel` is `--surface` at 90% opacity, and `--table-blur` blurs the map under it.
 - The Pixi canvas and dice scene read their colors from these tokens through `getComputedStyle` (see `MapCanvas.svelte`).
 

@@ -313,7 +313,8 @@
 		text.position.set(-w / 2 + 6, 2);
 		cond.position.set(-w / 2 + 6 + text.width + 6, 2);
 		tag.scale.set(scale);
-		tag.position.set(0, (cell / 2) * 0.92);
+		// The tag sits on the bottom edge of its own cell, so the token below never covers it.
+		tag.position.set(0, cell / 2 - h * scale);
 	}
 	// The topmost visible token under a world point.
 	function tokenAt(p: { x: number; y: number }) {
@@ -1220,16 +1221,5 @@
 	}
 	.grabbing :global(canvas) {
 		cursor: grabbing !important;
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
 	}
 </style>

@@ -506,8 +506,10 @@
 		border-radius: var(--radius-md);
 		color: var(--table-ink);
 	}
-	.view button:hover {
-		background: var(--table-control);
+	@media (hover: hover) {
+		.view button:hover {
+			background: var(--table-control);
+		}
 	}
 	.rail-row {
 		display: flex;
@@ -540,7 +542,6 @@
 		border: 1px solid var(--surface-table-line);
 		border-radius: var(--radius-lg);
 		background: var(--table-panel);
-		backdrop-filter: var(--table-blur);
 		color: var(--table-ink);
 		text-align: center;
 	}
@@ -554,20 +555,11 @@
 		border-radius: var(--radius-md);
 		background: var(--table-accent);
 		color: var(--table-on-accent);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
-	.empty button:hover {
-		background: var(--table-accent-bright);
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
+	@media (hover: hover) {
+		.empty button:hover {
+			background: var(--table-accent-bright);
+		}
 	}
 </style>

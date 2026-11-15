@@ -289,7 +289,7 @@
 		padding: var(--space-1) var(--space-2);
 		color: var(--table-ink-muted);
 		font-size: var(--text-xs);
-		font-weight: 600;
+		font-weight: var(--weight-bold);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -318,13 +318,17 @@
 		margin-inline-start: auto;
 		color: var(--table-ink-muted);
 	}
-	button:hover,
 	button:focus-visible {
 		background: var(--table-control);
 	}
+	@media (hover: hover) {
+		button:hover {
+			background: var(--table-control);
+		}
+	}
 	.back {
 		color: var(--table-ink-muted);
-		font-weight: 600;
+		font-weight: var(--weight-bold);
 	}
 	.tick {
 		display: grid;
@@ -374,19 +378,28 @@
 		padding: 0 var(--space-3);
 		background: var(--table-control);
 	}
-	.row button:hover {
-		background: var(--table-control-active);
+	@media (hover: hover) {
+		.row button:hover {
+			background: var(--table-control-active);
+		}
 	}
 	.row .primary {
 		background: var(--table-accent);
 		color: var(--table-on-accent);
-		font-weight: 600;
+		font-weight: var(--weight-bold);
 	}
-	.row .primary:hover {
-		background: var(--table-accent-bright);
+	@media (hover: hover) {
+		.row .primary:hover {
+			background: var(--table-accent-bright);
+		}
 	}
 	.row .danger-fill {
 		background: var(--table-danger);
+	}
+	@media (hover: hover) {
+		.row .danger-fill:hover {
+			background: var(--danger-hover);
+		}
 	}
 	.ask {
 		max-width: 16rem;

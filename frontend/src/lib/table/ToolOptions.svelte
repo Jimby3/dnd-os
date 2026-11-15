@@ -173,8 +173,10 @@
 		border-radius: var(--radius-md);
 		color: var(--table-ink);
 	}
-	button:hover {
-		background: var(--table-control);
+	@media (hover: hover) {
+		button:hover {
+			background: var(--table-control);
+		}
 	}
 	button[aria-pressed='true'],
 	button[aria-expanded='true'] {
@@ -186,7 +188,7 @@
 		min-height: 1.75rem;
 		padding: 0;
 		border: 2px solid var(--surface-table-line);
-		border-radius: 50%;
+		border-radius: var(--radius-round);
 	}
 	.swatch[aria-pressed='true'] {
 		outline: 2px solid var(--table-accent-bright);
@@ -196,9 +198,10 @@
 		background: var(--table-danger);
 		color: var(--table-on-accent);
 	}
-	.danger:hover {
-		background: var(--table-danger);
-		filter: brightness(1.15);
+	@media (hover: hover) {
+		.danger:hover {
+			background: var(--danger-hover);
+		}
 	}
 	.hint {
 		padding: 0 var(--space-2);

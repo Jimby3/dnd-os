@@ -165,7 +165,7 @@
 		overflow: hidden;
 		max-width: 10rem;
 		padding-inline: var(--space-2) var(--space-1);
-		font: 500 var(--text-sm) / 1.2 var(--font);
+		font: var(--weight-medium) var(--text-sm) / 1.2 var(--font);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -189,8 +189,10 @@
 		color: var(--table-ink);
 		cursor: pointer;
 	}
-	button:hover {
-		background: var(--table-control);
+	@media (hover: hover) {
+		button:hover {
+			background: var(--table-control);
+		}
 	}
 	button[aria-pressed='true'] {
 		background: var(--table-control-active);

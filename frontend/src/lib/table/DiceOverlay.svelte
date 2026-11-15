@@ -151,7 +151,7 @@
 	.who {
 		grid-area: who;
 		overflow: hidden;
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -184,19 +184,18 @@
 	.total {
 		grid-area: total;
 		min-width: 1.6em;
-		font: 600 var(--text-2xl) / 1.1 var(--font);
+		font: var(--weight-bold) var(--text-2xl) / 1.1 var(--font);
 		font-variant-numeric: tabular-nums;
 		text-align: center;
 	}
 	.tag {
 		grid-area: tag;
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: var(--weight-bold);
 	}
 	.crit {
 		border-style: double;
 		border-color: var(--accent);
-		box-shadow: var(--glow);
 	}
 	.crit .total {
 		color: var(--accent);
@@ -220,20 +219,9 @@
 		}
 		@keyframes drop {
 			from {
-				transform: translateY(-16px);
+				transform: translateY(calc(-1 * var(--space-3)));
 				opacity: 0;
 			}
 		}
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
 	}
 </style>
