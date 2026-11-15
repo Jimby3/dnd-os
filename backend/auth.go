@@ -8,13 +8,21 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 )
 
 var ErrUnauthorized = errors.New("unauthorized")
 var ErrNotFound = errors.New("not found")
 var ErrForbidden = errors.New("forbidden")
+var ErrCampaignLimit = errors.New("campaign limit reached")
+var ErrInvalidName = errors.New("invalid campaign name")
+
+const maxOwnedCampaigns = 10
+const maxCampaignName = 80
+
 var ErrAlreadyMember = errors.New("already a campaign member")
 
 func token() (string, []byte, error) {
@@ -279,13 +287,48 @@ func (s *Store) CreateOwner(ctx context.Context, email, name, password, campaign
 	if err != nil {
 		return Account{}, Campaign{}, err
 	}
-	var campaign Campaign
-	err = tx.QueryRow(ctx, `INSERT INTO campaigns(name,owner_account_id) VALUES($1,$2) RETURNING id,name,owner_account_id,created_at`, strings.TrimSpace(campaignName), account.ID).Scan(&campaign.ID, &campaign.Name, &campaign.OwnerAccountID, &campaign.CreatedAt)
+	campaign, err := createOwnedCampaign(ctx, tx, account.ID, campaignName)
 	if err != nil {
 		return Account{}, Campaign{}, err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO campaign_memberships(campaign_id,account_id,role) VALUES($1,$2,'dm')`, campaign.ID, account.ID); err != nil {
-		return Account{}, Campaign{}, err
-	}
 	return account, campaign, tx.Commit(ctx)
+}
+
+// CreateOwnedCampaign makes a campaign owned by the account, which becomes its DM.
+func (s *Store) CreateOwnedCampaign(ctx context.Context, accountID, name string) (Campaign, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Campaign{}, err
+	}
+	defer tx.Rollback(ctx)
+	campaign, err := createOwnedCampaign(ctx, tx, accountID, name)
+	if err != nil {
+		return Campaign{}, err
+	}
+	return campaign, tx.Commit(ctx)
+}
+
+func createOwnedCampaign(ctx context.Context, tx pgx.Tx, accountID, name string) (Campaign, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > maxCampaignName {
+		return Campaign{}, ErrInvalidName
+	}
+	// The row lock serializes concurrent creates, so the count below cannot go stale.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM accounts WHERE id=$1 FOR UPDATE`, accountID); err != nil {
+		return Campaign{}, err
+	}
+	var owned int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM campaigns WHERE owner_account_id=$1`, accountID).Scan(&owned); err != nil {
+		return Campaign{}, err
+	}
+	if owned >= maxOwnedCampaigns {
+		return Campaign{}, ErrCampaignLimit
+	}
+	var campaign Campaign
+	err := tx.QueryRow(ctx, `INSERT INTO campaigns(name,owner_account_id) VALUES($1,$2) RETURNING id,name,owner_account_id,created_at`, name, accountID).Scan(&campaign.ID, &campaign.Name, &campaign.OwnerAccountID, &campaign.CreatedAt)
+	if err != nil {
+		return Campaign{}, err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO campaign_memberships(campaign_id,account_id,role) VALUES($1,$2,'dm')`, campaign.ID, accountID)
+	return campaign, err
 }
