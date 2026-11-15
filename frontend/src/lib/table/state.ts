@@ -414,3 +414,15 @@ export const newToken = (request: TokenRequest, x: number, y: number, free = fal
 	visionRadius: 0,
 	auras: []
 });
+
+// rowRuns merges cells that touch along a row into runs, so the fog draws one rectangle per run.
+export function rowRuns(cells: Cell[]) {
+	const sorted = cells.map(({ x, y }) => ({ x, y })).sort((a, b) => a.y - b.y || a.x - b.x);
+	const runs: { x: number; y: number; w: number }[] = [];
+	for (const { x, y } of sorted) {
+		const last = runs.at(-1);
+		if (last && last.y === y && last.x + last.w === x) last.w++;
+		else runs.push({ x, y, w: 1 });
+	}
+	return runs;
+}

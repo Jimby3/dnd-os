@@ -19,7 +19,7 @@
 <style>
 	.field {
 		display: grid;
-		gap: 0.35rem;
+		gap: var(--space-1);
 	}
 	.field-help {
 		color: var(--ink-muted);

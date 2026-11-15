@@ -20,7 +20,13 @@ type Asset struct {
 	ImageURL   string `json:"image_url"`
 	Favorite   bool   `json:"favorite"`
 	CanDelete  bool   `json:"can_delete"`
-	Owner      bool   `json:"-"`
+	// ThumbURL is a small preview. Builtin art has a static file, so it skips the image redirect.
+	ThumbURL    string  `json:"thumb_url"`
+	GridSize    *int    `json:"grid_size"`
+	GridOffsetX int     `json:"grid_offset_x"`
+	GridOffsetY int     `json:"grid_offset_y"`
+	Category    *string `json:"category"`
+	Owner       bool    `json:"-"`
 }
 
 const (
@@ -38,12 +44,23 @@ func assetLimit(kind string) int64 {
 
 func validAssetSize(kind string, size int64) bool { return size > 0 && size <= assetLimit(kind) }
 
+// thumbURL returns the static preview of a builtin asset, or the image URL. Builtin maps have a `.thumb.webp` file beside the image.
+func thumbURL(a Asset, path string) string {
+	if a.Visibility != "builtin" || !strings.HasPrefix(path, "/") {
+		return a.ImageURL
+	}
+	if a.Kind == "map" {
+		return strings.TrimSuffix(path, ".webp") + ".thumb.webp"
+	}
+	return path
+}
+
 // SearchAssets lists the library for the DM of campaignID: builtin assets, the DM's own, and shared ones uploaded in that campaign.
 func (s *Store) SearchAssets(ctx context.Context, accountID, campaignID, name, kind string) ([]Asset, error) {
-	rows, err := s.pool.Query(ctx, `SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false)
+	rows, err := s.pool.Query(ctx, `SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false),a.image_path,a.grid_size,a.grid_offset_x,a.grid_offset_y,a.category
 		FROM assets a WHERE a.deleted_at IS NULL AND (a.visibility='builtin' OR (a.visibility='shared' AND (a.upload_campaign_id=$4::uuid OR a.owner_account_id=$1))) AND ($2='' OR a.name ILIKE '%'||$2||'%') AND ($3='' OR a.kind=$3)
 		UNION ALL
-		SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false)
+		SELECT a.id::text,a.name,a.kind,a.visibility,EXISTS(SELECT 1 FROM asset_favorites f WHERE f.asset_id=a.id AND f.account_id=$1),COALESCE(a.owner_account_id=$1,false),a.image_path,a.grid_size,a.grid_offset_x,a.grid_offset_y,a.category
 		FROM assets a WHERE a.deleted_at IS NULL AND a.visibility='private' AND a.owner_account_id=$1 AND ($2='' OR a.name ILIKE '%'||$2||'%') AND ($3='' OR a.kind=$3)
 		ORDER BY 2`, accountID, name, kind, campaignID)
 	if err != nil {
@@ -53,10 +70,15 @@ func (s *Store) SearchAssets(ctx context.Context, accountID, campaignID, name, k
 	items := []Asset{}
 	for rows.Next() {
 		var a Asset
-		if err := rows.Scan(&a.ID, &a.Name, &a.Kind, &a.Visibility, &a.Favorite, &a.Owner); err != nil {
+		var path string
+		if err := rows.Scan(&a.ID, &a.Name, &a.Kind, &a.Visibility, &a.Favorite, &a.Owner, &path, &a.GridSize, &a.GridOffsetX, &a.GridOffsetY, &a.Category); err != nil {
 			return nil, err
 		}
 		a.ImageURL = "/api/assets/" + a.ID + "/image"
+		if a.Visibility == "builtin" && strings.HasPrefix(path, "/") {
+			a.ImageURL = path
+		}
+		a.ThumbURL = thumbURL(a, path)
 		a.CanDelete = a.Visibility != "builtin" && (a.Owner || a.Visibility == "shared")
 		items = append(items, a)
 	}

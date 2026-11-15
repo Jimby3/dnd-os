@@ -6,7 +6,9 @@ The whole app uses one dark theme: login, invite, campaigns, character sheets, f
 
 - One dark theme. There is no light theme and no theme toggle.
 - No fantasy trim: no parchment, paper texture, serif type, gold, tan, or ornament.
-- Large radius on panels and controls, and a soft shadow.
+- Large radius on panels and controls.
+- Elevation: account pages are flat (cards have a border, no shadow). Table chrome over the map uses `--shadow`. Menus and dialogs use `--shadow-modal`. Blur only panels that float over the map.
+- Ration the accent. Use it for the primary action, the selection, and live state only. One primary button per form.
 - Compact density. Icon buttons are about 40px, with a 44px touch target on phones.
 - Motion is 120 to 180ms fades and color changes (`--motion`). `prefers-reduced-motion` turns it off.
 
@@ -25,7 +27,7 @@ The whole app uses one dark theme: login, invite, campaigns, character sheets, f
 | `--ink-muted` | `#aaa5c6` | Secondary text |
 | `--accent`, `--accent-hover` | `#a996ff`, `#c0b2ff` | Primary actions, selection, active tool, focus ring |
 | `--on-accent` | `#14121f` | Text on accent and danger fills |
-| `--danger` | `#ff8b8e` | Errors and destructive actions only |
+| `--danger`, `--danger-hover` | `#ff8b8e`, `#ffa8aa` | Errors and destructive actions only |
 | `--success`, `--warning` | `#7ed6a5`, `#f0c36a` | Status |
 
 Measured text contrast (WCAG): `--ink` 15.8:1 on `--bg` and 12.4:1 on `--control`. `--ink-muted` 7.8:1 on `--bg` and 4.9:1 on `--control-active`. `--accent` 7.5:1 on `--bg`. `--on-accent` 7.5:1 on `--accent` and 8.2:1 on `--danger`. Keep new pairs at 4.5:1 or more for text.
@@ -33,6 +35,10 @@ Measured text contrast (WCAG): `--ink` 15.8:1 on `--bg` and 12.4:1 on `--control
 - Primary buttons fill with `--accent`. Secondary buttons are tonal (`--control`). Ghost and icon buttons are transparent until hover. Do not outline a button in a color.
 - The focus ring is `--focus`: a `--bg` gap, then an `--accent-hover` ring.
 - Use the spacing, type, radius, shadow, motion, and z-index tokens before adding local values.
+- Spacing is a 4px grid: `--space-1` 0.25rem, `--space-2` 0.5rem, `--space-3` 1rem, `--space-4` 1.5rem, `--space-5` 2rem, `--space-6` 3rem.
+- Sizes: `--page-width` (68rem) for account pages, `--panel-width` (28rem) for public forms, `--control-height-sm` (2rem) for small buttons. `--radius-round` (50%) for circles.
+- `--glow` is a known shortcut used only by the dice crit banner. Remove it when the table pass replaces that banner style.
+- Browser surfaces follow the theme: `accent-color`, `caret-color`, and `scrollbar-color` are set on the root.
 - The `--table-*` and `--surface-table*` tokens alias the shared tokens for the table components. `--table-panel` is `--surface` at 90% opacity, and `--table-blur` blurs the map under it.
 - The Pixi canvas and dice scene read their colors from these tokens through `getComputedStyle` (see `MapCanvas.svelte`).
 
@@ -40,7 +46,7 @@ Measured text contrast (WCAG): `--ink` 15.8:1 on `--bg` and 12.4:1 on `--control
 
 Use Figtree for all text. It is self-hosted through `@fontsource-variable/figtree`, so the app makes no font CDN request. `--font` holds the stack.
 
-- Regular (400) for body text. Medium (`--weight-medium`, 500) for labels, buttons, and headings. Use 600 only for large numbers such as a dice total.
+- Regular (400) for body text. Medium (`--weight-medium`, 500) for labels, buttons, and headings. Use `--weight-bold` (600) only for large numbers such as a dice total.
 - Use the `--text-*` scale. Headings are sentence case. Do not use all-caps headings or labels.
 - Token name labels on the canvas also use `--font`.
 
@@ -63,7 +69,7 @@ Do not add a component for a one-off layout. Add a shared component when another
 
 Signed-in account pages use a slim top bar with the dnd-os home link and a native details menu for the account actions. Show breadcrumbs below the bar. Keep `/login`, `/invite/*`, and `/campaigns/*/table` outside this shell.
 
-Use one main heading per page. Group related content with clear section headings. On phone screens, stack columns and controls. Keep tap targets at least 44px high.
+Use one main heading per page. Do not put an eyebrow line above a heading. The breadcrumb is a trail of `{ href, label }` items from the root layout. Hide it on the home page. Group related content with clear section headings. On phone screens, stack columns and controls. Keep tap targets at least 44px high.
 
 ## Forms and accessibility
 
@@ -71,7 +77,10 @@ Use one main heading per page. Group related content with clear section headings
 - Keep each input's label and autocomplete value.
 - Show errors beside fields when the field is known. Also show a summary alert.
 - Focus the first invalid input after an enhanced form response.
-- Disable submit controls during a request and show a working label.
+- Disable submit controls during a request and show a working label, such as "Logging in…".
+- Submit buttons keep their natural width and align to the start of the form. Do not stretch a button to the form width on desktop.
+- Body links are `--ink` with a `--line-strong` underline. Hover turns the underline to `--accent`.
+- Hover styles go inside `@media (hover: hover)`. Press feedback (`scale: 0.96`) goes inside `prefers-reduced-motion: no-preference`.
 - Use native links, buttons, forms, details, and select controls.
 - Preserve visible keyboard focus. Do not rely on color alone to communicate status.
 - Check pages with axe-core and review desktop and phone screenshots.

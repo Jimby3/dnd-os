@@ -10,7 +10,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (response.ok) event.locals.user = data;
 		else event.cookies.delete('session', { path: '/' });
 	}
-	const isPublic = event.url.pathname === '/login' || event.url.pathname.startsWith('/invite/');
+	const isPublic =
+		event.url.pathname === '/login' ||
+		event.url.pathname === '/credits' ||
+		event.url.pathname.startsWith('/invite/');
 	if (!event.locals.user && !isPublic) redirect(303, '/login');
 	if (event.locals.user && event.url.pathname === '/login') redirect(303, '/');
 	return resolve(event);

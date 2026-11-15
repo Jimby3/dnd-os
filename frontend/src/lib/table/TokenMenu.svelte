@@ -1,19 +1,26 @@
 <script lang="ts">
+	import { builtin, loadBuiltin } from './builtin.svelte';
 	import type { State } from './state';
 
 	type Token = State['tokens'][string];
 	let {
+		campaign,
 		token,
 		members,
 		send,
 		close
 	}: {
+		campaign: string;
 		token: Token;
 		members: { account_id: string; display_name: string; role: string }[];
 		send: (type: string, payload: unknown) => void;
 		close: () => void;
 	} = $props();
 	let rename = $state('');
+	let picking = $state(false);
+	$effect(() => {
+		if (picking) void loadBuiltin(campaign);
+	});
 	// Edits stay local until sent. A server update resets them.
 	let hp = $derived(token.currentHp ?? 0);
 	let maxHp = $derived(token.maxHp ?? 0);
@@ -124,14 +131,17 @@
 				auras: [...(token.auras ?? []), { radius: 5, color: '#ffcc66' }]
 			})}>Add aura</button
 	>
-	<button
-		onclick={() => {
-			send('token.update', {
-				id: token.id,
-				image: `/tokens/${token.image?.split('/').at(-1) === 'knight.svg' ? 'ranger' : token.image?.split('/').at(-1) === 'ranger.svg' ? 'mage' : 'knight'}.svg`
-			});
-		}}>Change image</button
-	><button
+	<button aria-expanded={picking} onclick={() => (picking = !picking)}>Change image</button>
+	{#if picking}<ul class="images" aria-label="Token images">
+			{#each builtin.tokens as item (item.id)}<li>
+					<button
+						aria-label="Use {item.name} image"
+						aria-pressed={token.image === item.thumb_url}
+						onclick={() => send('token.update', { id: token.id, image: item.thumb_url })}
+						><img src={item.thumb_url} alt="" /></button
+					>
+				</li>{/each}
+		</ul>{/if}<button
 		onclick={() => {
 			send('token.update', { id: token.id, hidden: !token.hidden });
 		}}>{token.hidden ? 'Show token' : 'Hide token'}</button
@@ -186,6 +196,25 @@
 	}
 	.token-menu button {
 		cursor: pointer;
+	}
+	.images {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(var(--table-control-size), 1fr));
+		gap: var(--space-1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.images button {
+		inline-size: 100%;
+		padding: var(--space-1);
+	}
+	.images button[aria-pressed='true'] {
+		outline: 2px solid var(--table-accent);
+	}
+	.images img {
+		inline-size: 100%;
+		block-size: auto;
 	}
 	.token-menu button:hover {
 		background: var(--table-control-active);
