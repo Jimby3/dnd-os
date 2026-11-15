@@ -13,8 +13,8 @@
 		<div>
 			<h1>{data.sheet.data.name}</h1>
 			<p class="muted">
-				Level {data.sheet.data.level}. Proficiency bonus +{data.sheet.modifiers.proficiency}. Revision
-				{data.sheet.revision}.{#if data.sheet.archived_at}
+				Level {data.sheet.data.level}. Proficiency bonus +{data.sheet.modifiers
+					.proficiency}.{#if data.sheet.archived_at}
 					Archived.{/if}
 			</p>
 		</div>
