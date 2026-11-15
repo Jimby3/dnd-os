@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel } from './panels';
+import { openPanel, mapURL } from './panels';
 
 const email = `task331-${randomUUID()}@example.invalid`;
 const playerEmail = `task331-player-${randomUUID()}@example.invalid`;
@@ -162,7 +162,7 @@ test('DM sizes by handle, snaps fog and walls, and chains and deletes walls', as
 	await dm.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await openPanel(dm, 'Map');
-	await dm.getByLabel('Map URL').fill('/maps/ashen-keep.svg');
+	await (await mapURL(dm)).fill('/maps/ashen-keep.svg');
 	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();

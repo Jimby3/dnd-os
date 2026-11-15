@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel, openSide } from './panels';
+import { openPanel, openSide, mapURL } from './panels';
 
 const dmEmail = `task393-${randomUUID()}@example.invalid`;
 const playerEmail = `task393-player-${randomUUID()}@example.invalid`;
@@ -95,7 +95,7 @@ test('tool bar splits DM and player tools, keys switch tools, and undo restores 
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await expect(player.getByText('Connected')).toBeVisible();
 	await openPanel(dm, 'Map');
-	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
+	await (await mapURL(dm)).fill('/maps/frost-cavern.svg');
 	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();

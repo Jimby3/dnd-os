@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel } from './panels';
+import { openPanel, mapURL } from './panels';
 
 const dmEmail = `task401-${randomUUID()}@example.invalid`;
 const playerEmail = `task401-player-${randomUUID()}@example.invalid`;
@@ -70,7 +70,7 @@ test('map toasts wait for the server, and a measurement in a partial edge cell w
 	await dm.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await openPanel(dm, 'Map');
-	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
+	await (await mapURL(dm)).fill('/maps/frost-cavern.svg');
 	// 1400 is not a multiple of 80, so the right edge is a partial cell.
 	await dm.getByLabel('Grid size').fill('80');
 	await dm.getByRole('button', { name: 'Apply map' }).click();

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel } from './panels';
+import { openPanel, mapURL } from './panels';
 
 const dmEmail = `task322-${randomUUID()}@example.invalid`;
 const playerEmail = `task322-player-${randomUUID()}@example.invalid`;
@@ -94,7 +94,7 @@ test('DM and player share live pointers and permissions can disable player point
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await expect(player.getByText('Connected')).toBeVisible();
 	await openPanel(dm, 'Map');
-	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
+	await (await mapURL(dm)).fill('/maps/frost-cavern.svg');
 	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();

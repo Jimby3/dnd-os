@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel } from './panels';
+import { openPanel, mapURL } from './panels';
 
 // Task 469: start combat from the selection, server-rolled initiative, the turn strip.
 const email = `task469-${randomUUID()}@example.invalid`;
@@ -144,7 +144,7 @@ test('DM starts combat from the selection, rolls, and runs turns', async ({ brow
 	await dm.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await openPanel(dm, 'Map');
-	await dm.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
+	await (await mapURL(dm)).fill('/maps/frost-cavern.svg');
 	await expect(dm.getByLabel('Map URL')).toHaveValue('/maps/frost-cavern.svg');
 	await dm.getByLabel('Grid size').fill('70');
 	await expect(dm.getByLabel('Grid size')).toHaveValue('70');

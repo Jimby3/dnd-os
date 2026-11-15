@@ -6,6 +6,7 @@ export type LibraryAsset = {
 	image_url: string;
 	favorite: boolean;
 	can_delete: boolean;
+	can_rename: boolean;
 	thumb_url: string;
 	grid_size: number | null;
 	grid_offset_x: number;
@@ -28,5 +29,14 @@ export function filterAssets(assets: LibraryAsset[], name: string, kind: string,
 			asset.name.toLocaleLowerCase().includes(query) &&
 			(!kind || asset.kind === kind) &&
 			(!favoritesOnly || asset.favorite)
+	);
+}
+
+/** Favorites first, then by name. The same order as the server. */
+export function sortAssets(assets: LibraryAsset[]) {
+	return assets.toSorted(
+		(a, b) =>
+			Number(b.favorite) - Number(a.favorite) ||
+			a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 	);
 }

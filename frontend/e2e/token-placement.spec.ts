@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel } from './panels';
+import { openPanel, mapURL } from './panels';
 
 const dmEmail = `task468-${randomUUID()}@example.invalid`;
 const password = `Task468-${randomUUID()}!`;
@@ -100,7 +100,7 @@ test('DM drags tokens onto cells, presses add without stacking, gets numbered na
 	await page.goto(`/campaigns/${campaignId}/table`);
 	await expect(page.getByText('Connected')).toBeVisible();
 	await openPanel(page, 'Map');
-	await page.getByLabel('Map URL').fill('/maps/frost-cavern.svg');
+	await (await mapURL(page)).fill('/maps/frost-cavern.svg');
 	await page.getByLabel('Grid size').fill('70');
 	await page.getByRole('button', { name: 'Apply map' }).click();
 	await expect(page.getByText('Map rendered')).toBeAttached();

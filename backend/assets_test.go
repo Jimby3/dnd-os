@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -86,5 +88,69 @@ func TestSearchAssetsReturnsBuiltinGridAndHidesRetiredRows(t *testing.T) {
 	}
 	if heroes != 8 || monsters != 12 {
 		t.Fatalf("heroes=%d monsters=%d", heroes, monsters)
+	}
+}
+
+func TestMapLibrarySortAndRename(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	dm, campaign, err := store.CreateOwner(ctx, "maplib-"+suffix+"@example.invalid", "DM", "password123", "Maps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, err := store.CreateOwner(ctx, "maplib-other-"+suffix+"@example.invalid", "Other", "password123", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mapID string
+	if err = store.pool.QueryRow(ctx, `INSERT INTO assets (name,kind,owner_account_id,upload_campaign_id,visibility,image_path,mime_type) VALUES ('Zz cellar','map',$1,$2,'shared','x','image/png') RETURNING id::text`, dm.ID, campaign.ID).Scan(&mapID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.pool.Exec(ctx, `INSERT INTO asset_favorites(account_id,asset_id) VALUES($1,$2)`, dm.ID, mapID); err != nil {
+		t.Fatal(err)
+	}
+	maps, err := store.SearchAssets(ctx, dm.ID, campaign.ID, "", "map")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(maps) < 2 || maps[0].ID != mapID || !maps[0].CanRename || maps[1].CanRename {
+		t.Fatalf("favorite must sort first and only own uploads rename: %+v", maps)
+	}
+	if strings.ToLower(maps[1].Name) > strings.ToLower(maps[2].Name) {
+		t.Fatalf("names out of order: %s, %s", maps[1].Name, maps[2].Name)
+	}
+	a := &app{store: store}
+	rename := func(account Account, name string) int {
+		session, err := store.CreateSession(ctx, account.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPatch, "/api/assets/"+mapID, strings.NewReader(fmt.Sprintf(`{"name":%q}`, name)))
+		req.Header.Set("Authorization", "Bearer "+session)
+		req.SetPathValue("asset", mapID)
+		rec := httptest.NewRecorder()
+		a.renameAsset(rec, req)
+		return rec.Code
+	}
+	if got := rename(other, "Stolen"); got != http.StatusForbidden {
+		t.Fatalf("non-owner rename status=%d, want 403", got)
+	}
+	if got := rename(dm, strings.Repeat("x", 121)); got != http.StatusBadRequest {
+		t.Fatalf("long name status=%d, want 400", got)
+	}
+	if got := rename(dm, "  Wine cellar "); got != http.StatusNoContent {
+		t.Fatalf("owner rename status=%d, want 204", got)
+	}
+	var name string
+	if err = store.pool.QueryRow(ctx, `SELECT name FROM assets WHERE id=$1`, mapID).Scan(&name); err != nil || name != "Wine cellar" {
+		t.Fatalf("name=%q err=%v", name, err)
 	}
 }
