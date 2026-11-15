@@ -84,8 +84,9 @@ describe('inBox', () => {
 describe('conditionBadge', () => {
 	it('shortens names and counts the rest', () => {
 		expect(conditionBadge([])).toBe('');
-		expect(conditionBadge(['prone', 'blinded'])).toBe('Pro Bli');
-		expect(conditionBadge(['prone', 'blinded', 'charmed', 'stunned', 'deafened'])).toBe('Pro Bli Cha +2');
+		expect(conditionBadge(['prone'])).toBe('Prone');
+		expect(conditionBadge(['prone', 'blinded'])).toBe('Prone +1');
+		expect(conditionBadge(['prone', 'blinded', 'charmed', 'stunned', 'deafened'])).toBe('Prone +4');
 	});
 });
 

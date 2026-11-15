@@ -71,6 +71,7 @@
 	let wallGraphics: Pixi.Graphics;
 	let measurementsLayer: Pixi.Container;
 	let pointersLayer: Pixi.Container;
+	let labels: Pixi.Container;
 	let tokens: Pixi.Container;
 	let assetLayer: Pixi.Container;
 	// Pixi object caches, not reactive state.
@@ -78,6 +79,8 @@
 	const assetViews = new Map<string, Pixi.Sprite>();
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const views = new Map<string, Pixi.Container>();
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const tags = new Map<string, Pixi.Container>();
 	// A token drag moves only the views of the selected tokens. The room changes when the server
 	// answers the move. `settle` holds each dropped view in place until then.
 	type TokenDrag = {
@@ -282,39 +285,58 @@
 		send('measure.clear', {});
 		measureStart = null;
 	}
-	// A name pill under the token. It keeps a readable screen size: 10 to 14 px text.
-	// It hides when the token is under 20 screen px and cuts long names with an ellipsis.
+	// Name and condition pills live in one `labels` layer above every token, so no token covers a label.
+	// Text keeps a readable screen size (12 to 16 px). A pill never grows wider than its cell (or the gap to
+	// its nearest neighbour in the row), so labels of adjacent tokens cannot overlap. The name sits on the bottom edge of the cell and the condition
+	// pill on the top edge, both inside the cell. The tag hides when less than 32 screen px of width is free or the cell is under 20 px. The condition pill hides under 44 px.
+	function fit(text: Pixi.Text, full: string, max: number) {
+		text.text = full;
+		for (let n = full.length - 1; text.width > max && n > 1; n--)
+			text.text = `${full.slice(0, n).trimEnd()}…`;
+	}
+	// Distance to the nearest token in the same row band. Pills of tokens that far apart cannot meet.
+	function gap(token: Token) {
+		const near = Object.values(room.tokens).filter(
+			(t) => t.id !== token.id && Math.abs(t.y - token.y) < (room.map?.grid || 70) * (token.size || 1)
+		);
+		return Math.min(Infinity, ...near.map((t) => Math.abs(t.x - token.x)));
+	}
 	function drawNameTag(view: Pixi.Container, token: State['tokens'][string]) {
-		const tag = view.getChildByLabel('name-tag') as Pixi.Container | null;
+		const tag = tags.get(token.id);
 		if (!tag) return;
-		const [pill, text, cond] = tag.children as [Pixi.Graphics, Pixi.Text, Pixi.Text];
-		const z = world.scale.x || 1,
+		const [name, cond] = tag.children as Pixi.Container[],
+			z = world.scale.x || 1,
 			cell = (room.map?.grid || 70) * (token.size || 1),
 			screenCell = cell * z,
-			font = Math.max(10, Math.min(14, (room.map?.grid || 70) * z * 0.22)),
-			scale = font / 13 / z,
-			maxWidth = Math.min(160, Math.max(84, screenCell * 1.6)) / (font / 13);
-		tag.visible = screenCell >= 20;
+			font = Math.max(12, Math.min(16, (room.map?.grid || 70) * z * 0.25)),
+			ratio = font / 13,
+			width = Math.min(200, Math.max(screenCell, gap(token) * z) - 4),
+			max = width / ratio,
+			conditions = [role === 'dm' && token.locked ? 'Locked' : '', conditionBadge(token.conditions)]
+				.filter(Boolean)
+				.join(' · ');
+		tag.visible = view.visible && width >= 32 && screenCell >= 20;
 		if (!tag.visible) return;
-		// Conditions follow the name in the accent color, so they never cover a neighbour.
-		cond.text = [role === 'dm' && token.locked ? 'Locked' : '', conditionBadge(token.conditions)]
-			.filter(Boolean)
-			.join(' · ');
-		const extra = cond.text ? cond.width + 6 : 0;
-		text.text = token.name;
-		for (let n = token.name.length - 1; text.width + extra > maxWidth && n > 1; n--)
-			text.text = `${token.name.slice(0, n).trimEnd()}…`;
-		const w = text.width + extra + 12,
-			h = text.height + 4;
-		pill
-			.clear()
-			.roundRect(-w / 2, 0, w, h, h / 2)
-			.fill({ color: tagSurface, alpha: 0.85 });
-		text.position.set(-w / 2 + 6, 2);
-		cond.position.set(-w / 2 + 6 + text.width + 6, 2);
-		tag.scale.set(scale);
-		// The tag sits on the bottom edge of its own cell, so the token below never covers it.
-		tag.position.set(0, cell / 2 - h * scale);
+		const pills: [Pixi.Container, string, number][] = [
+			[name, token.name, cell / 2],
+			[cond, conditions, -cell / 2]
+		];
+		for (const [pillView, full, edge] of pills) {
+			const [pill, text] = pillView.children as [Pixi.Graphics, Pixi.Text];
+			// Name and condition pills need two pill heights of cell between them.
+			pillView.visible = !!full && (pillView === name || screenCell >= 44);
+			if (!pillView.visible) continue;
+			fit(text, full, max - 8);
+			const w = text.width + 8,
+				h = text.height + 4;
+			pill
+				.clear()
+				.roundRect(-w / 2, 0, w, h, h / 2)
+				.fill({ color: tagSurface, alpha: 0.85 });
+			text.position.set(-w / 2 + 4, 2);
+			pillView.scale.set(ratio / z);
+			pillView.position.set(0, edge < 0 ? edge : edge - h * (ratio / z));
+		}
 	}
 	// The topmost visible token under a world point.
 	function tokenAt(p: { x: number; y: number }) {
@@ -368,6 +390,8 @@
 				tokens.removeChild(view);
 				view.destroy({ children: true });
 				views.delete(id);
+				tags.get(id)?.destroy({ children: true });
+				tags.delete(id);
 			}
 		for (const token of Object.values(room.tokens)) {
 			let view = views.get(token.id);
@@ -391,19 +415,21 @@
 				const auraRing = new PIXI.Graphics();
 				auraRing.label = 'aura-rings';
 				const tag = new PIXI.Container();
-				tag.label = 'name-tag';
-				const tagText = new PIXI.Text({
-					text: '',
-					resolution: 2,
-					style: { fill: tagInk, fontSize: 13, fontWeight: '500', fontFamily: font }
-				});
-				const condText = new PIXI.Text({
-					text: '',
-					resolution: 2,
-					style: { fill: highlight, fontSize: 13, fontWeight: '600', fontFamily: font }
-				});
-				tag.addChild(new PIXI.Graphics(), tagText, condText);
-				view.addChild(auraRing, activeRing, hoverRing, selectRing, disk, label, tag);
+				for (const fill of [tagInk, highlight]) {
+					const pill = new PIXI.Container();
+					pill.addChild(
+						new PIXI.Graphics(),
+						new PIXI.Text({
+							text: '',
+							resolution: 2,
+							style: { fill, fontSize: 13, fontWeight: fill === tagInk ? '500' : '600', fontFamily: font }
+						})
+					);
+					tag.addChild(pill);
+				}
+				tags.set(token.id, tag);
+				labels.addChild(tag);
+				view.addChild(auraRing, activeRing, hoverRing, selectRing, disk, label);
 				if (token.image)
 					void PIXI.Assets.load(textureSource(token.image))
 						.then((texture: Pixi.Texture) => {
@@ -605,6 +631,7 @@
 			exploredShade = new PIXI.Graphics();
 			wallGraphics = new PIXI.Graphics();
 			tokens = new PIXI.Container();
+			labels = new PIXI.Container();
 			measurementsLayer = new PIXI.Container();
 			pointersLayer = new PIXI.Container();
 			ink = new PIXI.Container();
@@ -614,6 +641,7 @@
 				assetLayer,
 				dropHighlight,
 				tokens,
+				labels,
 				fog,
 				exploredShade,
 				wallGraphics,
@@ -992,8 +1020,9 @@
 			window.addEventListener('table-token-drag', tokenDrag);
 			window.addEventListener('table-token-drop', tokenDrop);
 			window.addEventListener('table-token-add', tokenAdd);
-			// Name tags keep their screen size, so they follow every zoom change.
+			// Name tags follow their token every frame and keep their screen size on every zoom change.
 			instance.ticker.add(() => {
+				for (const [id, tag] of tags) tag.position.copyFrom(views.get(id)!.position);
 				if (labelZoom === world.scale.x) return;
 				labelZoom = world.scale.x;
 				for (const [id, view] of views) if (room.tokens[id]) drawNameTag(view, room.tokens[id]);

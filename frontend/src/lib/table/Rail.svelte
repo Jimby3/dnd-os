@@ -348,8 +348,9 @@
 									class="list"
 									aria-pressed={selectedId === token.id}
 									onclick={() => centerToken(token.id)}
-									><span class="token-name">{token.name}</span>{#if token.hidden}<small>hidden</small
-										>{/if}</button
+									><span class="token-name">{token.name}</span>{#if token.conditions?.length}<small
+											>{token.conditions.join(', ')}</small
+										>{/if}{#if token.hidden}<small>hidden</small>{/if}</button
 								>
 							</li>{:else}<li class="empty">No tokens yet.</li>{/each}
 					</ul>
