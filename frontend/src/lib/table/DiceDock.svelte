@@ -3,6 +3,7 @@
 	import { rollPayload } from '../dice/roller';
 	import { BrushCleaning, Diff, EyeOff, History, Minus, X } from '@lucide/svelte';
 	import Button from '../ui/Button.svelte';
+	import TablePanel from './TablePanel.svelte';
 	import type { DiceRoll } from './state';
 
 	let {
@@ -13,7 +14,8 @@
 		role,
 		accountId,
 		send,
-		open = $bindable(false)
+		open = $bindable(false),
+		sheet = false
 	}: {
 		rolls: DiceRoll[];
 		moreRolls: boolean;
@@ -23,6 +25,8 @@
 		accountId: string;
 		send: (type: string, payload: unknown) => void;
 		open?: boolean;
+		/** Phones: the tray is a sheet that the bottom bar opens. No dice button. */
+		sheet?: boolean;
 	} = $props();
 
 	const D10 = 'M12 2 21 11 12 22 3 11Z M3 11 12 14 21 11 M12 14V22';
@@ -163,85 +167,85 @@
 		if (flyout) flyout = '';
 		else {
 			close();
-			fab?.focus();
+			(fab ?? document.getElementById('bar-dice'))?.focus();
 		}
 	}}
 />
 
-<div class="dice">
-	{#if open}
-		<section id="dice-tray" class="column" aria-label="Roll dice">
-			<div class="dice-list" role="group" aria-label="Add dice. Right-click a die to remove one.">
-				{#each dice as face (face)}
-					<div class="cell">
-						<button
-							class="die"
-							aria-label="Add d{face}{pool[face] ? `, ${pool[face]} in pool` : ''}"
-							onclick={() => add(face)}
-							oncontextmenu={(e) => {
-								e.preventDefault();
-								removeOne(face);
-							}}
-						>
-							{@render icon(face)}<span>d{face}</span>
-						</button>
-						{#if pool[face]}
-							<b class="count" aria-hidden="true">{pool[face]}</b>
-							<button class="minus" aria-label="Remove one d{face}" onclick={() => removeOne(face)}
-								><Minus aria-hidden="true" /></button
-							>
-						{/if}
-					</div>
-				{/each}
-			</div>
-			<div class="tools" role="group" aria-label="Roll options">
-				<button
-					class="tool"
-					aria-label="Modifier and advantage"
-					aria-pressed={flyout === 'bonus'}
-					onclick={() => toggle('bonus')}
-					><Diff aria-hidden="true" />{#if modText.trim() || mode}<i class="dot"></i>{/if}</button
-				>
-				{#if role === 'dm'}
+{#snippet tray()}
+	<section id="dice-tray" class="column" aria-label="Roll dice">
+		<div class="dice-list" role="group" aria-label="Add dice. Right-click a die to remove one.">
+			{#each dice as face (face)}
+				<div class="cell">
 					<button
-						class="tool"
-						aria-label="Private roll"
-						aria-pressed={hidden}
-						title="Private roll. Only you see it."
-						onclick={() => (hidden = !hidden)}><EyeOff aria-hidden="true" /></button
+						class="die"
+						aria-label="Add d{face}{pool[face] ? `, ${pool[face]} in pool` : ''}"
+						onclick={() => add(face)}
+						oncontextmenu={(e) => {
+							e.preventDefault();
+							removeOne(face);
+						}}
 					>
-				{/if}
+						{@render icon(face)}<span>d{face}</span>
+					</button>
+					{#if pool[face]}
+						<b class="count" aria-hidden="true">{pool[face]}</b>
+						<button class="minus" aria-label="Remove one d{face}" onclick={() => removeOne(face)}
+							><Minus aria-hidden="true" /></button
+						>
+					{/if}
+				</div>
+			{/each}
+		</div>
+		<div class="tools" role="group" aria-label="Roll options">
+			<button
+				class="tool"
+				aria-label="Modifier and advantage"
+				aria-pressed={flyout === 'bonus'}
+				onclick={() => toggle('bonus')}
+				><Diff aria-hidden="true" />{#if modText.trim() || mode}<i class="dot"></i>{/if}</button
+			>
+			{#if role === 'dm'}
 				<button
 					class="tool"
-					aria-label="Roll history"
-					aria-pressed={flyout === 'history'}
-					onclick={() => toggle('history')}><History aria-hidden="true" /></button
+					aria-label="Private roll"
+					aria-pressed={hidden}
+					title="Private roll. Only you see it."
+					onclick={() => (hidden = !hidden)}><EyeOff aria-hidden="true" /></button
 				>
-				<button
-					class="tool"
-					aria-label="Clear dice"
-					title="Remove the dice from the table"
-					onclick={() => window.dispatchEvent(new Event('dice-clear'))}
-					><BrushCleaning aria-hidden="true" /></button
-				>
-			</div>
-			<p class="pool" aria-live="polite">
-				{size ? expression.replaceAll('+', ' + ') : 'Pick dice'}{effectiveMode === 'adv'
-					? ' (advantage)'
-					: effectiveMode === 'dis'
-						? ' (disadvantage)'
-						: ''}
-			</p>
-			{#if validation}<p class="problem" role="alert">{validation}</p>{:else if error}<p
-					class="problem"
-					role="alert"
-				>
-					{error}
-				</p>{/if}
-			<Button disabled={!size || busy} onclick={roll}>{busy ? 'Rolling…' : 'Roll'}</Button>
-			<Button variant="secondary" size="sm" disabled={!size && !modText} onclick={reset}>Reset</Button>
-		</section>
-	{/if}
+			{/if}
+			<button
+				class="tool"
+				aria-label="Roll history"
+				aria-pressed={flyout === 'history'}
+				onclick={() => toggle('history')}><History aria-hidden="true" /></button
+			>
+			<button
+				class="tool"
+				aria-label="Clear dice"
+				title="Remove the dice from the table"
+				onclick={() => window.dispatchEvent(new Event('dice-clear'))}
+				><BrushCleaning aria-hidden="true" /></button
+			>
+		</div>
+		<p class="pool" aria-live="polite">
+			{size ? expression.replaceAll('+', ' + ') : 'Pick dice'}{effectiveMode === 'adv'
+				? ' (advantage)'
+				: effectiveMode === 'dis'
+					? ' (disadvantage)'
+					: ''}
+		</p>
+		{#if validation}<p class="problem" role="alert">{validation}</p>{:else if error}<p
+				class="problem"
+				role="alert"
+			>
+				{error}
+			</p>{/if}
+		<Button disabled={!size || busy} onclick={roll}>{busy ? 'Rolling…' : 'Roll'}</Button>
+		<Button variant="secondary" size="sm" disabled={!size && !modText} onclick={reset}>Reset</Button>
+	</section>
+{/snippet}
+{#snippet flyouts()}
 	{#if open && flyout === 'bonus'}
 		<section id="dice-bonus" class="flyout" aria-label="Modifier and advantage">
 			<header>
@@ -317,19 +321,33 @@
 				>{/if}
 		</section>
 	{/if}
+{/snippet}
+
+<div class={['dice', { sheet }]}>
+	{#if sheet}
+		{#if open}<TablePanel label="Dice" id="panel-dice" {close}>
+				<div class="sheet-body">
+					<h2>Dice</h2>
+					{#if flyout}{@render flyouts()}{:else}{@render tray()}{/if}
+				</div>
+			</TablePanel>{/if}
+	{:else}
+		{#if open}{@render tray()}{/if}
+		{@render flyouts()}
+	{/if}
 	<div class="secret-region" role="status">
 		{#if secret && secretShown}<p class="secret">{secret.name} rolled in secret.</p>{/if}
 	</div>
-	<button
-		bind:this={fab}
-		class="fab"
-		aria-label="Dice"
-		aria-expanded={open}
-		aria-controls="dice-tray"
-		onclick={() => (open ? close() : (open = true))}
-	>
-		{@render icon(20)}{#if size && !open}<b class="badge">{size}</b>{/if}
-	</button>
+	{#if !sheet}<button
+			bind:this={fab}
+			class="fab"
+			aria-label="Dice"
+			aria-expanded={open}
+			aria-controls="dice-tray"
+			onclick={() => (open ? close() : (open = true))}
+		>
+			{@render icon(20)}{#if size && !open}<b class="badge">{size}</b>{/if}
+		</button>{/if}
 </div>
 
 <style>
@@ -642,6 +660,30 @@
 			width: auto;
 			max-height: 60dvh;
 		}
+	}
+	/* Phone sheet: the tray and flyouts sit inside the table panel. */
+	.sheet {
+		display: grid;
+	}
+	.sheet-body {
+		display: grid;
+		gap: var(--space-2);
+	}
+	.sheet .column,
+	.sheet .flyout {
+		position: static;
+		width: auto;
+		max-height: none;
+		padding: 0;
+		overflow: visible;
+		border: 0;
+		background: none;
+		backdrop-filter: none;
+		box-shadow: none;
+		animation: none;
+	}
+	.sheet .flyout header h2 {
+		font-size: var(--text-sm);
 	}
 	@media (hover: hover) {
 		.fab:hover {

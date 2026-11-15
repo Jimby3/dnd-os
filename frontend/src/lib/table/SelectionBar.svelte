@@ -193,10 +193,19 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	/* The toolbar name says "Selected tokens". A phone shows only the number. */
+	/* The toolbar name says "Selected tokens". A phone shows only the number,
+	   and puts the name on its own row so the 44px buttons fit. */
 	@media (width < 30rem) {
 		.word {
 			display: none;
+		}
+		.bar {
+			flex-wrap: wrap;
+		}
+		.count {
+			flex-basis: 100%;
+			max-width: none;
+			padding-block: var(--space-1) 0;
 		}
 	}
 	/* Reset the global button rule. */
