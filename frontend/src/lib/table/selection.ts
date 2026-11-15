@@ -79,9 +79,9 @@ export function inBox(tokens: Token[], a: { x: number; y: number }, b: { x: numb
 	return tokens.filter((t) => !t.locked && t.x >= x1 && t.x <= x2 && t.y >= y1 && t.y <= y2).map((t) => t.id);
 }
 
-/** Short badge text for a token's conditions: up to three 3-letter names, then "+N". */
+/** Badge text for a token's conditions: the first name in full, then "+N" for the rest. */
 export function conditionBadge(list: string[] = []) {
 	if (!list.length) return '';
-	const shown = list.slice(0, 3).map((c) => c.slice(0, 1).toUpperCase() + c.slice(1, 3));
-	return list.length > 3 ? `${shown.join(' ')} +${list.length - 3}` : shown.join(' ');
+	const first = list[0].charAt(0).toUpperCase() + list[0].slice(1);
+	return list.length > 1 ? `${first} +${list.length - 1}` : first;
 }

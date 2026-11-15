@@ -234,7 +234,8 @@
 	.chip button {
 		display: grid;
 		place-items: center;
-		min-height: 1.25rem;
+		min-width: 1.5rem;
+		min-height: 1.5rem;
 		padding: 0;
 		background: transparent;
 		color: var(--ink);
