@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { conditionBadge, inBox, toggleCondition, tokenActions } from './selection';
 import { applyEvent, emptyState, type Token } from './state';
 
-const tok = (id: string, extra: Partial<Token> = {}): Token => ({ id, name: id, x: 0, y: 0, ...extra });
+const tok = (id: string, extra: Partial<Token> = {}): Token => ({
+	id,
+	name: id,
+	x: 0,
+	y: 0,
+	hidden: false,
+	...extra
+});
 
 describe('tokenActions', () => {
 	it('gives the DM every action on one token', () => {

@@ -143,13 +143,14 @@
 		{#if actions.rename}<button type="button" role="menuitem" onclick={() => open('name')}>Rename…</button
 			>{/if}
 		{#if actions.size}<button type="button" role="menuitem" aria-haspopup="menu" onclick={() => open('size')}
-				>Size<ChevronRight size={16} aria-hidden="true" /></button
+				>Size<ChevronRight class="chev" size={16} aria-hidden="true" /></button
 			>{/if}
 		{#if actions.conditions}<button
 				type="button"
 				role="menuitem"
 				aria-haspopup="menu"
-				onclick={() => open('conditions')}>Conditions<ChevronRight size={16} aria-hidden="true" /></button
+				onclick={() => open('conditions')}
+				>Conditions<ChevronRight class="chev" size={16} aria-hidden="true" /></button
 			>{/if}
 		{#if actions.hp}<button type="button" role="menuitem" onclick={() => open('hp')}>Hit points…</button>{/if}
 		{#if actions.hide || actions.lock || actions.duplicate}<hr />{/if}
@@ -313,7 +314,7 @@
 		text-align: start;
 		cursor: pointer;
 	}
-	[role^='menuitem'] :global(svg:last-child:not(:first-child)) {
+	[role^='menuitem'] :global(.chev) {
 		margin-inline-start: auto;
 		color: var(--table-ink-muted);
 	}

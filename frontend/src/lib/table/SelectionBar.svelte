@@ -126,7 +126,9 @@
 		if (i >= 0) current = i;
 	}}
 >
-	<span class="count">{count === 1 ? name : `${count} selected`}</span>
+	<span class="count"
+		>{#if count === 1}{name}{:else}{count}<span class="word"> selected</span>{/if}</span
+	>
 	{#each buttons as b, i (b.label)}
 		<button
 			type="button"
@@ -166,6 +168,12 @@
 		font: 500 var(--text-sm) / 1.2 var(--font);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	/* The toolbar name says "Selected tokens". A phone shows only the number. */
+	@media (width < 30rem) {
+		.word {
+			display: none;
+		}
 	}
 	/* Reset the global button rule. */
 	button {

@@ -159,7 +159,7 @@
 			select([]);
 			toast(isDM ? `Deleted ${plural(ids.length)}. Press Ctrl+Z to undo.` : `Deleted ${plural(ids.length)}.`);
 		}
-		if (action !== 'hide' && action !== 'lock') closeMenu(action !== 'details');
+		if (menu) closeMenu(action !== 'details');
 	}
 	let panelButtons = $derived([
 		{ id: 'initiative', label: 'Initiative', tip: 'Initiative (I)', icon: Swords },

@@ -284,7 +284,7 @@
 	function drawNameTag(view: Pixi.Container, token: State['tokens'][string]) {
 		const tag = view.getChildByLabel('name-tag') as Pixi.Container | null;
 		if (!tag) return;
-		const [pill, text] = tag.children as [Pixi.Graphics, Pixi.Text];
+		const [pill, text, cond] = tag.children as [Pixi.Graphics, Pixi.Text, Pixi.Text];
 		const z = world.scale.x || 1,
 			cell = (room.map?.grid || 70) * (token.size || 1),
 			screenCell = cell * z,
@@ -292,37 +292,25 @@
 			scale = font / 13 / z,
 			maxWidth = Math.min(160, Math.max(84, screenCell * 1.6)) / (font / 13);
 		tag.visible = screenCell >= 20;
-		const badge = view.getChildByLabel('condition-tag') as Pixi.Container | null;
-		if (badge) badge.visible = tag.visible;
 		if (!tag.visible) return;
+		// Conditions follow the name in the accent color, so they never cover a neighbour.
+		cond.text = [role === 'dm' && token.locked ? 'Locked' : '', conditionBadge(token.conditions)]
+			.filter(Boolean)
+			.join(' · ');
+		const extra = cond.text ? cond.width + 6 : 0;
 		text.text = token.name;
-		for (let n = token.name.length - 1; text.width > maxWidth && n > 1; n--)
+		for (let n = token.name.length - 1; text.width + extra > maxWidth && n > 1; n--)
 			text.text = `${token.name.slice(0, n).trimEnd()}…`;
-		const w = text.width + 12,
+		const w = text.width + extra + 12,
 			h = text.height + 4;
 		pill
 			.clear()
 			.roundRect(-w / 2, 0, w, h, h / 2)
 			.fill({ color: tagSurface, alpha: 0.85 });
-		text.position.set(0, 2);
+		text.position.set(-w / 2 + 6, 2);
+		cond.position.set(-w / 2 + 6 + text.width + 6, 2);
 		tag.scale.set(scale);
 		tag.position.set(0, (cell / 2) * 0.92);
-		// The condition pill sits above the token in the same screen size.
-		if (!badge) return;
-		const [bpill, btext] = badge.children as [Pixi.Graphics, Pixi.Text];
-		btext.text = [role === 'dm' && token.locked ? 'Locked' : '', conditionBadge(token.conditions)]
-			.filter(Boolean)
-			.join(' · ');
-		badge.visible = !!btext.text;
-		const bw = btext.width + 12,
-			bh = btext.height + 4;
-		bpill
-			.clear()
-			.roundRect(-bw / 2, -bh, bw, bh, bh / 2)
-			.fill({ color: tagSurface, alpha: 0.9 });
-		btext.position.set(0, -2);
-		badge.scale.set(scale);
-		badge.position.set(0, -(cell / 2) * 0.92);
 	}
 	// The topmost visible token under a world point.
 	function tokenAt(p: { x: number; y: number }) {
@@ -405,18 +393,13 @@
 					resolution: 2,
 					style: { fill: tagInk, fontSize: 13, fontWeight: '500', fontFamily: font }
 				});
-				tagText.anchor.set(0.5, 0);
-				tag.addChild(new PIXI.Graphics(), tagText);
-				const badge = new PIXI.Container();
-				badge.label = 'condition-tag';
-				const badgeText = new PIXI.Text({
+				const condText = new PIXI.Text({
 					text: '',
 					resolution: 2,
 					style: { fill: highlight, fontSize: 13, fontWeight: '600', fontFamily: font }
 				});
-				badgeText.anchor.set(0.5, 1);
-				badge.addChild(new PIXI.Graphics(), badgeText);
-				view.addChild(auraRing, activeRing, hoverRing, selectRing, disk, label, tag, badge);
+				tag.addChild(new PIXI.Graphics(), tagText, condText);
+				view.addChild(auraRing, activeRing, hoverRing, selectRing, disk, label, tag);
 				if (token.image)
 					void PIXI.Assets.load(textureSource(token.image))
 						.then((texture: Pixi.Texture) => {
@@ -466,10 +449,9 @@
 				ring.clear();
 				if (selection.includes(token.id))
 					ring
-						.rect(-half * 1.14, -half * 1.14, extent * 1.14, extent * 1.14)
-						.stroke({ color: highlight, width: 3 })
-						.rect(-half * 1.14, -half * 1.14, extent * 1.14, extent * 1.14)
-						.fill({ color: highlight, alpha: 0.12 });
+						.roundRect(-half * 0.97, -half * 0.97, extent * 0.97, extent * 0.97, extent * 0.12)
+						.fill({ color: highlight, alpha: 0.14 })
+						.stroke({ color: highlight, width: 3 });
 			}
 			const hover = view.children.find((child) => child.label === 'combat-hover-ring') as
 				Pixi.Graphics | undefined;
@@ -684,7 +666,7 @@
 					}
 					const token = tokenAt(p);
 					if (token) {
-						grab(token, e);
+						if (e.button === 0) grab(token, e);
 						return;
 					}
 					if (e.button === 0 && !selectFogMode) {
@@ -1195,8 +1177,9 @@
 {#if renderedMap}<span class="sr-only">Map rendered</span>{/if}
 <ul class="sr-only" aria-label="Visible tokens">
 	{#each Object.values(room.tokens) as token (token.id)}<li data-token-id={token.id}>
-			{token.name} at {Math.round(token.x)}, {Math.round(token.y)}{token.locked ? ', locked' : ''}{token
-				.conditions?.length
+			{token.name} at {Math.round(token.x)}, {Math.round(token.y)}{(token.size || 1) > 1
+				? `, ${token.size}×${token.size}`
+				: ''}{token.locked ? ', locked' : ''}{token.conditions?.length
 				? `, ${token.conditions.join(', ')}`
 				: ''}
 		</li>{/each}

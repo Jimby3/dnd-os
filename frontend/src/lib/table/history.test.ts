@@ -64,8 +64,8 @@ describe('History', () => {
 		const state = emptyState();
 		const sent: [string, unknown][] = [];
 		state.tokens = {
-			a: { id: 'a', name: 'A', x: 1, y: 2, conditions: ['prone'] },
-			b: { id: 'b', name: 'B', x: 3, y: 4 }
+			a: { id: 'a', name: 'A', x: 1, y: 2, hidden: false, conditions: ['prone'] },
+			b: { id: 'b', name: 'B', x: 3, y: 4, hidden: false }
 		};
 		const send = (type: string, p: unknown) => {
 			sent.push([type, p]);
