@@ -39,7 +39,7 @@
 		backdrop-filter: var(--table-blur);
 		box-shadow: var(--table-shadow);
 		color: var(--table-ink);
-		font: var(--text-sm) / 1.45 system-ui;
+		font: var(--text-sm) / 1.45 var(--font);
 		overscroll-behavior: contain;
 	}
 	.panel[hidden] {
@@ -58,13 +58,13 @@
 	.body :global(h2) {
 		margin: 0;
 		padding-inline-end: var(--table-control-size);
-		font: 600 var(--text-base) / 1.3 system-ui;
+		font: 500 var(--text-base) / 1.3 var(--font);
 		color: var(--table-ink);
 	}
 	.body :global(h3) {
 		margin: var(--space-2) 0 0;
 		color: var(--table-ink-muted);
-		font: 600 var(--text-xs) / 1.3 system-ui;
+		font: 500 var(--text-xs) / 1.3 var(--font);
 	}
 	.close {
 		justify-self: end;

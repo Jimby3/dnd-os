@@ -44,7 +44,7 @@ function label(text: string) {
 		g.lineWidth = 10;
 		g.strokeStyle = 'rgba(10, 8, 4, 0.75)';
 		g.strokeText(text, 64, 68);
-		g.fillStyle = '#f8e6b0';
+		g.fillStyle = '#f4f2ff';
 		g.fillText(text, 64, 68);
 		if (text === '6' || text === '9') {
 			g.strokeRect(48, 110, 32, 7);
@@ -87,7 +87,7 @@ export async function createScene(canvas: HTMLCanvasElement) {
 	const geometries = new Map<Kind, BufferGeometry>();
 	const labelGeo = new PlaneGeometry(1, 1);
 	const edgeGeos = new Map<Kind, EdgesGeometry>();
-	const edgeMaterial = new LineBasicMaterial({ color: 0xd8b25a, transparent: true, opacity: 0.55 });
+	const edgeMaterial = new LineBasicMaterial({ color: 0xcfc4ff, transparent: true, opacity: 0.55 });
 	// One gem color per roller, so the table can tell whose dice are whose.
 	const PALETTE = [0x1f4fa8, 0x9b1d2a, 0x1d6b4a, 0x5b2a86, 0xb5651d, 0x1f6f80, 0x2b2b30, 0xa83270];
 	const bodies = new Map<number, { body: MeshPhysicalMaterial; dim: MeshPhysicalMaterial }>();

@@ -38,7 +38,7 @@
 	};
 </script>
 
-<main class="table" data-surface="table">
+<main class="table">
 	<div class="layer map" {@attach mapDown}>{@render map()}</div>
 	{#if topLeft}<div class="region top-left">{@render topLeft()}</div>{/if}
 	{#if topCenter}<div class="region top-center">{@render topCenter()}</div>{/if}
@@ -65,7 +65,7 @@
 		overflow: hidden;
 		background: var(--surface-table);
 		color: var(--table-ink);
-		font: var(--text-sm) system-ui;
+		font: var(--text-sm) var(--font);
 	}
 	.layer {
 		grid-area: 1 / 1 / -1 / -1;

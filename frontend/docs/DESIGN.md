@@ -2,24 +2,47 @@
 
 ## Direction
 
-Use a restrained fantasy parchment style. Keep the interface professional, readable, and easy to navigate. Use warm neutral surfaces, thin borders, serif headings, and small details. Avoid ornate frames and heavy decoration.
+The whole app uses one dark theme: login, invite, campaigns, character sheets, feedback, and the table. It is clean and quiet, so the map and the people at the table stand out. Owlbear Rodeo is the reference for feel only. Do not copy its logo, name, or artwork.
+
+- One dark theme. There is no light theme and no theme toggle.
+- No fantasy trim: no parchment, paper texture, serif type, gold, tan, or ornament.
+- Large radius on panels and controls, and a soft shadow.
+- Compact density. Icon buttons are about 40px, with a 44px touch target on phones.
+- Motion is 120 to 180ms fades and color changes (`--motion`). `prefers-reduced-motion` turns it off.
 
 ## Surfaces and tokens
 
-`src/app.css` owns the global design tokens and base styles.
+`src/app.css` owns every color and the base styles. Components use its tokens only.
 
-- Account pages use light parchment by default, with a dark theme option. Both use `--paper`, `--paper-raised`, and `--paper-deep`.
-- The first visit follows the device color preference. The theme control saves a manual choice in local storage.
-- The table uses `--surface-table` and `--surface-table-raised`. Its controls use the `--table-*` tokens (see "Table layout").
-- Use `--ink` for text and `--ink-muted` for supporting text. Keep text contrast strong.
-- Use `--line` for separators and `--line-strong` for control borders.
-- Use `--accent` for primary actions and `--danger` for errors.
-- Use the spacing, type, radius, shadow, and focus tokens in `app.css` before adding local values.
-- The paper uses a faint CSS gradient and noise filter. Do not add image texture assets.
+| Token | Value | Use |
+|---|---|---|
+| `--bg` | `#14121f` | Page and table background, inputs |
+| `--surface` | `#1d1a2c` | Raised panels, cards, menus, dialogs |
+| `--control` | `#2a2640` | Secondary buttons, chips, hover on icon buttons |
+| `--control-active` | `#39345a` | Hover on secondary buttons, pressed controls |
+| `--line`, `--line-strong` | `#332f4d`, `#6e6896` | Separators; input and control borders |
+| `--ink` | `#eeecf8` | Text |
+| `--ink-muted` | `#aaa5c6` | Secondary text |
+| `--accent`, `--accent-hover` | `#a996ff`, `#c0b2ff` | Primary actions, selection, active tool, focus ring |
+| `--on-accent` | `#14121f` | Text on accent and danger fills |
+| `--danger` | `#ff8b8e` | Errors and destructive actions only |
+| `--success`, `--warning` | `#7ed6a5`, `#f0c36a` | Status |
+
+Measured text contrast (WCAG): `--ink` 15.8:1 on `--bg` and 12.4:1 on `--control`. `--ink-muted` 7.8:1 on `--bg` and 4.9:1 on `--control-active`. `--accent` 7.5:1 on `--bg`. `--on-accent` 7.5:1 on `--accent` and 8.2:1 on `--danger`. Keep new pairs at 4.5:1 or more for text.
+
+- Primary buttons fill with `--accent`. Secondary buttons are tonal (`--control`). Ghost and icon buttons are transparent until hover. Do not outline a button in a color.
+- The focus ring is `--focus`: a `--bg` gap, then an `--accent-hover` ring.
+- Use the spacing, type, radius, shadow, motion, and z-index tokens before adding local values.
+- The `--table-*` and `--surface-table*` tokens alias the shared tokens for the table components. `--table-panel` is `--surface` at 90% opacity, and `--table-blur` blurs the map under it.
+- The Pixi canvas and dice scene read their colors from these tokens through `getComputedStyle` (see `MapCanvas.svelte`).
 
 ## Type
 
-Use Cormorant Garamond for headings. Use Source Serif 4 for body text. Both fonts are self-hosted through `@fontsource`. Keep body copy at a readable size and line height.
+Use Figtree for all text. It is self-hosted through `@fontsource-variable/figtree`, so the app makes no font CDN request. `--font` holds the stack.
+
+- Regular (400) for body text. Medium (`--weight-medium`, 500) for labels, buttons, and headings. Use 600 only for large numbers such as a dice total.
+- Use the `--text-*` scale. Headings are sentence case. Do not use all-caps headings or labels.
+- Token name labels on the canvas also use `--font`.
 
 ## Components
 
@@ -55,10 +78,10 @@ Use one main heading per page. Group related content with clear section headings
 
 ## Table
 
-The table uses the dark ink surface. A vertical tool bar sits at the left
+The table uses the `--bg` surface. A vertical tool bar sits at the left
 (`lib/table/tools.ts` defines the tools). Everyone gets Move, Pan, Draw,
-Measure, Pointer, Text, Undo, and Redo. The DM also gets Fog and Walls below an
-accent line, and panel buttons for Tokens, Asset library, Map, Scenes, and
+Measure, Pointer, Text, Undo, and Redo. The DM also gets Fog and Walls below a
+separator line, and panel buttons for Tokens, Asset library, Map, Scenes, and
 Shapes. A
 tool the DM turned off stays visible with `aria-disabled`. Each tool has a
 letter key and each mode a digit key. The active tool's options show at the
@@ -70,10 +93,10 @@ The initiative tracker opens on the right from the Initiative button. It is
 closed by default. In combat a compact turn strip under the panel buttons
 shows the round and active combatant. Rows expand for combat
 controls, conditions, and token links. Players see their own editable entries
-when the campaign grants the `combat` permission. The active token has a gold
+when the campaign grants the `combat` permission. The active token has an accent
 ring, and a hovered tracker row highlights its linked token in green.
 
-A round gold dice button sits at the bottom left. It opens a tool
+A round accent dice button sits at the bottom left. It opens a tool
 column beside it. Click a die icon to add one to the pool. The count sits at
 the icon's top right. A − button at its top left removes one, and right-click
 does the same. Below the dice are icon tools: modifier and advantage (a
@@ -94,7 +117,7 @@ Keep the bottom right for the zoom cluster and the top right for initiative.
 
 ### Tokens on the canvas
 
-The DM drags a token tile from the Tokens panel onto the map. A ghost follows the pointer, and the cell under it is outlined. The token lands on that cell. Pressing a tile (click, Enter, or Space) adds the token on the nearest free cell to the view center (`token.add` with `free:true`). The optional name field overrides the preset name. A duplicate name gets a number: Goblin, Goblin 2. Each token shows its name in a dark pill below it, in a sans-serif system stack and table tokens. The pill keeps a 10 to 14 px screen size, hides when the token is under 20 screen px, and cuts long names with an ellipsis. Middle-mouse drag and Space drag pan in every tool.
+The DM drags a token tile from the Tokens panel onto the map. A ghost follows the pointer, and the cell under it is outlined. The token lands on that cell. Pressing a tile (click, Enter, or Space) adds the token on the nearest free cell to the view center (`token.add` with `free:true`). The optional name field overrides the preset name. A duplicate name gets a number: Goblin, Goblin 2. Each token shows its name in a dark pill below it, in `--font` and table tokens. The pill keeps a 10 to 14 px screen size, hides when the token is under 20 screen px, and cuts long names with an ellipsis. Middle-mouse drag and Space drag pan in every tool.
 
 ## Table layout
 
@@ -119,7 +142,6 @@ The DM drags a token tile from the Tokens panel onto the map. A ghost follows th
 - Every table panel uses `TablePanel.svelte`: the shared box, a scrolling body, and a close button. The first `h2` in the body is the title.
 - Confirmations and server errors are toasts (`toast()` in `toast.svelte.ts`). A panel does not keep its own status line. Errors stay longer and have a dismiss button.
 - Icon buttons opt in to the shared tooltip with `data-tip="Name (key)"` and `data-tip-side`. Keep the `aria-label` on the button. The tooltip is visual only.
-- The table root has `data-surface="table"`. It maps the shared tokens (`--ink`, `--paper`, `--line`, `--accent`, and others) to the table tokens, so shared components such as `Button` match the table.
 - A region stacks its panels with a gap. Panels never overlap by position. Popovers (dice tray, DM panels) may cover other regions.
 - Do not use `position: absolute` or pixel offsets on a panel. `npm run lint` rejects them.
 - Z-index tokens: `--z-panel` for regions, `--z-popover` for the rail and dice regions, `--z-dice` for the overlay, `--z-banner`, `--z-toast` for the top centre, `--z-chrome`.
@@ -130,4 +152,4 @@ The DM drags a token tile from the Tokens panel onto the map. A ghost follows th
 
 ## Review
 
-Check at 1280px desktop width and 390px phone width. Confirm clear navigation, readable contrast, useful empty and error states, no horizontal overflow, and correct focus order.
+Check at 1400px desktop width and 390px phone width. Confirm clear navigation, readable contrast, useful empty and error states, no horizontal overflow, and correct focus order.

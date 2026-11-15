@@ -135,7 +135,7 @@
 		padding: var(--space-3);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-lg);
-		background: var(--paper-raised);
+		background: var(--surface);
 		color: var(--ink);
 		box-shadow: var(--shadow-modal);
 		overflow: auto;
@@ -196,7 +196,7 @@
 		padding: var(--space-1);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-sm);
-		background: var(--paper);
+		background: var(--bg);
 		color: var(--ink);
 	}
 	.error {

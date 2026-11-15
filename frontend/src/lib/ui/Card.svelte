@@ -8,9 +8,9 @@
 	.card {
 		min-width: 0;
 		border: 1px solid var(--line);
-		border-radius: var(--radius-md);
+		border-radius: var(--radius-lg);
 		padding: var(--space-4);
-		background: var(--paper-raised);
+		background: var(--surface);
 		box-shadow: var(--shadow);
 	}
 </style>

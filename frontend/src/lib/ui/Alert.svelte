@@ -7,15 +7,15 @@
 <style>
 	.alert {
 		border: 1px solid var(--line);
-		border-left-width: 4px;
-		border-radius: var(--radius-sm);
-		padding: 0.75rem 1rem;
-		background: var(--paper-raised);
+		border-radius: var(--radius-md);
+		padding: var(--space-2) var(--space-3);
+		background: var(--control);
+		font-size: var(--text-sm);
 	}
 	.error {
-		border-left-color: var(--danger);
+		border-color: var(--danger);
 	}
 	.success {
-		border-left-color: var(--success);
+		border-color: var(--success);
 	}
 </style>

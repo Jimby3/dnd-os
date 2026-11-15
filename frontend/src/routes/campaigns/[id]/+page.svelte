@@ -168,16 +168,15 @@
 	.count {
 		border-radius: 999px;
 		padding: 0.1rem 0.55rem;
-		background: var(--paper-deep);
+		background: var(--control);
 		color: var(--ink-muted);
 		font-size: var(--text-sm);
 	}
 	.group-title {
 		margin: var(--space-4) 0 var(--space-2);
 		color: var(--ink-muted);
-		font-family: inherit;
 		font-size: var(--text-sm);
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.member-list {
 		margin: 0;
@@ -227,8 +226,6 @@
 	}
 	fieldset {
 		margin: var(--space-3) 0;
-		border: 1px solid var(--line);
-		border-radius: 8px;
 	}
 	.error-page {
 		max-width: 36rem;
