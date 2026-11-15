@@ -685,3 +685,50 @@ func TestFreeMoveIsDMOnly(t *testing.T) {
 		t.Fatal("oversized asset accepted")
 	}
 }
+
+func TestDrawingShapesMoveClear(t *testing.T) {
+	s := Empty()
+	s.Map = &Map{URL: "map", Width: 100, Height: 100, Grid: 10}
+	do := func(role Role, account, typ, p string) error {
+		_, err := Apply(&s, role, account, Message{Type: typ, Payload: json.RawMessage(p)})
+		return err
+	}
+	for _, kind := range []string{"line", "rect", "circle"} {
+		if err := do(Player, "p1", "drawing.add", `{"id":"`+kind+`","kind":"`+kind+`","color":"#e5484d","width":2,"points":[[10,10],[20,30]]}`); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		if do(Player, "p1", "drawing.add", `{"id":"x","kind":"`+kind+`","color":"#e5484d","width":2,"points":[[1,1],[2,2],[3,3]]}`) == nil {
+			t.Fatalf("%s with 3 points accepted", kind)
+		}
+	}
+	if err := do(DM, "dm", "drawing.add", `{"id":"d","kind":"text","color":"#f5f5f5","x":5,"y":5,"text":"dm"}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := do(Player, "p1", "drawing.move", `{"id":"rect","dx":5,"dy":-5}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Drawings[1].Points; got[0][0] != 15 || got[1][1] != 25 {
+		t.Fatalf("moved points %v", got)
+	}
+	if do(Player, "p1", "drawing.move", `{"id":"rect","dx":90,"dy":0}`) == nil {
+		t.Fatal("move off the map accepted")
+	}
+	if do(Player, "p1", "drawing.move", `{"id":"d","dx":1,"dy":1}`) == nil || do(Player, "p2", "drawing.move", `{"id":"line","dx":1,"dy":1}`) == nil {
+		t.Fatal("player moved another user's drawing")
+	}
+	if err := do(DM, "dm", "drawing.move", `{"id":"d","dx":1,"dy":2}`); err != nil || s.Drawings[3].X != 6 || s.Drawings[3].Y != 7 {
+		t.Fatalf("DM move of note: %v %+v", err, s.Drawings[3])
+	}
+	if do(Player, "p1", "drawing.clear", `{"mine":false}`) == nil {
+		t.Fatal("player cleared all drawings")
+	}
+	if err := do(Player, "p2", "drawing.clear", `{"mine":true}`); err != nil || len(s.Drawings) != 4 {
+		t.Fatalf("p2 clear removed other drawings: %v %d", err, len(s.Drawings))
+	}
+	if err := do(Player, "p1", "drawing.clear", `{"mine":true}`); err != nil || len(s.Drawings) != 1 || s.Drawings[0].ID != "d" {
+		t.Fatalf("p1 clear: %v %+v", err, s.Drawings)
+	}
+	if err := do(DM, "dm", "drawing.clear", `{"mine":false}`); err != nil || len(s.Drawings) != 0 {
+		t.Fatalf("DM clear all: %v %+v", err, s.Drawings)
+	}
+}

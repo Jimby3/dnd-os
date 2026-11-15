@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -179,8 +180,9 @@ func validDrawing(d Drawing) bool {
 		return false
 	}
 	switch d.Kind {
-	case "stroke":
-		if !drawWidths[d.Width] || len(d.Points) < 2 || len(d.Points) > maxStrokePoints || d.Text != "" {
+	case "stroke", "line", "rect", "circle":
+		// A shape has exactly 2 points: the ends of a line, opposite rect corners, or circle centre and edge.
+		if !drawWidths[d.Width] || len(d.Points) < 2 || len(d.Points) > maxStrokePoints || d.Text != "" || (d.Kind != "stroke" && len(d.Points) != 2) {
 			return false
 		}
 		for _, p := range d.Points {
@@ -789,6 +791,63 @@ func Apply(s *State, role Role, account string, msg Message) (Event, error) {
 		if !found {
 			return Event{}, errors.New("drawing not found")
 		}
+		payload = p
+	case "drawing.move":
+		var p struct {
+			ID string  `json:"id"`
+			DX float64 `json:"dx"`
+			DY float64 `json:"dy"`
+		}
+		if decode(&p) != nil || p.ID == "" || !finite(p.DX) || !finite(p.DY) {
+			return Event{}, errors.New("invalid drawing move")
+		}
+		i := slices.IndexFunc(s.Drawings, func(d Drawing) bool { return d.ID == p.ID })
+		if i < 0 {
+			return Event{}, errors.New("drawing not found")
+		}
+		d := s.Drawings[i]
+		if role != DM && (d.Owner == "" || d.Owner != account) {
+			return Event{}, errors.New("players may only move their own drawings")
+		}
+		in := func(x, y float64) bool {
+			return s.Map == nil || (x >= 0 && y >= 0 && x <= s.Map.Width && y <= s.Map.Height)
+		}
+		var moved [][]float64
+		for _, q := range d.Points {
+			moved = append(moved, []float64{q[0] + p.DX, q[1] + p.DY})
+			if !in(q[0]+p.DX, q[1]+p.DY) {
+				return Event{}, errors.New("drawing must stay on the map")
+			}
+		}
+		d.Points = moved
+		if d.Kind == "text" {
+			d.X, d.Y = d.X+p.DX, d.Y+p.DY
+			if !in(d.X, d.Y) {
+				return Event{}, errors.New("drawing must stay on the map")
+			}
+		}
+		s.Drawings[i] = d
+		payload = p
+	case "drawing.clear":
+		var p struct {
+			Mine  bool   `json:"mine"`
+			Owner string `json:"owner"`
+		}
+		if decode(&p) != nil {
+			return Event{}, errors.New("invalid drawing clear")
+		}
+		if role != DM && !p.Mine {
+			return Event{}, errors.New("players may only clear their own drawings")
+		}
+		// The event names the owner so clients drop the same drawings.
+		p.Owner = account
+		keep := []Drawing{}
+		for _, d := range s.Drawings {
+			if p.Mine && d.Owner != account {
+				keep = append(keep, d)
+			}
+		}
+		s.Drawings = keep
 		payload = p
 	case "map.set":
 		var m Map

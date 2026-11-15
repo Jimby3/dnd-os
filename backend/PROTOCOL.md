@@ -70,8 +70,10 @@ Clients send JSON objects with `type` and `payload` fields:
 | `fog.remove` | `{id}` | DM |
 | `wall.add` | `{id,x1,y1,x2,y2}` | DM |
 | `wall.remove` | `{id}` | DM |
-| `drawing.add` | stroke `{id,kind:"stroke",color,width,points}` or note `{id,kind:"text",color,x,y,text}` | DM or player with `drawing`; the server sets `owner` to the sender's account |
+| `drawing.add` | stroke `{id,kind:"stroke",color,width,points}`, shape `{id,kind:"line"\|"rect"\|"circle",color,width,points:[a,b]}`, or note `{id,kind:"text",color,x,y,text}` | DM or player with `drawing`; the server sets `owner` to the sender's account |
 | `drawing.remove` | `{id}` | DM, or player with `drawing` for a drawing they own |
+| `drawing.move` | `{id,dx,dy}` | As `drawing.remove`; the moved drawing must stay on the map |
+| `drawing.clear` | `{mine}` | `mine: true` removes the sender's drawings: DM, or player with `drawing`. `mine: false` removes all drawings: DM only. The event adds `owner`, the sender's account |
 | `map.set` | `{url,width,height,grid,feetPerGrid,gridVisible?,snap?,asset_id?}` | DM; with `asset_id`, the server checks the asset and sets `url` |
 | `map.settings` | `{grid?,gridVisible?,snap?}` | DM; changes current map settings without clearing fog or drawings |
 | `pointer.set` | `{x,y}` | DM or player with `map.pointer`; temporary map coordinates |
@@ -171,7 +173,7 @@ A room holds at most 500 tokens, 500 placements, 500 fog shapes, 2000 walls, 200
 ## Drawings
 
 Snapshots carry `state.drawings`, in creation order. Drawings are in map coordinates, persist with the room, and render above fog. Each drawing carries `owner`, the account that drew it. A player needs the `drawing` capability to add or remove, and removes only their own drawings. A drawing with no `owner` (from before task 464) is removable by the DM only. `map.set` clears all drawings in the same revision. Clients treat a missing or null `drawings` as empty.
-Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a524 #30a46c #3e63dd #8e4ec6`. Stroke widths: 2, 4, 8. A stroke has 2 to 500 finite points. A note has 1 to 200 characters. Duplicate or unknown IDs, other values, and other kinds return an error. There is no edit. Remove a note and add a new one.
+Limits: 200 drawings per room, ID up to 64 bytes. Colors: `#f5f5f5 #e5484d #f5a524 #30a46c #3e63dd #8e4ec6`. Stroke widths: 2, 4, 8. A stroke has 2 to 500 finite points. A shape has exactly 2 points: the ends of a line, opposite corners of a rect, or the centre and an edge point of a circle. A note has 1 to 200 characters. Duplicate or unknown IDs, other values, and other kinds return an error. There is no edit. Remove a note and add a new one. `drawing.move` shifts every point, or a note's `x` and `y`, by `dx` and `dy`. With a map set, a move that puts any point off the map returns an error.
 
 ## Player permissions
 
