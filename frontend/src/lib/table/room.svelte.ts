@@ -16,10 +16,14 @@ export class Room {
 	#api?: ReturnType<typeof connectTable>;
 	#campaignId: string;
 	#wsURL?: string;
+	#wsPort?: string;
+	// Success toasts waiting for the server's answer, by message type.
+	#confirm = {} as Record<string, string[]>;
 
-	constructor(campaignId: string, wsURL?: string) {
+	constructor(campaignId: string, wsURL?: string, wsPort?: string) {
 		this.#campaignId = campaignId;
 		this.#wsURL = wsURL;
+		this.#wsPort = wsPort;
 	}
 
 	send = (type: string, payload: unknown) => {
@@ -28,6 +32,13 @@ export class Room {
 		if (type === 'fog.remove' && id === this.selectedFogId) this.selectedFogId = null;
 		if (type === 'fog.clear') this.selectedFogId = null;
 		this.#api?.send(type, payload);
+	};
+
+	// Sends the message and shows `message` only when the server accepts it. A rejection shows the error toast alone.
+	// shortcut: matches by message type (the protocol has no request ID), so a same-type event from another client may confirm early.
+	sendConfirmed = (type: string, payload: unknown, message: string) => {
+		(this.#confirm[type] ??= []).push(message);
+		this.send(type, payload);
 	};
 
 	// Opens the socket. Returns the function that closes it.
@@ -49,14 +60,21 @@ export class Room {
 			{
 				onClose: () => (this.connected = false),
 				// Dice and chat show their errors where the user acts. Every other server error is a toast.
+				onEvent: (type) => {
+					const message = this.#confirm[type]?.shift();
+					if (message) toast(message);
+				},
 				onError: (error) => {
+					this.#confirm[error.for ?? '']?.shift();
 					if (!error.for?.startsWith('dice.') && !error.for?.startsWith('chat.'))
 						toast(error.error ?? 'The table could not do that.', 'error');
 				}
-			}
+			},
+			this.#wsPort
 		);
 		return () => this.#api?.close();
 	}
 }
 
-export const createRoom = (campaignId: string, wsURL?: string) => new Room(campaignId, wsURL);
+export const createRoom = (campaignId: string, wsURL?: string, wsPort?: string) =>
+	new Room(campaignId, wsURL, wsPort);

@@ -36,9 +36,13 @@ func CalculateMeasurement(m Map, kind, id, owner string, points [][2]float64) (M
 		result.Feet = result.Radius / m.Grid * m.FeetPerGrid
 		return result, nil
 	}
-	cell := func(v, offset float64) int { return int(math.Floor((v - offset) / m.Grid)) }
-	start := [2]int{cell(points[0][0], m.GridOffsetX), cell(points[0][1], m.GridOffsetY)}
-	end := [2]int{cell(points[1][0], m.GridOffsetX), cell(points[1][1], m.GridOffsetY)}
+	// Clamp to full cells, like place(). A point in a partial edge cell snaps to the nearest full cell.
+	cell := func(v, offset, bound float64) int {
+		last := math.Max(0, math.Floor((bound-offset-m.Grid)/m.Grid))
+		return int(math.Max(0, math.Min(math.Floor((v-offset)/m.Grid), last)))
+	}
+	start := [2]int{cell(points[0][0], m.GridOffsetX, m.Width), cell(points[0][1], m.GridOffsetY, m.Height)}
+	end := [2]int{cell(points[1][0], m.GridOffsetX, m.Width), cell(points[1][1], m.GridOffsetY, m.Height)}
 	result.Points = [][2]float64{{m.GridOffsetX + (float64(start[0])+.5)*m.Grid, m.GridOffsetY + (float64(start[1])+.5)*m.Grid}, {m.GridOffsetX + (float64(end[0])+.5)*m.Grid, m.GridOffsetY + (float64(end[1])+.5)*m.Grid}}
 	for _, p := range result.Points {
 		if p[0] < 0 || p[1] < 0 || p[0] > m.Width || p[1] > m.Height {

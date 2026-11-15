@@ -16,12 +16,30 @@ import {
 	type State
 } from './state';
 
+/** Socket URL for the page origin. `override` wins. HTTPS pages use the same-origin `/ws` (tunnel route). */
+export function tableSocketURL(
+	location: Pick<Location, 'protocol' | 'host' | 'hostname'>,
+	override = '',
+	port = '3111'
+) {
+	if (override) return override;
+	return location.protocol === 'https:'
+		? `wss://${location.host}/ws`
+		: `ws://${location.hostname}:${port}/ws`;
+}
+
 export function connectTable(
 	campaign: string,
 	onChange: (state: State) => void,
-	base = 'ws://127.0.0.1:3111/ws',
+	override = '',
 	// Called when the socket drops, and with each server error.
-	events: { onClose?: () => void; onError?: (error: { for?: string; error?: string }) => void } = {}
+	events: {
+		onClose?: () => void;
+		onError?: (error: { for?: string; error?: string }) => void;
+		// Called with the change type of each accepted event.
+		onEvent?: (type: string) => void;
+	} = {},
+	port = '3111'
 ) {
 	const state = emptyState();
 	let socket: WebSocket | undefined;
@@ -30,7 +48,7 @@ export function connectTable(
 	let timer: ReturnType<typeof setTimeout>;
 	const outgoing: string[] = [];
 	const connect = () => {
-		const url = new URL(base, window.location.href);
+		const url = new URL(tableSocketURL(window.location, override, port));
 		url.searchParams.set('campaign', campaign);
 		socket = new WebSocket(url);
 		socket.onopen = () => {
@@ -60,6 +78,7 @@ export function connectTable(
 			else if (data.type === 'perms') state.perms = data.perms ?? {};
 			else if (data.type === 'event') {
 				if (!applyEvent(state, { ...data.change, rev: data.rev })) send('sync', {});
+				events.onEvent?.(data.change?.type);
 			} else if (data.type === 'error') {
 				rejectPending(state);
 				receiveError(state, data);

@@ -89,6 +89,8 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await dm.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await openPanel(dm, 'Map');
+	await dm.getByLabel('Map URL').fill('/maps/ashen-keep.svg');
+	await dm.getByLabel('Grid size').fill('70');
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await dm.getByLabel('Show grid').uncheck();
@@ -97,7 +99,7 @@ test('DM sizes and moves a token and prop; player and reload see accepted state'
 	await dm.getByLabel('Show grid').check();
 	await openPanel(dm, 'Tokens');
 	await dm.getByLabel('Name (optional)').fill('Hero');
-	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Knight' }).click();
+	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Fighter' }).click();
 	await dm.getByRole('button', { name: 'Hero', exact: true }).click();
 	await dm.getByRole('button', { name: 'Edit Hero' }).click();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 331 player' });
