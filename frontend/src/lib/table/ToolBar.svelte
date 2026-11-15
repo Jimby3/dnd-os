@@ -200,8 +200,10 @@
 		width: 1.25rem;
 		height: 1.25rem;
 	}
-	button:hover:not(:disabled, [aria-disabled='true'], [aria-pressed='true']) {
-		background: var(--table-control);
+	@media (hover: hover) {
+		button:hover:not(:disabled, [aria-disabled='true'], [aria-pressed='true']) {
+			background: var(--table-control);
+		}
 	}
 	button[aria-pressed='true'] {
 		background: var(--table-accent);

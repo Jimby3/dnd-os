@@ -124,15 +124,13 @@
 		touch-action: none;
 		user-select: none;
 	}
-	.tile:hover {
-		background: var(--table-control-active);
+	@media (hover: hover) {
+		.tile:hover {
+			background: var(--table-control-active);
+		}
 	}
 	.tile:active {
 		cursor: grabbing;
-	}
-	.tile:focus-visible {
-		outline: 2px solid var(--table-accent-bright);
-		outline-offset: 2px;
 	}
 	.tile img {
 		inline-size: 2.5rem;
@@ -154,13 +152,5 @@
 		pointer-events: none;
 		opacity: 0.85;
 		filter: drop-shadow(var(--space-1) var(--space-1) var(--space-1) var(--table-on-accent));
-	}
-	.sr-only {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 </style>

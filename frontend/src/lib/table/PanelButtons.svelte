@@ -44,8 +44,10 @@
 		border-radius: var(--radius-md);
 		color: var(--table-ink);
 	}
-	button:hover {
-		background: var(--table-control);
+	@media (hover: hover) {
+		button:hover {
+			background: var(--table-control);
+		}
 	}
 	button[aria-expanded='true'] {
 		background: var(--table-accent);
@@ -59,10 +61,10 @@
 		min-width: 1.15rem;
 		padding: 0 var(--space-1);
 		border: 2px solid var(--surface-table-raised);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--table-accent-bright);
 		color: var(--table-on-accent);
-		font: 600 var(--text-xs) / 1rem var(--font);
+		font: var(--weight-bold) var(--text-xs) / 1rem var(--font);
 		text-align: center;
 	}
 </style>

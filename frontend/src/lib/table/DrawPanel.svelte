@@ -51,7 +51,7 @@
 	}
 	.row span {
 		/* Keeps the row height when the remove button is hidden. */
-		line-height: 36px;
+		line-height: var(--table-control-size);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -70,8 +70,10 @@
 		border-radius: var(--radius-md);
 		color: var(--table-ink-muted);
 	}
-	button:hover {
-		background: var(--table-control);
-		color: var(--table-ink);
+	@media (hover: hover) {
+		button:hover {
+			background: var(--table-control);
+			color: var(--table-ink);
+		}
 	}
 </style>

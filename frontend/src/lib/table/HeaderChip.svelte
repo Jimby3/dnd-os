@@ -106,10 +106,15 @@
 		border-radius: var(--radius-md);
 		color: var(--table-ink);
 	}
-	.icon:hover,
 	.icon[aria-expanded='true'] {
 		background: var(--table-control);
 		color: var(--table-ink);
+	}
+	@media (hover: hover) {
+		.icon:hover {
+			background: var(--table-control);
+			color: var(--table-ink);
+		}
 	}
 	.names {
 		display: grid;
@@ -124,7 +129,7 @@
 		white-space: nowrap;
 	}
 	.campaign {
-		font: 500 var(--text-sm) / 1.2 var(--font);
+		font: var(--weight-medium) var(--text-sm) / 1.2 var(--font);
 	}
 	.scene {
 		color: var(--table-ink-muted);
@@ -143,7 +148,7 @@
 	.dot {
 		width: 0.5rem;
 		height: 0.5rem;
-		border-radius: 50%;
+		border-radius: var(--radius-round);
 		background: var(--table-warning);
 	}
 	.live .dot {
@@ -176,17 +181,10 @@
 		color: var(--table-ink);
 		text-align: start;
 	}
-	[role='menuitem']:hover {
-		background: var(--table-control);
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
+	@media (hover: hover) {
+		[role='menuitem']:hover {
+			background: var(--table-control);
+		}
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.status:not(.live) .dot {

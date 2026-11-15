@@ -34,8 +34,6 @@
 	   --shadow for table panels and chrome, --shadow-modal for menus and dialogs. */
 	--shadow: 0 8px 24px rgb(6 4 16 / 40%);
 	--shadow-modal: 0 20px 56px rgb(6 4 16 / 55%);
-	/* shortcut: only the dice crit banner uses it, remove in pass 2 of task 489. */
-	--glow: 0 0 24px rgb(169 150 255 / 45%);
 	--scrim: rgb(8 6 16 / 72%);
 	--radius-sm: 0.5rem;
 	--radius-md: 0.75rem;
@@ -247,9 +245,20 @@ label {
 	font-size: var(--text-sm);
 	font-weight: var(--weight-medium);
 }
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
 b,
 strong {
-	font-weight: 600;
+	font-weight: var(--weight-bold);
 }
 small,
 .muted {

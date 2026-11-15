@@ -96,8 +96,10 @@
 		border-radius: var(--radius-md);
 		color: var(--table-ink);
 	}
-	button:hover:not(:disabled) {
-		background: var(--table-control);
+	@media (hover: hover) {
+		button:hover:not(:disabled) {
+			background: var(--table-control);
+		}
 	}
 	.turn {
 		display: flex;
@@ -108,7 +110,7 @@
 	}
 	.turn :global(svg) {
 		flex: none;
-		color: var(--table-accent);
+		color: var(--table-ink-muted);
 	}
 	.round {
 		flex: none;
@@ -119,7 +121,7 @@
 	.name {
 		max-width: 12rem;
 		overflow: hidden;
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -132,22 +134,15 @@
 		padding: 0 var(--space-3);
 		background: var(--table-accent);
 		color: var(--table-on-accent);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
-	.end:hover:not(:disabled) {
-		background: var(--table-accent-bright);
+	@media (hover: hover) {
+		.end:hover:not(:disabled) {
+			background: var(--table-accent-bright);
+		}
 	}
 	.end:disabled {
 		cursor: not-allowed;
 		opacity: 0.5;
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
 	}
 </style>

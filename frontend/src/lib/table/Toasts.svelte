@@ -48,7 +48,7 @@
 		margin: 0;
 		padding: var(--space-1) var(--space-3);
 		border: 1px solid var(--surface-table-line);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--table-panel);
 		backdrop-filter: var(--table-blur);
 		box-shadow: var(--table-shadow);
@@ -74,12 +74,14 @@
 		width: 1.75rem;
 		height: 1.75rem;
 		margin-inline-end: calc(-1 * var(--space-2));
-		border-radius: 50%;
+		border-radius: var(--radius-round);
 		color: var(--table-ink-muted);
 	}
-	button:hover {
-		background: var(--table-hover);
-		color: var(--table-ink);
+	@media (hover: hover) {
+		button:hover {
+			background: var(--table-hover);
+			color: var(--table-ink);
+		}
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.toast {

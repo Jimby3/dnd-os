@@ -156,7 +156,6 @@
 	}
 	li.active {
 		border-color: var(--accent);
-		box-shadow: var(--focus);
 	}
 	.card {
 		display: grid;
@@ -175,8 +174,10 @@
 		cursor: default;
 		opacity: 1;
 	}
-	.card:hover:not(:disabled) {
-		background: var(--control);
+	@media (hover: hover) {
+		.card:hover:not(:disabled) {
+			background: var(--control);
+		}
 	}
 	img,
 	.blank {
@@ -198,8 +199,8 @@
 	.marker {
 		padding: 0 var(--space-1);
 		border-radius: var(--radius-sm);
-		background: var(--accent);
-		color: var(--on-accent);
+		background: var(--control);
+		color: var(--ink);
 		font-size: var(--text-sm);
 	}
 	.actions,

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { X } from '@lucide/svelte';
 	import { builtin, loadBuiltin } from './builtin.svelte';
 	import type { State } from './state';
 
@@ -122,7 +123,7 @@
 					send('token.update', {
 						id: token.id,
 						auras: (token.auras ?? []).filter((_, i) => i !== index)
-					})}>×</button
+					})}><X aria-hidden="true" /></button
 			>
 		</div>{/each}<button
 		onclick={() =>
@@ -146,6 +147,7 @@
 			send('token.update', { id: token.id, hidden: !token.hidden });
 		}}>{token.hidden ? 'Show token' : 'Hide token'}</button
 	><button
+		class="danger"
 		onclick={() => {
 			send('token.remove', { id: token.id });
 			close();
@@ -181,7 +183,7 @@
 		gap: var(--space-1);
 		color: var(--table-ink-muted);
 		font-size: var(--text-xs);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
 	.pair {
 		display: flex;
@@ -196,6 +198,17 @@
 	}
 	.token-menu button {
 		cursor: pointer;
+	}
+	.pair > button {
+		display: grid;
+		place-items: center;
+	}
+	.pair :global(svg) {
+		width: 1rem;
+		height: 1rem;
+	}
+	.token-menu .danger {
+		color: var(--danger);
 	}
 	.images {
 		display: grid;
@@ -216,7 +229,9 @@
 		inline-size: 100%;
 		block-size: auto;
 	}
-	.token-menu button:hover {
-		background: var(--table-control-active);
+	@media (hover: hover) {
+		.token-menu button:hover {
+			background: var(--table-control-active);
+		}
 	}
 </style>

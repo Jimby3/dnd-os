@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { buildExpression, parseExpression, RULE, type Mode } from '../dice/parse';
 	import { rollPayload } from '../dice/roller';
+	import { BrushCleaning, Diff, EyeOff, History, Minus, X } from '@lucide/svelte';
 	import Button from '../ui/Button.svelte';
 	import type { DiceRoll } from './state';
 
@@ -156,10 +157,6 @@
 	</svg>
 {/snippet}
 
-{#snippet glyph(path: string)}
-	<svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>
-{/snippet}
-
 <svelte:window
 	onkeydown={(e) => {
 		if (e.key !== 'Escape' || !open) return;
@@ -190,7 +187,9 @@
 						</button>
 						{#if pool[face]}
 							<b class="count" aria-hidden="true">{pool[face]}</b>
-							<button class="minus" aria-label="Remove one d{face}" onclick={() => removeOne(face)}>−</button>
+							<button class="minus" aria-label="Remove one d{face}" onclick={() => removeOne(face)}
+								><Minus aria-hidden="true" /></button
+							>
 						{/if}
 					</div>
 				{/each}
@@ -201,8 +200,7 @@
 					aria-label="Modifier and advantage"
 					aria-pressed={flyout === 'bonus'}
 					onclick={() => toggle('bonus')}
-					>{@render glyph('M12 3v8 M8 7h8 M8 17h8')}{#if modText.trim() || mode}<i class="dot"
-						></i>{/if}</button
+					><Diff aria-hidden="true" />{#if modText.trim() || mode}<i class="dot"></i>{/if}</button
 				>
 				{#if role === 'dm'}
 					<button
@@ -210,27 +208,21 @@
 						aria-label="Private roll"
 						aria-pressed={hidden}
 						title="Private roll. Only you see it."
-						onclick={() => (hidden = !hidden)}
-						>{@render glyph(
-							hidden
-								? 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'
-								: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z M4 4 20 20'
-						)}</button
+						onclick={() => (hidden = !hidden)}><EyeOff aria-hidden="true" /></button
 					>
 				{/if}
 				<button
 					class="tool"
 					aria-label="Roll history"
 					aria-pressed={flyout === 'history'}
-					onclick={() => toggle('history')}
-					>{@render glyph('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z M12 7v5l3 2')}</button
+					onclick={() => toggle('history')}><History aria-hidden="true" /></button
 				>
 				<button
 					class="tool"
 					aria-label="Clear dice"
 					title="Remove the dice from the table"
 					onclick={() => window.dispatchEvent(new Event('dice-clear'))}
-					>{@render glyph('M6 6 18 18 M18 6 6 18')}</button
+					><BrushCleaning aria-hidden="true" /></button
 				>
 			</div>
 			<p class="pool" aria-live="polite">
@@ -254,7 +246,9 @@
 		<section id="dice-bonus" class="flyout" aria-label="Modifier and advantage">
 			<header>
 				<h2>Modifier</h2>
-				<button class="close" aria-label="Close modifier" onclick={() => (flyout = '')}>×</button>
+				<button class="close" aria-label="Close modifier" onclick={() => (flyout = '')}
+					><X aria-hidden="true" /></button
+				>
 			</header>
 			<input
 				aria-label="Modifier"
@@ -285,7 +279,9 @@
 		<section id="dice-history" class="flyout history" aria-label="Recent campaign rolls">
 			<header>
 				<h2>Recent rolls</h2>
-				<button class="close" aria-label="Close history" onclick={() => (flyout = '')}>×</button>
+				<button class="close" aria-label="Close history" onclick={() => (flyout = '')}
+					><X aria-hidden="true" /></button
+				>
 			</header>
 			{#if rolls.length}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -382,7 +378,7 @@
 		place-items: center;
 		width: 3.5rem;
 		height: 3.5rem;
-		border-radius: 50%;
+		border-radius: var(--radius-round);
 		background: var(--accent);
 		color: var(--on-accent);
 		box-shadow: var(--shadow);
@@ -391,6 +387,15 @@
 		width: 2rem;
 		height: 2rem;
 	}
+	.minus :global(svg) {
+		width: 0.875rem;
+		height: 0.875rem;
+	}
+	.tool :global(svg),
+	.close :global(svg) {
+		width: 1.25rem;
+		height: 1.25rem;
+	}
 	.badge {
 		position: absolute;
 		inset-block-start: 0;
@@ -398,7 +403,7 @@
 		translate: 25% -25%;
 		min-width: 1.4rem;
 		padding: 0 var(--space-1);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--ink);
 		color: var(--bg);
 		font-size: var(--text-xs);
@@ -446,7 +451,7 @@
 		min-height: var(--tap);
 		padding-inline: var(--space-1);
 		border-radius: var(--radius-sm);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
 	.count {
 		position: absolute;
@@ -454,7 +459,7 @@
 		inset-inline-end: 0;
 		min-width: 1.5rem;
 		padding: 0 var(--space-1);
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		background: var(--accent);
 		color: var(--on-accent);
 		font-size: var(--text-xs);
@@ -463,14 +468,15 @@
 		pointer-events: none;
 	}
 	.minus {
+		display: grid;
+		place-items: center;
 		grid-column: 2;
 		align-self: end;
 		width: 1.5rem;
 		height: 1.5rem;
 		border: 1px solid var(--line-strong);
-		border-radius: 50%;
+		border-radius: var(--radius-round);
 		background: var(--surface);
-		line-height: 1;
 	}
 	.tools {
 		display: grid;
@@ -496,13 +502,13 @@
 		inset-inline-end: var(--space-1);
 		width: 0.5rem;
 		height: 0.5rem;
-		border-radius: 50%;
-		background: var(--danger);
+		border-radius: var(--radius-round);
+		background: currentColor;
 	}
 	.pool {
 		min-height: 2.6em;
 		text-align: center;
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 		overflow-wrap: anywhere;
 	}
 	.problem {
@@ -539,10 +545,10 @@
 	}
 	.close {
 		min-width: var(--tap);
+		display: grid;
+		place-items: center;
 		min-height: var(--tap);
 		border-radius: var(--radius-sm);
-		font-size: var(--text-xl);
-		line-height: 1;
 	}
 	.modes {
 		display: flex;
@@ -552,12 +558,11 @@
 	.pill {
 		min-height: var(--tap);
 		padding: 0 var(--space-3);
-		border: 1px solid var(--line-strong);
-		border-radius: 999px;
+		border-radius: var(--radius-md);
+		background: var(--control);
 	}
 	.pill[aria-pressed='true'] {
 		background: var(--accent);
-		border-color: var(--accent);
 		color: var(--on-accent);
 	}
 	/* 16px keeps iOS from zooming the page on focus. */
@@ -589,7 +594,7 @@
 		color: var(--ink);
 	}
 	.expr {
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
 	.result {
 		display: flex;
@@ -598,7 +603,7 @@
 		gap: var(--space-1) var(--space-2);
 	}
 	.total {
-		font: 600 var(--text-xl) / 1.1 var(--font);
+		font: var(--weight-bold) var(--text-xl) / 1.1 var(--font);
 		font-variant-numeric: tabular-nums;
 	}
 	.face {
@@ -614,20 +619,11 @@
 		border-color: var(--accent);
 		background: var(--accent);
 		color: var(--on-accent);
-		font-weight: 600;
+		font-weight: var(--weight-bold);
 	}
 	.face.dropped {
 		color: var(--ink-muted);
 		text-decoration: line-through;
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
 	}
 	@media (max-width: 600px) {
 		.dice {
@@ -656,6 +652,9 @@
 		.close:hover,
 		.tool:hover:not(:disabled):not([aria-pressed='true']) {
 			background: var(--control);
+		}
+		.pill:hover:not(:disabled):not([aria-pressed='true']) {
+			background: var(--control-active);
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {

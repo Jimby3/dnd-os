@@ -607,8 +607,10 @@
 		color: var(--ink);
 		cursor: pointer;
 	}
-	.rail button:hover:not(:disabled) {
-		background: var(--control-active);
+	@media (hover: hover) {
+		.rail button:hover:not(:disabled) {
+			background: var(--control-active);
+		}
 	}
 	.rail button:disabled {
 		cursor: not-allowed;
@@ -623,16 +625,18 @@
 		border-color: var(--accent);
 		background: var(--accent);
 		color: var(--on-accent);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
-	.rail button.primary:hover:not(:disabled) {
-		background: var(--accent-hover);
+	@media (hover: hover) {
+		.rail button.primary:hover:not(:disabled) {
+			background: var(--accent-hover);
+		}
 	}
 	.rail button.danger {
 		border-color: var(--danger);
 		background: var(--danger);
 		color: var(--on-accent);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
 	.rail button.icon {
 		flex: none;
@@ -641,8 +645,10 @@
 		background: transparent;
 		color: var(--ink-muted);
 	}
-	.rail button.icon:hover {
-		color: var(--ink);
+	@media (hover: hover) {
+		.rail button.icon:hover {
+			color: var(--ink);
+		}
 	}
 	.row {
 		display: flex;
@@ -700,7 +706,7 @@
 		border-radius: var(--radius-md);
 		background: var(--bg);
 		color: var(--ink);
-		font: 400 var(--text-sm) var(--font);
+		font: var(--text-sm) var(--font);
 	}
 	.rail input[type='file'] {
 		padding: var(--space-1);

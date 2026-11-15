@@ -58,13 +58,13 @@
 	.body :global(h2) {
 		margin: 0;
 		padding-inline-end: var(--table-control-size);
-		font: 500 var(--text-base) / 1.3 var(--font);
+		font: var(--weight-medium) var(--text-base) / 1.3 var(--font);
 		color: var(--table-ink);
 	}
 	.body :global(h3) {
 		margin: var(--space-2) 0 0;
 		color: var(--table-ink-muted);
-		font: 500 var(--text-xs) / 1.3 var(--font);
+		font: var(--weight-medium) var(--text-xs) / 1.3 var(--font);
 	}
 	.close {
 		justify-self: end;
@@ -78,9 +78,11 @@
 		background: var(--table-panel);
 		color: var(--table-ink-muted);
 	}
-	.close:hover {
-		background: var(--table-control-active);
-		color: var(--table-ink);
+	@media (hover: hover) {
+		.close:hover {
+			background: var(--table-control-active);
+			color: var(--table-ink);
+		}
 	}
 	@media (max-width: 600px) {
 		.panel {

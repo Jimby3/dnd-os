@@ -248,7 +248,7 @@
 		padding: var(--space-1) var(--space-2);
 		border: 1px solid var(--accent);
 		border-radius: var(--radius-md);
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 	}
 	.add {
 		gap: var(--space-2);
@@ -267,7 +267,7 @@
 		width: 6rem;
 	}
 	label {
-		font-weight: 500;
+		font-weight: var(--weight-medium);
 		font-size: var(--text-xs);
 		color: var(--ink-muted);
 	}

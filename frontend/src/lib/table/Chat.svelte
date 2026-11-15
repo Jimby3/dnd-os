@@ -124,7 +124,7 @@
 			{/each}
 		</ol>
 	{:else}
-		<p class="empty" aria-live="polite">No messages yet. Say hello to the table.</p>
+		<p class="empty" aria-live="polite">No messages yet.</p>
 	{/if}
 	<form onsubmit={submit}>
 		{#if open}
@@ -237,8 +237,9 @@
 	}
 	li {
 		display: grid;
-		gap: 0.1rem;
+		gap: 0;
 		padding: var(--space-1) var(--space-2);
+		border: 1px solid transparent;
 		border-radius: var(--radius-md);
 		background: var(--table-control);
 		overflow-wrap: anywhere;
@@ -247,7 +248,7 @@
 		background: var(--table-control-active);
 	}
 	li.private {
-		border-inline-start: 3px solid var(--table-accent);
+		border-color: var(--line-strong);
 	}
 	.meta {
 		display: flex;
@@ -256,11 +257,9 @@
 		gap: var(--space-1);
 		font-size: var(--text-xs);
 	}
-	.to {
-		color: var(--table-accent-bright);
-	}
+	.to,
 	.meta :global(svg) {
-		color: var(--table-accent-bright);
+		color: var(--ink-muted);
 	}
 	.reply {
 		display: inline-flex;
@@ -273,9 +272,11 @@
 		color: var(--ink-muted);
 		font-size: var(--text-xs);
 	}
-	.reply:hover {
-		background: var(--table-hover);
-		color: var(--ink);
+	@media (hover: hover) {
+		.reply:hover {
+			background: var(--table-hover);
+			color: var(--ink);
+		}
 	}
 	.empty {
 		padding: var(--space-3) 0;
@@ -292,9 +293,6 @@
 		min-height: 4rem;
 		resize: vertical;
 		font-size: var(--text-sm);
-	}
-	textarea.private {
-		border-color: var(--table-accent);
 	}
 	.actions {
 		display: flex;
@@ -313,8 +311,10 @@
 		background: var(--table-control);
 		font-size: var(--text-sm);
 	}
-	.chip:hover {
-		background: var(--table-control-active);
+	@media (hover: hover) {
+		.chip:hover {
+			background: var(--table-control-active);
+		}
 	}
 	.chip.private {
 		color: var(--table-accent-bright);
@@ -344,8 +344,10 @@
 		text-align: start;
 		font-size: var(--text-sm);
 	}
-	.menu button:hover {
-		background: var(--table-hover);
+	@media (hover: hover) {
+		.menu button:hover {
+			background: var(--table-hover);
+		}
 	}
 	.menu small {
 		color: var(--ink-muted);
@@ -357,14 +359,5 @@
 	}
 	.error {
 		color: var(--danger);
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
 	}
 </style>
