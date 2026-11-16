@@ -217,6 +217,7 @@ func (a *app) scenes(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
 		return
 	}
+	a.hub.Notify(campaignID, "scenes.changed")
 	writeJSON(w, 201, value)
 }
 func (a *app) scene(w http.ResponseWriter, r *http.Request) {
@@ -237,12 +238,14 @@ func (a *app) scene(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
 			return
 		}
+		a.hub.Notify(campaignID, "scenes.changed")
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	case http.MethodDelete:
 		if err := a.store.DeleteScene(r.Context(), campaignID, id); err != nil {
 			writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
 			return
 		}
+		a.hub.Notify(campaignID, "scenes.changed")
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	case http.MethodPost:
 		rm, err := a.hub.Get(r.Context(), campaignID)
@@ -253,6 +256,7 @@ func (a *app) scene(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
 			return
 		}
+		a.hub.Notify(campaignID, "scenes.changed")
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	default:
 		writeJSON(w, 405, map[string]string{"error": "method not allowed"})

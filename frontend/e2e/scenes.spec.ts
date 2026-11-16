@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 const email = `task395-${randomUUID()}@example.invalid`;
 const playerEmail = `task395-player-${randomUUID()}@example.invalid`;
@@ -13,7 +13,43 @@ const forwardedHeaders = {
 	'x-forwarded-host': testOrigin.host,
 	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
 };
+const wsBase =
+	testOrigin.protocol === 'https:'
+		? `wss://${testOrigin.host}/ws`
+		: (process.env.DNDOS_WS_URL ?? `ws://${testOrigin.hostname}:3311/ws`);
 let campaignId = '';
+
+type Snapshot = {
+	map: { grid: number; gridOffsetX?: number; gridOffsetY?: number } | null;
+	fog: { id: string }[];
+};
+// Opens a socket as the page's account. Sends the messages after the first snapshot. Returns the next snapshot.
+function socket(page: Page, messages: unknown[] = []) {
+	return page.evaluate(
+		({ campaign, messages, wsBase }) => {
+			const url = new URL(wsBase);
+			url.searchParams.set('campaign', campaign);
+			return new Promise<Snapshot>((resolve, reject) => {
+				const ws = new WebSocket(url);
+				let sent = false;
+				ws.onmessage = (event) => {
+					const data = JSON.parse(event.data);
+					if (data.type !== 'snapshot') return;
+					if (sent) {
+						ws.close();
+						resolve(data.state);
+						return;
+					}
+					sent = true;
+					for (const m of messages) ws.send(JSON.stringify(m));
+					ws.send(JSON.stringify({ type: 'sync', payload: {} }));
+				};
+				ws.onerror = () => reject(new Error('WebSocket failed'));
+			});
+		},
+		{ campaign: campaignId, messages, wsBase }
+	);
+}
 
 function compose(service: string, args: string[], input: string) {
 	return execFileSync('docker', ['compose', ...composeArgs, '-p', project, 'exec', '-T', service, ...args], {
@@ -169,4 +205,43 @@ test('scenes keep their own tokens, and the DM uploads and aligns a map', async 
 	await expect(dialog.getByLabel('Spacing (px)')).toHaveValue('40');
 	await expect(dialog.getByLabel('Offset X (px)')).toHaveValue('15');
 	await expect(dialog.getByLabel('Offset Y (px)')).toHaveValue('10');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toBeHidden();
+
+	// The player receives the applied grid.
+	const applied = await socket(player);
+	expect(applied.map).toMatchObject({ grid: 40, gridOffsetX: 15, gridOffsetY: 10 });
+
+	// Fog stays with its scene across a switch and back. A second DM tab follows each switch.
+	const fogged = await socket(dm, [
+		{
+			type: 'fog.add',
+			payload: {
+				id: 'scene-fog',
+				mode: 'reveal',
+				shape: 'rect',
+				points: [
+					[40, 40],
+					[200, 160]
+				]
+			}
+		}
+	]);
+	expect(fogged.fog.map((f) => f.id)).toEqual(['scene-fog']);
+	const dm2 = await dm.context().newPage();
+	await dm2.goto(`/campaigns/${campaignId}/table`);
+	await expect(dm2.getByText('Connected')).toBeVisible({ timeout: 15000 });
+	await dm2.getByRole('button', { name: 'Scenes', exact: true }).click();
+	const scenes2 = dm2.getByRole('region', { name: 'Scenes' });
+	await expect(scenes2.getByRole('button', { name: /Current table/ })).toBeDisabled();
+	await dm.getByRole('button', { name: 'Scenes', exact: true }).click();
+	await scenes.getByRole('button', { name: /Cellar/ }).click();
+	await expect(scenes2.getByRole('button', { name: /Cellar/ })).toBeDisabled();
+	await expect(scenes2.getByRole('button', { name: /Current table/ })).toBeEnabled();
+	expect((await socket(player)).fog).toEqual([]);
+	await scenes.getByRole('button', { name: /Current table/ }).click();
+	await expect(scenes2.getByRole('button', { name: /Current table/ })).toBeDisabled();
+	const back = await socket(player);
+	expect(back.fog.map((f) => f.id)).toEqual(['scene-fog']);
+	expect(back.map).toMatchObject({ grid: 40, gridOffsetX: 15, gridOffsetY: 10 });
 });

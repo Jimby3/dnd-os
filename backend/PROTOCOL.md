@@ -16,6 +16,8 @@ All scene endpoints require a session bearer token and campaign DM membership. P
 
 `POST /api/campaigns/{id}/scenes/{scene}/switch` saves the live table into the active scene, loads the target, and makes it active. The switch is one room-loop request, so no move lands between save and load. The scene save, the active scene, and the live table commit in one database transaction. A scene holds the map, tokens, props, fog, walls, drawings, combat, and exploration. Dice history and permissions stay campaign-wide. The server sends role-filtered snapshots to connected clients.
 
+After each successful create, rename, delete, or switch, the server sends `{type:"scenes.changed"}` to the campaign's connected clients. A DM client reloads its scene list.
+
 Names must contain 1 to 100 characters after trimming. A duplicate name in one campaign returns 409. Invalid names return 400. Unknown scenes return 404. Non-DMs return 403.
 
 Migration 011 renames `encounter_presets` to `scenes`. It adds `campaigns.active_scene_id`. Each campaign with saved room state gets a scene with the first unused name of "Current table", "Current table 2", and so on. That scene becomes active.
