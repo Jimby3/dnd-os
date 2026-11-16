@@ -329,12 +329,12 @@ func (a *app) assetImage(w http.ResponseWriter, r *http.Request) {
 	if campaign != "" {
 		_ = a.store.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM room_state r WHERE r.campaign_id=$1 AND (r.state->'map'->>'asset_id'=$2 OR EXISTS(SELECT 1 FROM jsonb_each(r.state->'assets') a WHERE a.value->>'asset_id'=$2) OR EXISTS(SELECT 1 FROM jsonb_each(r.state->'tokens') t WHERE t.value->>'asset_id'=$2)))`, campaign, id).Scan(&placed)
 	}
-	homeMember := false
+	homeDM := false
 	if visibility == "shared" && home != "" {
-		_, e := a.store.CampaignRole(r.Context(), home, u.ID)
-		homeMember = e == nil
+		role, e := a.store.CampaignRole(r.Context(), home, u.ID)
+		homeDM = e == nil && role == string(RoleDM)
 	}
-	allowed := owner == u.ID || homeMember || (member && (visibility == "builtin" || placed))
+	allowed := owner == u.ID || homeDM || (member && (visibility == "builtin" || placed))
 	if deleted && !placed {
 		allowed = false
 	}

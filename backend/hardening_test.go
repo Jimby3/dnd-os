@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"dnd-os/backend/room"
 	"github.com/coder/websocket"
 )
 
@@ -185,11 +186,22 @@ func TestSharedAssetsStayInUploadCampaign(t *testing.T) {
 			t.Fatalf("player %s library=%d, want 403", method, rec.Code)
 		}
 	}
-	if rec := call(player, http.MethodGet, campaignA.ID, a.assetImage); rec.Code != 200 {
-		t.Fatalf("player of the upload campaign image=%d, want 200", rec.Code)
+	if rec := call(player, http.MethodGet, campaignA.ID, a.assetImage); rec.Code != http.StatusForbidden {
+		t.Fatalf("player with unplaced asset image=%d, want 403", rec.Code)
 	}
 	if rec := call(dmA, http.MethodGet, campaignA.ID, a.assets); rec.Code != 200 || !strings.Contains(rec.Body.String(), assetID) {
 		t.Fatalf("DM search=%d %s, want the asset", rec.Code, rec.Body)
+	}
+	if rec := call(dmA, http.MethodGet, campaignA.ID, a.assetImage); rec.Code != http.StatusOK {
+		t.Fatalf("DM image=%d, want 200", rec.Code)
+	}
+	state := room.Empty()
+	state.Map = &room.Map{AssetID: assetID}
+	if err = store.SaveRoom(ctx, campaignA.ID, state); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(player, http.MethodGet, campaignA.ID, a.assetImage); rec.Code != http.StatusOK {
+		t.Fatalf("player with placed asset image=%d, want 200", rec.Code)
 	}
 	if _, _, _, err := store.ResolveAsset(ctx, campaignA.ID, dmA.ID, assetID); err != nil {
 		t.Fatalf("DM could not place the asset: %v", err)
