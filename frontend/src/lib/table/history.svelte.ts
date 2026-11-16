@@ -3,11 +3,14 @@ import type { Drawing, State, Token } from './state';
 // Client-side undo/redo of the user's own fog, wall, and drawing adds and removes, drawing moves
 // and clears, and of the DM's token deletes. Undo re-sends the inverse message. The server needs no change.
 type Coll = 'fog' | 'wall' | 'drawing';
-type Entry =
+// `expect` is the presence the last send should produce. It stays set until local state shows it,
+// so an undo before the server echo still applies instead of looking stale.
+type Entry = { expect?: boolean } & (
 	| { op: 'add' | 'remove'; coll: Coll; obj: { id: string } }
 	| { op: 'move'; coll: 'drawing'; obj: { id: string }; dx: number; dy: number }
 	| { op: 'remove'; coll: 'tokens'; tokens: Token[] }
-	| { op: 'remove'; coll: 'drawings'; drawings: Drawing[] };
+	| { op: 'remove'; coll: 'drawings'; drawings: Drawing[] }
+);
 const list = (s: State, c: Coll): { id: string }[] =>
 	c === 'wall' ? s.walls : c === 'fog' ? s.fog : s.drawings;
 
@@ -42,9 +45,17 @@ export class History {
 				: list(this.#state(), e.coll).find((o) => o.id === e.obj.id);
 	#has = (id: string) => this.#state().drawings.some((d) => d.id === id);
 
+	// Clears `expect` on entries whose sent change has reached local state. Call it after each state change.
+	sync = () => {
+		for (const e of [...this.#undo, ...this.#redo])
+			if (e.expect !== undefined && !!this.#find(e) === e.expect) e.expect = undefined;
+	};
+
 	#push(e: Entry) {
+		if (e.op !== 'move') e.expect = e.op === 'add';
 		this.#undo.push(e);
 		this.#redo = [];
+		this.sync();
 	}
 
 	// Sends the message and records it when it is a tracked add or remove.
@@ -93,8 +104,10 @@ export class History {
 			this.#send('drawing.move', { id: e.obj.id, dx: sign * e.dx, dy: sign * e.dy });
 			return true;
 		}
-		const add = (e.op === 'add') !== inverse;
-		if (!!this.#find(e) === add) return false;
+		const add = (e.op === 'add') !== inverse,
+			pending = e.expect !== undefined;
+		if (!pending && !!this.#find(e) === add) return false;
+		e.expect = add;
 		if (e.coll === 'tokens') {
 			if (add) for (const t of e.tokens) this.#send('token.add', t);
 			else this.#send('tokens.remove', { ids: e.tokens.map((t) => t.id) });
@@ -103,7 +116,7 @@ export class History {
 		if (e.coll === 'drawings') {
 			// shortcut: a re-added drawing belongs to the sender, so a DM undo of "Clear all" takes over players' drawings.
 			for (const d of e.drawings)
-				if (this.#has(d.id) !== add)
+				if (pending || this.#has(d.id) !== add)
 					this.#send(add ? 'drawing.add' : 'drawing.remove', add ? d : { id: d.id });
 			return true;
 		}
@@ -112,12 +125,20 @@ export class History {
 	}
 
 	undo = () => {
+		this.sync();
 		for (let e = this.#undo.pop(); e; e = this.#undo.pop())
-			if (this.#apply(e, true)) return void this.#redo.push(e);
+			if (this.#apply(e, true)) {
+				this.#redo.push(e);
+				return this.sync();
+			}
 	};
 
 	redo = () => {
+		this.sync();
 		for (let e = this.#redo.pop(); e; e = this.#redo.pop())
-			if (this.#apply(e, false)) return void this.#undo.push(e);
+			if (this.#apply(e, false)) {
+				this.#undo.push(e);
+				return this.sync();
+			}
 	};
 }

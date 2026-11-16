@@ -61,7 +61,8 @@
 <style>
 	.table {
 		position: fixed;
-		inset: 0;
+		/* The phone bar pads the bottom inset itself. */
+		inset: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 		display: grid;
 		grid-template:
 			'tl tc tr' auto

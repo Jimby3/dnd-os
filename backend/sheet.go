@@ -10,6 +10,9 @@ import (
 var ErrInvalidSheet = errors.New("invalid sheet")
 var ErrConflict = errors.New("stale revision or campaign slot occupied")
 
+// ErrSlotTaken is the conflict when the owner already has an active sheet in the campaign.
+var ErrSlotTaken = fmt.Errorf("%w: campaign slot occupied", ErrConflict)
+
 var abilities = []string{"strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"}
 var skillAbility = map[string]string{
 	"acrobatics": "dexterity", "animal_handling": "wisdom", "arcana": "intelligence",
