@@ -1415,7 +1415,8 @@ func TestMessageRateLimit(t *testing.T) {
 	r.Join(dm)
 	<-dm.Send
 	// measure.clear with no active measurement sends nothing back.
-	for i := 0; i < msgBurst+1; i++ {
+	// Flood far past the 16-message send buffer: only one error is queued.
+	for i := 0; i < msgBurst+100; i++ {
 		r.Submit(dm, Message{Type: "measure.clear", Payload: json.RawMessage(`{}`)})
 	}
 	got := expectMessage(t, dm, "error")
