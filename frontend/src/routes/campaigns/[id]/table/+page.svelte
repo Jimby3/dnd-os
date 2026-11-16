@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { Grid3x3, Magnet, MessageSquare, Minus, Plus, Scan, Swords, UserPen } from '@lucide/svelte';
 	import MapCanvas from '#lib/table/MapCanvas.svelte';
@@ -37,6 +37,11 @@
 	// svelte-ignore state_referenced_locally
 	const history = new History(table.send, () => table.state, data.role === 'dm', data.accountId ?? '');
 	const send = history.send;
+	// Each server message replaces table.state. Marks undo entries whose echo has arrived.
+	$effect(() => {
+		void table.state;
+		untrack(history.sync);
+	});
 	let activeTool = $state<ToolId>('move');
 	let choice = $state(defaultChoice());
 	let pen = $state<Pen>({ tool: 'off', color: '#e5484d', width: 4 });

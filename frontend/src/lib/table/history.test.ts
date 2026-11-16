@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { History } from './history.svelte';
-import { applyEvent, emptyState, type Drawing } from './state';
+import { applyEvent, emptyState, type Drawing, type Fog } from './state';
 
 function setup() {
 	const state = emptyState();
@@ -54,6 +54,31 @@ describe('History', () => {
 		h.undo();
 		expect(state.fog).toHaveLength(0);
 		expect(sent.at(-1)).toEqual(['fog.remove', { id: 'a' }]);
+	});
+	it('undoes the newest action before its echo arrives', () => {
+		const state = emptyState();
+		const sent: [string, unknown][] = [];
+		// This server holds its echoes. The test applies them by hand.
+		const h = new History(
+			(type, p) => sent.push([type, p]),
+			() => state
+		);
+		const fog: Fog = { id: 'a', mode: 'reveal', shape: 'rect', points: [] };
+		h.send('fog.add', fog);
+		state.fog.push(fog);
+		h.sync();
+		h.send('wall.add', { id: 'w', x1: 0, y1: 0, x2: 1, y2: 1 });
+		h.undo();
+		expect(sent.at(-1)).toEqual(['wall.remove', { id: 'w' }]);
+	});
+	it('drops an entry another user reverted after its echo', () => {
+		const { state, h } = setup();
+		h.send('fog.add', { id: 'a', mode: 'reveal' });
+		h.send('wall.add', { id: 'w', x1: 0, y1: 0, x2: 1, y2: 1 });
+		state.walls.splice(0, 1);
+		h.sync();
+		h.undo();
+		expect(state.fog).toHaveLength(0);
 	});
 	it('ignores untracked messages', () => {
 		const { h } = setup();
