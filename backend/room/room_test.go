@@ -1433,6 +1433,19 @@ func TestMessageRateLimit(t *testing.T) {
 		t.Fatal("rate limited client was disconnected")
 	default:
 	}
+	// History reads query the database, so they count.
+	p := &Client{Role: Player, Account: "p", Send: make(chan []byte, msgBurst+8), Done: make(chan struct{})}
+	r.Join(p)
+	<-p.Send
+	for i := 0; i <= msgBurst; i++ {
+		r.Submit(p, Message{Type: "chat.history", Payload: json.RawMessage(`{}`)})
+	}
+	for i := 0; i < msgBurst; i++ {
+		expectMessage(t, p, "error")
+	}
+	if got := expectMessage(t, p, "error"); got["error"] != "rate limited" {
+		t.Fatalf("chat.history over the budget: got %v", got)
+	}
 }
 
 func TestMapSetLoadsAssetWallsForDMOnly(t *testing.T) {

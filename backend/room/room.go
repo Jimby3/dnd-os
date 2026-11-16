@@ -178,7 +178,7 @@ func (r *Room) Run(ctx context.Context) {
 				continue
 			}
 			switch req.msg.Type {
-			case "pointer.set", "sync", "dice.history", "chat.history": // pointer.set has its own limit; the others only read
+			case "pointer.set", "sync": // pointer.set has its own limit; sync reads memory only. History reads query the database, so they count.
 			default:
 				if !req.client.allow(time.Now()) {
 					// One error per limited run, so a flood cannot fill Send and drop the client.
