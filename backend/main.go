@@ -191,7 +191,13 @@ func (a *app) scenes(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 500, map[string]string{"error": "could not list scenes"})
 			return
 		}
-		writeJSON(w, 200, map[string]any{"scenes": items})
+		var active any
+		for _, item := range items {
+			if item.Active {
+				active = item.ID
+			}
+		}
+		writeJSON(w, 200, map[string]any{"scenes": items, "active_scene_id": active})
 		return
 	}
 	var in struct {

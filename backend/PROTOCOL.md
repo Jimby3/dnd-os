@@ -8,17 +8,17 @@
 
 All scene endpoints require a session bearer token and campaign DM membership. Players cannot list or manage scenes.
 
-`GET /api/campaigns/{id}/scenes` returns `{scenes:[{id,name,created_at,updated_at,map_url,active}]}`.
+`GET /api/campaigns/{id}/scenes` returns `{scenes:[{id,name,created_at,updated_at,map_url,active}],active_scene_id}`. `active_scene_id` is `null` when no scene is active.
 
 `POST /api/campaigns/{id}/scenes` accepts `{name}`. It saves the live table into the active scene, then switches to a new blank scene. It returns the new scene with status 201.
 
 `PATCH /api/campaigns/{id}/scenes/{scene}` accepts `{name}` to rename a scene. `DELETE` removes it. The active scene cannot be deleted (409).
 
-`POST /api/campaigns/{id}/scenes/{scene}/switch` saves the live table into the active scene, loads the target, and makes it active. The switch is one room-loop request, so no move lands between save and load. A scene holds the map, tokens, props, fog, walls, drawings, combat, and exploration. Dice history and permissions stay campaign-wide. The server sends role-filtered snapshots to connected clients.
+`POST /api/campaigns/{id}/scenes/{scene}/switch` saves the live table into the active scene, loads the target, and makes it active. The switch is one room-loop request, so no move lands between save and load. The scene save, the active scene, and the live table commit in one database transaction. A scene holds the map, tokens, props, fog, walls, drawings, combat, and exploration. Dice history and permissions stay campaign-wide. The server sends role-filtered snapshots to connected clients.
 
 Names must contain 1 to 100 characters after trimming. A duplicate name in one campaign returns 409. Invalid names return 400. Unknown scenes return 404. Non-DMs return 403.
 
-Migration 011 renames `encounter_presets` to `scenes`. It adds `campaigns.active_scene_id`. Each campaign with saved room state gets a "Current table" scene, which becomes active.
+Migration 011 renames `encounter_presets` to `scenes`. It adds `campaigns.active_scene_id`. Each campaign with saved room state gets a scene with the first unused name of "Current table", "Current table 2", and so on. That scene becomes active.
 
 ## Map grid offset
 

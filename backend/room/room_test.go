@@ -45,12 +45,6 @@ func (m *sceneMemoryStore) ActiveScene(context.Context, string) (string, error) 
 	defer m.mu.Unlock()
 	return m.active, nil
 }
-func (m *sceneMemoryStore) SetActiveScene(_ context.Context, _ string, id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.active = id
-	return nil
-}
 func (m *sceneMemoryStore) CreateScene(_ context.Context, _ string, name string, state State) (Scene, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -62,13 +56,21 @@ func (m *sceneMemoryStore) CreateScene(_ context.Context, _ string, name string,
 	m.scenes[id] = cloneState(state)
 	return Scene{ID: id, Name: name}, nil
 }
-func (m *sceneMemoryStore) SaveScene(_ context.Context, _ string, id string, state State) error {
+func (m *sceneMemoryStore) SwitchScene(_ context.Context, _ string, from string, saved State, to string, live State) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.scenes[id]; !ok {
+	if m.failSave {
+		return errors.New("save failed")
+	}
+	if _, ok := m.scenes[from]; !ok {
 		return errors.New("missing scene")
 	}
-	m.scenes[id] = cloneState(state)
+	if _, ok := m.scenes[to]; !ok {
+		return errors.New("missing scene")
+	}
+	m.scenes[from] = cloneState(saved)
+	m.active = to
+	m.state = cloneState(live)
 	return nil
 }
 func (m *sceneMemoryStore) LoadScene(_ context.Context, _ string, id string) (State, error) {

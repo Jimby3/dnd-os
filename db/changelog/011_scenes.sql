@@ -1,6 +1,8 @@
 --liquibase formatted sql
 
 --changeset dnd-os:011-scenes
+-- The fallback name fix (task 395 review) changed this file after the live run. Accept the old checksum.
+--validCheckSum: 9:13475833e8e89431755287cec60194c0
 ALTER TABLE encounter_presets RENAME TO scenes;
 ALTER INDEX encounter_presets_campaign_created RENAME TO scenes_campaign_created;
 ALTER INDEX encounter_presets_pkey RENAME TO scenes_pkey;
@@ -15,8 +17,13 @@ ALTER TABLE campaigns ADD COLUMN active_scene_id uuid REFERENCES scenes(id) ON D
 WITH created AS (
     INSERT INTO scenes (campaign_id, name, state)
     SELECT rs.campaign_id,
-           CASE WHEN EXISTS (SELECT 1 FROM scenes s WHERE s.campaign_id = rs.campaign_id AND s.name = 'Current table')
-                THEN 'Current table (live)' ELSE 'Current table' END,
+           -- First unused name: "Current table", then "Current table 2", "Current table 3", ...
+           (SELECT candidate.name
+              FROM generate_series(1, 1000) AS n
+              CROSS JOIN LATERAL (SELECT CASE WHEN n = 1 THEN 'Current table' ELSE 'Current table ' || n END AS name) AS candidate
+             WHERE NOT EXISTS (SELECT 1 FROM scenes s WHERE s.campaign_id = rs.campaign_id AND s.name = candidate.name)
+             ORDER BY n
+             LIMIT 1),
            rs.state
     FROM room_state rs
     RETURNING id, campaign_id

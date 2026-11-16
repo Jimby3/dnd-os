@@ -205,9 +205,10 @@ func TestSceneAPIProvidesDMOnlySceneActions(t *testing.T) {
 	}
 	list := request(http.MethodGet, dmSession, "", "", a.scenes)
 	var listed struct {
-		Scenes []room.Scene `json:"scenes"`
+		Scenes        []room.Scene `json:"scenes"`
+		ActiveSceneID string       `json:"active_scene_id"`
 	}
-	if err = json.Unmarshal(list.Body.Bytes(), &listed); err != nil || list.Code != 200 || len(listed.Scenes) != 2 {
+	if err = json.Unmarshal(list.Body.Bytes(), &listed); err != nil || list.Code != 200 || len(listed.Scenes) != 2 || listed.ActiveSceneID != scene.ID {
 		t.Fatalf("list status=%d body=%s err=%v", list.Code, list.Body.String(), err)
 	}
 	var live room.Scene
