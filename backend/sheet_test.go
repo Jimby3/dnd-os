@@ -258,7 +258,7 @@ func TestSheetStorageAndPermissions(t *testing.T) {
 	if _, err = store.UpdateSheet(ctx, edited.ID, player.ID, assigned.Revision, 2024, d); !errors.Is(err, ErrConflict) {
 		t.Fatal("stale revision accepted")
 	}
-	if _, err = store.CreateSheet(ctx, player.ID, "", &campaign.ID, 2024, testSheet()); !errors.Is(err, ErrConflict) {
+	if _, err = store.CreateSheet(ctx, player.ID, "", &campaign.ID, 2024, testSheet()); !errors.Is(err, ErrSlotTaken) {
 		t.Fatal("second campaign sheet accepted")
 	}
 	archived, err := store.ArchiveSheet(ctx, edited.ID, player.ID, edited.Revision)

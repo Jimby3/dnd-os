@@ -12,11 +12,18 @@
 		controls: import('svelte').Snippet;
 		children: import('svelte').Snippet;
 	} = $props();
+	let menu: HTMLDetailsElement;
 </script>
 
 <header class="topbar">
 	<a class="brand" href="/">dnd-os</a>
-	<details>
+	<!-- Close the menu when focus leaves it, for example when a menu item opens a dialog. -->
+	<details
+		bind:this={menu}
+		onfocusout={(event) => {
+			if (!menu.contains(event.relatedTarget as Node | null)) menu.open = false;
+		}}
+	>
 		<summary><span>{user.display_name}</span><ChevronDown size={16} aria-hidden="true" /></summary>
 		<div class="menu">
 			{@render controls()}
