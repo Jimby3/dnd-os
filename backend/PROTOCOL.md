@@ -78,6 +78,7 @@ Clients send JSON objects with `type` and `payload` fields:
 | `map.settings` | `{grid?,gridVisible?,snap?}` | DM; changes current map settings without clearing fog or drawings |
 | `pointer.set` | `{x,y}` | DM or player with `map.pointer`; temporary map coordinates |
 | `pointer.clear` | `{}` | DM or player; clears the sender's pointer |
+| `pointer.ping` | `{x,y,focus?}` | DM or player with `map.pointer`; `focus` is DM only |
 | `asset.add` | `{id,asset_id,kind,image,x,y,size?}` | DM; the server checks campaign access and resolves the image URL |
 | `asset.update` | `{id,x?,y?,size?,free?}` | DM |
 | `asset.remove` | `{id}` | DM |
@@ -163,6 +164,8 @@ Clients send `measure.clear` with `{}` when they finish. The server sends `{type
 Clients send `pointer.set` with map coordinates `{x,y}` while the cursor is over the map. The server assigns a stable ID per connection, account name, role, and color. It sends `{type:"pointer.set",pointer:{id,account,name,role,color,x,y}}` to every other room member. It drops updates received less than 40 ms after the last accepted update. Pointers are temporary and do not change the room revision or saved state. All room members see every pointer, including pointers under fog.
 
 Clients send `pointer.clear` with `{}` when the cursor leaves the map or the tab becomes hidden. The server sends `{type:"pointer.clear",id}` to every other room member. A disconnect, map change, or permission change that denies `map.pointer` also clears the pointer. New members receive active pointers after their snapshot. Players need `map.pointer` to set a pointer, and can always clear their own pointer. It is allowed by default. DMs bypass the permission check.
+
+Clients send `pointer.ping` with map coordinates `{x,y}` to call attention to one spot. The server sends `{type:"pointer.ping",account,name,x,y,focus}` to every room member, the sender too. Pings are not stored. A point outside the map gets the error "pointer is outside map bounds". Players need `map.pointer`. Only the DM may send `focus:true`; a player gets the error "only the DM may focus players". With `focus`, each client pans its view to the point. A ping counts against the message budget.
 
 ## Limits
 

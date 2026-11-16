@@ -57,6 +57,7 @@ export type Pointer = {
 	x: number;
 	y: number;
 };
+export type Ping = { id: number; account: string; name: string; x: number; y: number; focus: boolean };
 export type Fog = { id: string; mode: 'reveal' | 'hide'; shape: 'rect' | 'poly'; points: number[][] };
 export type Drawing = {
 	id: string;
@@ -134,6 +135,8 @@ export type State = {
 	perms: Record<string, boolean>;
 	measurements: Measurement[];
 	pointers: Pointer[];
+	/** The last ping. Its id changes on each ping. */
+	ping: Ping | null;
 };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- server JSON. applyEvent reads fields per event type.
 export type Event = { type: string; rev: number; payload: any };
@@ -188,7 +191,8 @@ export const emptyState = (): State => ({
 	pending: {},
 	perms: {},
 	measurements: [],
-	pointers: []
+	pointers: [],
+	ping: null
 });
 const mapDefaults = (map: MapData | null | undefined): MapData | null =>
 	map
@@ -383,6 +387,25 @@ export function receivePointer(state: State, pointer: Pointer) {
 }
 export function clearPointer(state: State, id: string) {
 	state.pointers = state.pointers.filter((item) => item.id !== id);
+}
+let pingCount = 0;
+export function receivePing(state: State, ping: Omit<Ping, 'id'>) {
+	const { account, name, x, y, focus } = ping;
+	state.ping = { id: ++pingCount, account, name, x, y, focus: !!focus };
+}
+// A pointer fades over its last 0.5 s and goes away 2 s after its last update (ms).
+export const pointerAlpha = (age: number) => Math.max(0, Math.min(1, (2000 - age) / 500));
+// The trail keeps the last 12 positions.
+export const pushTrail = (trail: number[][], p: number[]) => [...trail, p].slice(-12);
+// A ping shows for 1.5 s: three rings expand one after another, or one static ring with reduced motion.
+// Each ring has a screen radius in px and an alpha.
+export function pingRings(age: number, reduced: boolean) {
+	if (age < 0 || age >= 1500) return [];
+	if (reduced) return [{ r: 32, alpha: 1 }];
+	return [0, 250, 500].flatMap((delay) => {
+		const t = (age - delay) / 1000;
+		return t < 0 || t > 1 ? [] : [{ r: 8 + 56 * t, alpha: 1 - t }];
+	});
 }
 // A line measurement holds at most this many points (the server limit).
 export const maxMeasurePoints = 8;

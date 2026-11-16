@@ -21,7 +21,11 @@ import {
 	receiveError,
 	receiveHistory,
 	receiveMeasurement,
+	receivePing,
 	receivePointer,
+	pingRings,
+	pointerAlpha,
+	pushTrail,
 	receiveRoll,
 	receiveSecret,
 	rejectPending,
@@ -55,6 +59,32 @@ describe('table state', () => {
 		receivePointer(s, pointer);
 		applyEvent(s, { type: 'map.set', rev: 1, payload: { url: 'map', width: 100, height: 100, grid: 10 } });
 		expect(s.pointers).toEqual([]);
+	});
+	it('fades a pointer out by 2 s and keeps a 12-point trail', () => {
+		expect(pointerAlpha(0)).toBe(1);
+		expect(pointerAlpha(1500)).toBe(1);
+		expect(pointerAlpha(1750)).toBe(0.5);
+		expect(pointerAlpha(2000)).toBe(0);
+		let trail: number[][] = [];
+		for (let i = 0; i < 15; i++) trail = pushTrail(trail, [i, i]);
+		expect(trail).toHaveLength(12);
+		expect(trail[0]).toEqual([3, 3]);
+		expect(trail[11]).toEqual([14, 14]);
+	});
+	it('receives pings with a new id each time and draws rings for 1.5 s', () => {
+		const s = emptyState();
+		const ping = { account: 'a', name: 'A', x: 1, y: 2, focus: false };
+		receivePing(s, ping);
+		const first = s.ping!.id;
+		receivePing(s, { ...ping, focus: true });
+		expect(s.ping).toEqual({ ...ping, focus: true, id: first + 1 });
+		expect(pingRings(0, false)).toHaveLength(1);
+		expect(pingRings(600, false)).toHaveLength(3);
+		expect(pingRings(1400, false)).toHaveLength(1);
+		expect(pingRings(1500, false)).toEqual([]);
+		// Reduced motion: one static ring for the whole 1.5 s.
+		expect(pingRings(0, true)).toEqual([{ r: 32, alpha: 1 }]);
+		expect(pingRings(1400, true)).toEqual([{ r: 32, alpha: 1 }]);
 	});
 	it('map.set loads the walls of the map asset and keeps them out of the map', () => {
 		const s = emptyState();

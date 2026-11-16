@@ -7,6 +7,7 @@
 		Eraser,
 		Eye,
 		EyeOff,
+		LocateFixed,
 		Pentagon,
 		Pin,
 		Ruler,
@@ -40,7 +41,8 @@
 		clearFog,
 		deleteWall,
 		clearDrawings,
-		canClearAll = false
+		canClearAll = false,
+		canFocus = false
 	}: {
 		active: ToolId;
 		choice: Choice;
@@ -53,6 +55,8 @@
 		clearDrawings: (mine: boolean) => void;
 		/** The DM may clear every drawing. */
 		canClearAll?: boolean;
+		/** The DM may focus players on a ping. */
+		canFocus?: boolean;
 	} = $props();
 
 	let tool = $derived(tools.find((t) => t.id === active)!);
@@ -62,7 +66,7 @@
 	let digit = $derived(
 		Object.fromEntries((tool.groups ?? []).flatMap((g) => g.modes).map((m, i) => [m.id, i + 1]))
 	);
-	let hasOptions = $derived(!!tool.groups || ['fog', 'walls', 'draw', 'text'].includes(active));
+	let hasOptions = $derived(!!tool.groups || ['fog', 'walls', 'draw', 'text', 'pointer'].includes(active));
 </script>
 
 {#if hasOptions}
@@ -101,6 +105,32 @@
 					onclick={() => window.dispatchEvent(new Event('table-measure-clear'))}
 					><Trash2 size={16} aria-hidden="true" />Clear</button
 				>
+			</div>
+		{/if}
+		{#if active === 'pointer'}
+			<span class="hint phone-hidden"
+				>Long-press pings.<span class="fine"
+					>&nbsp;Double-click pings too.{#if canFocus}&nbsp;Shift+ping focuses players.{/if}</span
+				></span
+			>
+			<div class="row" role="group" aria-label="Pointer settings">
+				<button
+					type="button"
+					aria-pressed={choice.pointerShow !== 'off'}
+					data-tip="Show other users' pointers"
+					onclick={() => (choice.pointerShow = choice.pointerShow === 'off' ? 'on' : 'off')}
+					>{#if choice.pointerShow === 'off'}<EyeOff size={16} aria-hidden="true" />{:else}<Eye
+							size={16}
+							aria-hidden="true"
+						/>{/if}Show pointers</button
+				>
+				{#if canFocus}<button
+						type="button"
+						aria-pressed={choice.pointerFocus === 'on'}
+						data-tip="Your pings pan every player view"
+						onclick={() => (choice.pointerFocus = choice.pointerFocus === 'on' ? 'off' : 'on')}
+						><LocateFixed size={16} aria-hidden="true" />Focus players</button
+					>{/if}
 			</div>
 		{/if}
 		{#if active === 'walls'}
@@ -261,8 +291,13 @@
 		}
 	}
 	@media (max-width: 600px) {
-		.measure-hint {
+		.measure-hint,
+		.phone-hidden {
 			display: none;
+		}
+		.options > :is(.measure-hint, .phone-hidden) + .row {
+			padding-inline-start: 0;
+			border-inline-start: none;
 		}
 	}
 	/* On a phone the strip stays one line and scrolls sideways. Mode buttons show icons only. */
