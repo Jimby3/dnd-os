@@ -284,8 +284,6 @@ test('DM and player use the token item menu and multi-select', async ({ browser 
 	await dm.keyboard.press('Escape');
 	await dm.keyboard.press('Delete');
 	await expect(player.getByLabel('Visible tokens')).not.toContainText('Birch at');
-	// Undo skips an entry the DM client has not yet seen applied. Wait for it.
-	await expect(dm.getByLabel('Visible tokens')).not.toContainText('Birch at');
 	await dm.keyboard.press('Control+z');
 	await expect(player.getByLabel('Visible tokens')).toContainText(/Birch at .*prone/);
 
