@@ -76,21 +76,6 @@ func (s *Store) CreateScene(ctx context.Context, campaignID, name string, state 
 	return item, sceneError(err)
 }
 
-func (s *Store) SaveScene(ctx context.Context, campaignID, id string, state room.State) error {
-	data, err := json.Marshal(state)
-	if err != nil {
-		return err
-	}
-	tag, err := s.pool.Exec(ctx, `UPDATE scenes SET state=$3,updated_at=now() WHERE campaign_id=$1 AND id=$2`, campaignID, id, data)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrSceneNotFound
-	}
-	return nil
-}
-
 func (s *Store) RenameScene(ctx context.Context, campaignID, id, name string) error {
 	name, err := validSceneName(name)
 	if err != nil {

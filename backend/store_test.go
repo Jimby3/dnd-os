@@ -113,12 +113,6 @@ func TestScenesPersistAndStayCampaignScoped(t *testing.T) {
 	if _, err = store.LoadScene(ctx, other.ID, preset.ID); !errors.Is(err, ErrSceneNotFound) {
 		t.Fatalf("cross-campaign load error=%v", err)
 	}
-	updated := room.Empty()
-	updated.Rev = 19
-	updated.Tokens["saved"] = room.Token{ID: "saved"}
-	if err = store.SaveScene(ctx, campaign.ID, preset.ID, updated); err != nil {
-		t.Fatal(err)
-	}
 	if err = store.RenameScene(ctx, campaign.ID, preset.ID, "Boss fight"); err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +139,7 @@ func TestScenesPersistAndStayCampaignScoped(t *testing.T) {
 	}
 	defer store.Close()
 	loaded, err := store.LoadScene(ctx, campaign.ID, preset.ID)
-	if err != nil || loaded.Rev != 19 || loaded.Tokens["saved"].ID != "saved" {
+	if err != nil || loaded.Rev != 17 || !loaded.Explored[owner.ID]["1:2"] {
 		t.Fatalf("restart load=%+v err=%v", loaded, err)
 	}
 	if err = store.DeleteScene(ctx, campaign.ID, preset.ID); err != nil {
