@@ -169,7 +169,7 @@ Clients send `pointer.ping` with map coordinates `{x,y}` to call attention to on
 
 ## Limits
 
-Each connection has a message budget: 80 messages at once, refilled at 40 per second. The DM has the same budget. `pointer.set`, `sync`, `dice.history`, and `chat.history` do not count. A message over the budget gets `{type:"error",for:<type>,error:"rate limited"}` and has no effect. The connection stays open.
+Each connection has a message budget: 80 messages at once, refilled at 40 per second. The DM has the same budget. `pointer.set` and `sync` do not count. A message over the budget has no effect. The first such message gets `{type:"error",for:<type>,error:"rate limited"}`. Later messages get no error until one is within the budget again. The connection stays open.
 
 A room holds at most 500 tokens, 500 placements, 500 fog shapes, 2000 walls, 200 drawings, and 100 combat entries. An add over a cap gets an error such as `too many walls`. A room already over a cap keeps its state.
 
