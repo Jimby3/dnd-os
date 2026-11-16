@@ -13,8 +13,10 @@ func sheetError(w http.ResponseWriter, err error) {
 		writeJSON(w, 403, map[string]string{"error": "sheet access denied"})
 	case errors.Is(err, ErrInvalidSheet):
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
+	case errors.Is(err, ErrSlotTaken):
+		writeJSON(w, 409, map[string]string{"error": "You already have a character in that campaign. Set that character to Unassigned first."})
 	case errors.Is(err, ErrConflict):
-		writeJSON(w, 409, map[string]string{"error": "revision changed or campaign slot occupied"})
+		writeJSON(w, 409, map[string]string{"error": "This sheet changed in another tab or device. Reload the page and try again."})
 	default:
 		writeJSON(w, 500, map[string]string{"error": "sheet request failed"})
 	}

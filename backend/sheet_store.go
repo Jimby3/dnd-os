@@ -39,7 +39,7 @@ func scanSheet(row pgx.Row) (CharacterSheet, error) {
 func sheetDBError(err error) error {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
-		return ErrConflict
+		return ErrSlotTaken
 	}
 	if errors.As(err, &pg) && (pg.Code == "23503" || pg.Code == "22P02") {
 		return ErrInvalidSheet
