@@ -20,6 +20,7 @@ type Client struct {
 	once        sync.Once
 	tokens      float64 // message bucket; only the room loop touches it
 	refilled    time.Time
+	limited     bool // a rate error was sent since the last allowed message
 }
 
 const (
@@ -180,9 +181,14 @@ func (r *Room) Run(ctx context.Context) {
 			case "pointer.set", "sync", "dice.history", "chat.history": // pointer.set has its own limit; the others only read
 			default:
 				if !req.client.allow(time.Now()) {
-					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": "rate limited"})
+					// One error per limited run, so a flood cannot fill Send and drop the client.
+					if !req.client.limited {
+						req.client.limited = true
+						r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": "rate limited"})
+					}
 					continue
 				}
+				req.client.limited = false
 			}
 			if req.client.Role == Player {
 				capability := capabilityFor(req.msg.Type)
