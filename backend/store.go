@@ -152,6 +152,37 @@ func (s *Store) SetActiveScene(ctx context.Context, campaignID, id string) error
 	return nil
 }
 
+// SwitchScene saves the outgoing table into scene from, makes scene to active,
+// and writes the new live table. All three writes commit in one transaction.
+func (s *Store) SwitchScene(ctx context.Context, campaignID, from string, saved room.State, to string, live room.State) error {
+	savedData, err := json.Marshal(saved)
+	if err != nil {
+		return err
+	}
+	liveData, err := json.Marshal(live)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE scenes SET state=$3,updated_at=now() WHERE campaign_id=$1 AND id=$2`, campaignID, from, savedData)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrSceneNotFound
+		}
+		tag, err = tx.Exec(ctx, `UPDATE campaigns SET active_scene_id=$2 WHERE id=$1 AND EXISTS (SELECT 1 FROM scenes WHERE campaign_id=$1 AND id=$2)`, campaignID, to)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrSceneNotFound
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO room_state(campaign_id,rev,state,updated_at) VALUES($1,$2,$3,now()) ON CONFLICT(campaign_id) DO UPDATE SET rev=EXCLUDED.rev,state=EXCLUDED.state,updated_at=now()`, campaignID, live.Rev, liveData)
+		return err
+	})
+}
+
 func (s *Store) LoadScene(ctx context.Context, campaignID, id string) (room.State, error) {
 	var data []byte
 	err := s.pool.QueryRow(ctx, `SELECT state FROM scenes WHERE campaign_id=$1 AND id=$2`, campaignID, id).Scan(&data)

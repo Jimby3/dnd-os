@@ -205,9 +205,10 @@ func TestSceneAPIProvidesDMOnlySceneActions(t *testing.T) {
 	}
 	list := request(http.MethodGet, dmSession, "", "", a.scenes)
 	var listed struct {
-		Scenes []room.Scene `json:"scenes"`
+		Scenes        []room.Scene `json:"scenes"`
+		ActiveSceneID string       `json:"active_scene_id"`
 	}
-	if err = json.Unmarshal(list.Body.Bytes(), &listed); err != nil || list.Code != 200 || len(listed.Scenes) != 2 {
+	if err = json.Unmarshal(list.Body.Bytes(), &listed); err != nil || list.Code != 200 || len(listed.Scenes) != 2 || listed.ActiveSceneID != scene.ID {
 		t.Fatalf("list status=%d body=%s err=%v", list.Code, list.Body.String(), err)
 	}
 	var live room.Scene
@@ -219,8 +220,24 @@ func TestSceneAPIProvidesDMOnlySceneActions(t *testing.T) {
 			live = item
 		}
 	}
+	// A second DM tab connected to the room hears about the rename.
+	rm, err := a.hub.Get(ctx, campaign.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	watcher := &room.Client{Role: room.DM, Account: dm.ID, Send: make(chan []byte, 16), Done: make(chan struct{})}
+	rm.Join(watcher)
+	<-watcher.Send
 	if got := request(http.MethodPatch, dmSession, `{"name":"Renamed"}`, scene.ID, a.scene); got.Code != 200 {
 		t.Fatalf("rename status=%d body=%s", got.Code, got.Body.String())
+	}
+	select {
+	case message := <-watcher.Send:
+		if !strings.Contains(string(message), `"scenes.changed"`) {
+			t.Fatalf("rename sent %s, want scenes.changed", message)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("rename sent no scenes.changed")
 	}
 	if got := request(http.MethodDelete, dmSession, "", scene.ID, a.scene); got.Code != 409 {
 		t.Fatalf("delete active status=%d body=%s", got.Code, got.Body.String())

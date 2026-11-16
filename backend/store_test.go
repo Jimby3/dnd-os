@@ -156,6 +156,66 @@ func TestScenesPersistAndStayCampaignScoped(t *testing.T) {
 	}
 }
 
+func TestSceneSwitchCommitsAllWritesOrNone(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	_, campaign, err := store.CreateOwner(ctx, "switch-"+suffix+"@example.invalid", "DM", "password123", "Switch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := store.CreateScene(ctx, campaign.ID, "A", room.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := store.CreateScene(ctx, campaign.ID, "B", room.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.SetActiveScene(ctx, campaign.ID, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	saved := room.Empty()
+	saved.Tokens["a"] = room.Token{ID: "a"}
+	live := room.Empty()
+	live.Rev = 9
+	live.Tokens["b"] = room.Token{ID: "b"}
+
+	// A failed write leaves the scene, the active scene, and the live table unchanged.
+	if err = store.SwitchScene(ctx, campaign.ID, a.ID, saved, "00000000-0000-0000-0000-000000000000", live); !errors.Is(err, ErrSceneNotFound) {
+		t.Fatalf("missing target error=%v", err)
+	}
+	if got, _ := store.LoadScene(ctx, campaign.ID, a.ID); len(got.Tokens) != 0 {
+		t.Fatalf("failed switch saved scene A: %+v", got.Tokens)
+	}
+	if active, _ := store.ActiveScene(ctx, campaign.ID); active != a.ID {
+		t.Fatalf("failed switch changed active scene to %q", active)
+	}
+	if got, _ := store.LoadRoom(ctx, campaign.ID); got.Rev != 0 {
+		t.Fatalf("failed switch wrote room_state rev %d", got.Rev)
+	}
+
+	if err = store.SwitchScene(ctx, campaign.ID, a.ID, saved, b.ID, live); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.LoadScene(ctx, campaign.ID, a.ID); got.Tokens["a"].ID != "a" {
+		t.Fatalf("scene A not saved: %+v", got.Tokens)
+	}
+	if active, _ := store.ActiveScene(ctx, campaign.ID); active != b.ID {
+		t.Fatalf("active=%q want B", active)
+	}
+	if got, _ := store.LoadRoom(ctx, campaign.ID); got.Rev != 9 || got.Tokens["b"].ID != "b" {
+		t.Fatalf("live table not saved: %+v", got)
+	}
+}
+
 func TestDiceRollsPersistAndStayScopedToCampaign(t *testing.T) {
 	if os.Getenv("PGHOST") == "" {
 		t.Skip("set PGHOST and related PG* variables to a migrated test database")

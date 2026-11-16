@@ -49,10 +49,10 @@ type request struct {
 }
 type SceneStore interface {
 	ActiveScene(context.Context, string) (string, error)
-	SetActiveScene(context.Context, string, string) error
 	CreateScene(context.Context, string, string, State) (Scene, error)
-	SaveScene(context.Context, string, string, State) error
 	LoadScene(context.Context, string, string) (State, error)
+	// SwitchScene saves the outgoing table, sets the active scene, and saves the live table in one commit.
+	SwitchScene(ctx context.Context, campaignID, from string, saved State, to string, live State) error
 }
 type Scene struct {
 	ID        string    `json:"id"`
@@ -449,22 +449,14 @@ func (r *Room) switchScene(ctx context.Context, store SceneStore, id string, cli
 		if active == "" {
 			return err
 		}
-	} else if err = store.SaveScene(ctx, r.id, active, presetState(r.state)); err != nil {
-		return err
-	}
-	if err = store.SetActiveScene(ctx, r.id, id); err != nil {
-		return err
 	}
 	target.Rev = r.state.Rev + 1
 	target.Visibility = nil
 	target.Exploration = nil
-	previous := r.state
-	r.state = target
-	if err = r.save(); err != nil {
-		r.state = previous
-		_ = store.SetActiveScene(ctx, r.id, active)
+	if err = store.SwitchScene(ctx, r.id, active, presetState(r.state), id, target); err != nil {
 		return err
 	}
+	r.state = target
 	for client := range r.measurements {
 		r.clearMeasurement(client, clients)
 	}

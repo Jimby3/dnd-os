@@ -54,6 +54,10 @@
 		refresh()
 			.catch((err) => (error = err.message))
 			.finally(() => (loading = false));
+		// Another DM changed the scenes. The socket sends `scenes.changed`.
+		const reload = () => refresh().catch((err) => (error = err.message));
+		window.addEventListener('table-scenes', reload);
+		return () => window.removeEventListener('table-scenes', reload);
 	});
 </script>
 

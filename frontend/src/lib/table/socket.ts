@@ -78,6 +78,8 @@ export function connectTable(
 			else if (data.type === 'chat.message') receiveChatMessage(state, data.message);
 			else if (data.type === 'chat.history') receiveChatHistory(state, data.messages ?? [], !!data.more);
 			else if (data.type === 'perms') state.perms = data.perms ?? {};
+			// The Scenes drawer listens for this and reloads its list.
+			else if (data.type === 'scenes.changed') window.dispatchEvent(new Event('table-scenes'));
 			else if (data.type === 'event') {
 				if (!applyEvent(state, { ...data.change, rev: data.rev })) send('sync', {});
 				events.onEvent?.(data.change?.type);
