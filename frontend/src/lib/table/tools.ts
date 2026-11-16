@@ -87,7 +87,10 @@ export const defaultChoice = (): Choice => ({
 	measure: 'line',
 	// 'on' keeps a measurement on the map after the drag ends.
 	measureKeep: 'off',
-	drawMode: 'brush'
+	drawMode: 'brush',
+	pointerShow: 'on',
+	// 'on' makes a DM ping pan every player view.
+	pointerFocus: 'off'
 });
 
 export const visibleTools = (role: string) => tools.filter((t) => !t.dmOnly || role === 'dm');

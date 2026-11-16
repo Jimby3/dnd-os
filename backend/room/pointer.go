@@ -30,6 +30,24 @@ func pointerColor(role, account string) string {
 	return pointerColors[h.Sum32()%uint32(len(pointerColors))]
 }
 
+type pointerPing struct {
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	Focus bool    `json:"focus"`
+}
+
+func decodePing(msg Message, mapData *Map, role Role) (pointerPing, error) {
+	var p pointerPing
+	if json.Unmarshal(msg.Payload, &p) != nil {
+		return p, errors.New("invalid ping")
+	}
+	if p.Focus && role != DM {
+		return p, errors.New("only the DM may focus players")
+	}
+	_, err := decodePointer(msg, mapData, "", "", "", role)
+	return p, err
+}
+
 func decodePointer(msg Message, mapData *Map, id, account, name string, role Role) (Pointer, error) {
 	if mapData == nil {
 		return Pointer{}, errors.New("map is not set")

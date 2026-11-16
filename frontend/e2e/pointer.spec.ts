@@ -38,15 +38,23 @@ async function login(page: Page, email: string) {
 	await page.waitForURL('**/');
 }
 
-async function moveToMap(page: Page, x: number, y: number) {
+// The page point of a map point, in the fitted view.
+async function mapPoint(page: Page, x: number, y: number): Promise<[number, number]> {
 	const canvas = page.locator('canvas:not(.dice-canvas)');
 	const box = await canvas.boundingBox();
 	expect(box).toBeTruthy();
 	const scale = Math.min(box!.width / 1400, box!.height / 900) * 0.96;
 	const originX = box!.x + (box!.width - 1400 * scale) / 2;
 	const originY = box!.y + (box!.height - 900 * scale) / 2;
-	await page.mouse.move(originX + x * scale, originY + y * scale, { steps: 4 });
+	return [originX + x * scale, originY + y * scale];
 }
+
+async function moveToMap(page: Page, x: number, y: number) {
+	await page.mouse.move(...(await mapPoint(page, x, y)), { steps: 4 });
+}
+
+// The live pointer names, from the canvas host.
+const pointers = (page: Page) => page.locator('[data-pointers]');
 
 test('DM and player share live pointers and permissions can disable player pointers', async ({ browser }) => {
 	test.setTimeout(120000);
@@ -99,14 +107,35 @@ test('DM and player share live pointers and permissions can disable player point
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await moveToMap(player, 500, 400);
-	await expect(dm.getByLabel('Active pointers')).toBeEmpty();
+	await expect(pointers(dm)).toHaveAttribute('data-pointers', '');
 	for (const page of [dm, player]) await page.getByRole('button', { name: 'Pointer', exact: true }).click();
 	await moveToMap(player, 520, 410);
-	await expect(dm.getByLabel('Active pointers')).toContainText('Task 322 Player (player) at');
+	await expect(pointers(dm)).toHaveAttribute('data-pointers', 'Task 322 Player (player)');
 	await moveToMap(dm, 600, 450);
-	await expect(player.getByLabel('Active pointers')).toContainText('Task 322 DM (dm) at');
+	await expect(pointers(player)).toHaveAttribute('data-pointers', 'Task 322 DM (dm)');
 	await player.mouse.move(1, 1);
-	await expect(dm.getByLabel('Active pointers')).toBeEmpty();
+	await expect(pointers(dm)).toHaveAttribute('data-pointers', '');
+	// A long-press on the empty map pings for everyone.
+	await moveToMap(player, 300, 300);
+	await player.mouse.down();
+	await player.waitForTimeout(700);
+	await player.mouse.up();
+	await expect(dm.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map');
+	await expect(player.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map');
+	// A DM Shift+double-click pans each player view and tells the player.
+	await player.mouse.move(1, 1);
+	await player.waitForTimeout(2500);
+	const canvas = player.locator('canvas:not(.dice-canvas)');
+	const before = await canvas.screenshot();
+	await moveToMap(dm, 1000, 650);
+	await dm.keyboard.down('Shift');
+	await dm.mouse.dblclick(...(await mapPoint(dm, 1000, 650)));
+	await dm.keyboard.up('Shift');
+	await expect(dm.getByTestId('ping-status')).toHaveText('Task 322 DM pinged the map');
+	await expect(player.getByText('Task 322 DM moved your view')).toBeVisible();
+	await dm.mouse.move(1, 1);
+	await player.waitForTimeout(2500);
+	expect((await canvas.screenshot()).equals(before)).toBe(false);
 	const session = (await dmContext.cookies()).find((cookie) => cookie.name === 'session')?.value;
 	expect(session).toBeTruthy();
 	const backend = execFileSync('docker', ['compose', '-p', project, 'port', 'backend', '8080'], {
@@ -120,7 +149,7 @@ test('DM and player share live pointers and permissions can disable player point
 	});
 	expect(permission.status).toBe(200);
 	await moveToMap(player, 700, 500);
-	await expect(dm.getByLabel('Active pointers')).toBeEmpty();
+	await expect(pointers(dm)).toHaveAttribute('data-pointers', '');
 	await dmContext.close();
 	await playerContext.close();
 });

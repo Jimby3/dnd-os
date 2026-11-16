@@ -247,6 +247,17 @@ func (r *Room) Run(ctx context.Context) {
 				}
 				continue
 			}
+			if req.msg.Type == "pointer.ping" {
+				ping, err := decodePing(*req.msg, r.state.Map, req.client.Role)
+				if err != nil {
+					r.send(req.client, map[string]any{"type": "error", "for": req.msg.Type, "error": err.Error()})
+					continue
+				}
+				for c := range clients {
+					r.send(c, map[string]any{"type": "pointer.ping", "account": req.client.Account, "name": req.client.DisplayName, "x": ping.X, "y": ping.Y, "focus": ping.Focus})
+				}
+				continue
+			}
 			if req.msg.Type == "pointer.clear" {
 				var payload map[string]json.RawMessage
 				if json.Unmarshal(req.msg.Payload, &payload) != nil || len(payload) != 0 {
@@ -724,7 +735,7 @@ func capabilityFor(messageType string) string {
 		return CapDiceRoll
 	case messageType == "measure.set":
 		return CapMapMeasure
-	case messageType == "pointer.set":
+	case messageType == "pointer.set", messageType == "pointer.ping":
 		return CapMapPointer
 	case stringsHas(messageType, "combat."):
 		return CapCombat

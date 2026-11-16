@@ -393,6 +393,9 @@
 				canMeasure={allowed('map.measure')}
 				canMove={allowed('token.move')}
 				canPointer={activeTool === 'pointer' && allowed('map.pointer')}
+				canPing={allowed('map.pointer')}
+				showPointers={choice.pointerShow !== 'off'}
+				focusPlayers={isDM && choice.pointerFocus === 'on'}
 				panTool={activeTool === 'pan'}
 				selection={table.selection}
 				{select}
@@ -437,6 +440,7 @@
 				bind:selectFogMode={table.selectFogMode}
 				{clearDrawings}
 				canClearAll={isDM}
+				canFocus={isDM}
 				clearFog={() => send('fog.clear', {})}
 				deleteWall={table.selectedWallId
 					? () => send('wall.remove', { id: table.selectedWallId })

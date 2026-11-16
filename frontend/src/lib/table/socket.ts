@@ -3,6 +3,7 @@ import {
 	applySnapshot,
 	clearMeasurement,
 	clearPointer,
+	receivePing,
 	emptyState,
 	receiveChatHistory,
 	receiveChatMessage,
@@ -71,6 +72,7 @@ export function connectTable(
 			else if (data.type === 'measure.clear') clearMeasurement(state, data.id);
 			else if (data.type === 'pointer.set') receivePointer(state, data.pointer);
 			else if (data.type === 'pointer.clear') clearPointer(state, data.id);
+			else if (data.type === 'pointer.ping') receivePing(state, data);
 			else if (data.type === 'dice.secret') receiveSecret(state, data.roller_name);
 			else if (data.type === 'dice.history') receiveHistory(state, data.rolls ?? [], !!data.more);
 			else if (data.type === 'chat.message') receiveChatMessage(state, data.message);

@@ -10,6 +10,9 @@
 		ownerColor,
 		ownerColors,
 		pathFeet,
+		pingRings,
+		pointerAlpha,
+		pushTrail,
 		drawingBox,
 		dropCell,
 		newId,
@@ -26,6 +29,7 @@
 		type TokenRequest
 	} from './state';
 	import { conditionBadge, inBox } from './selection';
+	import { toast } from './toast.svelte';
 	let {
 		pen,
 		room,
@@ -38,6 +42,9 @@
 		canMeasure = false,
 		canMove = true,
 		canPointer = true,
+		canPing = true,
+		showPointers = true,
+		focusPlayers = false,
 		panTool,
 		selection,
 		select,
@@ -67,6 +74,12 @@
 		canMeasure?: boolean;
 		canMove?: boolean;
 		canPointer?: boolean;
+		/** The user may ping the map. */
+		canPing?: boolean;
+		/** Draws the live pointers. A local setting. */
+		showPointers?: boolean;
+		/** A DM ping pans every player view to the point. */
+		focusPlayers?: boolean;
 		panTool: boolean;
 		/** Selected token ids. */
 		selection: string[];
@@ -100,6 +113,7 @@
 	let wallGraphics: Pixi.Graphics;
 	let measurementsLayer: Pixi.Container;
 	let pointersLayer: Pixi.Container;
+	let pingGraphics: Pixi.Graphics;
 	let labels: Pixi.Container;
 	let tokens: Pixi.Container;
 	let assetLayer: Pixi.Container;
@@ -217,6 +231,25 @@
 	let ownerInk: string[] = [];
 	let pointerLastSent = 0;
 	let pointerActive = false;
+	// Each pointer eases to its last sample and leaves a trail. `at` is the time of the last update.
+	// The own pointer has the id 'me'.
+	type Trail = {
+		tx: number;
+		ty: number;
+		x: number;
+		y: number;
+		at: number;
+		points: number[][];
+		g: Pixi.Graphics;
+		label: Pixi.Text;
+	};
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const trails = new Map<string, Trail>();
+	let pings: { x: number; y: number; color: string; at: number }[] = [];
+	let pingSeen = 0;
+	let pingNote = $derived(room.ping ? `${room.ping.name} pinged the map` : '');
+	// A 500 ms hold on the empty map pings.
+	let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
 	let onVisibility: EventListener;
 	let onPointerLeave: EventListener;
 	let polygonPoints: number[][] = [];
@@ -412,7 +445,7 @@
 		gap = 12
 	) {
 		const z = world.scale.x || 1,
-			color = ownerInk[Number(ownerColor(owner).slice(8)) - 1] || highlight,
+			color = inkFor(owner),
 			width = 3 / z,
 			edge = { color: tagSurface, width: width + 3 / z, alpha: 0.8, cap: 'round', join: 'round' } as const,
 			line = { color, width, cap: 'round', join: 'round' } as const,
@@ -483,22 +516,105 @@
 			drawRuler('line', path, 0, pathFeet(room.map, path), me, Math.max(12, half));
 		}
 	}
-	function drawPointers() {
-		if (!pointersLayer || !PIXI) return;
-		pointersLayer.removeChildren().forEach((child) => child.destroy({ children: true }));
-		for (const pointer of room.pointers) {
-			const color = Number.parseInt(pointer.color.slice(1), 16);
-			pointersLayer.addChild(
-				new PIXI.Graphics().circle(pointer.x, pointer.y, 6).fill(color).stroke({ color: 0xffffff, width: 2 })
-			);
-			const label = new PIXI.Text({
-				text: pointer.name,
-				style: { fill: color, fontSize: 16, fontWeight: 'bold', stroke: { color: 0x000000, width: 4 } }
-			});
-			label.position.set(pointer.x + 9, pointer.y + 7);
-			pointersLayer.addChild(label);
+	const inkFor = (name: string) => ownerInk[Number(ownerColor(name).slice(8)) - 1] || highlight;
+	const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	// Moves a pointer to a new sample. A new pointer starts there.
+	function movePointer(id: string, name: string, x: number, y: number, now: number) {
+		const t = trails.get(id);
+		if (t) {
+			if (t.tx !== x || t.ty !== y)
+				Object.assign(t, { tx: x, ty: y, at: now, points: pushTrail(t.points, [x, y]) });
+			return;
 		}
+		const label = new PIXI.Text({
+			text: name,
+			resolution: 2,
+			style: {
+				fill: inkFor(name),
+				fontSize: 13,
+				fontWeight: '500',
+				fontFamily: font,
+				stroke: { color: tagSurface, width: 4 }
+			}
+		});
+		const g = new PIXI.Graphics();
+		pointersLayer.addChild(g, label);
+		trails.set(id, { tx: x, ty: y, x, y, at: now, points: [], g, label });
 	}
+	// Runs every frame: pointers ease, trail, and fade; pings expand.
+	function drawPointers() {
+		const now = performance.now(),
+			z = world.scale.x || 1;
+		// shortcut: a pointer that stops at one spot and moves back to it later stays faded; real moves differ.
+		for (const p of room.pointers) movePointer(p.id, p.name, p.x, p.y, now);
+		for (const [id, t] of trails) {
+			const alpha = pointerAlpha(now - t.at);
+			if (!alpha && (id === 'me' || !room.pointers.some((p) => p.id === id))) {
+				t.g.destroy();
+				t.label.destroy();
+				trails.delete(id);
+				continue;
+			}
+			// The dot eases toward the last sample. The trail shrinks to the dot when the pointer stops.
+			t.x += (t.tx - t.x) * 0.4;
+			t.y += (t.ty - t.y) * 0.4;
+			if (now - t.at > 150) t.points = t.points.slice(1);
+			const color = inkFor(t.label.text),
+				points = [...t.points.slice(0, -1), [t.x, t.y]],
+				n = points.length;
+			t.g.clear();
+			for (let i = 1; i < n; i++)
+				t.g
+					.moveTo(points[i - 1][0], points[i - 1][1])
+					.lineTo(points[i][0], points[i][1])
+					.stroke({ color, width: (5 * i) / n / z, alpha: i / n, cap: 'round' });
+			t.g
+				.circle(t.x, t.y, 5 / z)
+				.fill(color)
+				.stroke({ color: tagSurface, width: 2 / z });
+			t.g.alpha = t.label.alpha = alpha;
+			t.label.scale.set(1 / z);
+			t.label.position.set(t.x + 8 / z, t.y + 6 / z);
+		}
+		pointersLayer.visible = showPointers;
+		pingGraphics.clear();
+		pings = pings.filter((p) => now - p.at < 1500);
+		const reduced = reducedMotion();
+		// Each ring has a dark edge, so it shows on light and dark maps.
+		for (const p of pings)
+			for (const ring of pingRings(now - p.at, reduced))
+				pingGraphics
+					.circle(p.x, p.y, ring.r / z)
+					.stroke({ color: tagSurface, width: 6 / z, alpha: ring.alpha * 0.6 })
+					.circle(p.x, p.y, ring.r / z)
+					.stroke({ color: p.color, width: 3 / z, alpha: ring.alpha });
+	}
+	// The ping tools: Move, Pan, and Pointer. Draw, Text, Measure, Walls, and Fog use clicks to place points.
+	const pingTool = () =>
+		canPing && pen.tool === 'off' && measureMode === 'none' && tool.mode === 'move' && !selectFogMode;
+	function sendPing(p: { x: number; y: number }, shift: boolean) {
+		if (!room.map || p.x < 0 || p.y < 0 || p.x > room.map.width || p.y > room.map.height) return;
+		send('pointer.ping', {
+			x: p.x,
+			y: p.y,
+			...(role === 'dm' && (shift || focusPlayers) ? { focus: true } : {})
+		});
+	}
+	function cancelHold() {
+		if (hold) clearTimeout(hold.timer);
+		hold = null;
+	}
+	// A ping from the server: rings in the sender's color and a focus pan for players.
+	$effect(() => {
+		const p = room.ping;
+		if (!p || p.id === pingSeen) return;
+		pingSeen = p.id;
+		pings.push({ x: p.x, y: p.y, color: inkFor(p.name), at: performance.now() });
+		if (p.focus && role === 'player') {
+			window.dispatchEvent(new CustomEvent('table-center', { detail: { x: p.x, y: p.y } }));
+			toast(`${p.name} moved your view`);
+		}
+	});
 	function clearPointer() {
 		if (pointerActive) send('pointer.clear', {});
 		pointerActive = false;
@@ -601,6 +717,17 @@
 			pillView.position.set(0, edge < 0 ? edge : edge - h * (ratio / z));
 		}
 	}
+	// The DM's prop or effect under a world point.
+	const assetAt = (p: { x: number; y: number }) =>
+		role === 'dm' &&
+		Object.values(room.assets).find(
+			(item) =>
+				Math.abs(item.x - p.x) < ((room.map?.grid || 70) * item.size) / 2 &&
+				Math.abs(item.y - p.y) < ((room.map?.grid || 70) * item.size) / 2
+		);
+	// A token, prop, or drawing under a world point. A long-press there is not a ping.
+	const itemAt = (p: { x: number; y: number }) =>
+		!!(tokenAt(p) || assetAt(p) || drawingAt(room.drawings, p.x, p.y, 8 / zoom, canEdit));
 	// The topmost visible token under a world point.
 	function tokenAt(p: { x: number; y: number }) {
 		const g = room.map?.grid || 70;
@@ -955,6 +1082,7 @@
 			labels = new PIXI.Container();
 			measurementsLayer = new PIXI.Container();
 			pointersLayer = new PIXI.Container();
+			pingGraphics = new PIXI.Graphics();
 			ink = new PIXI.Container();
 			inkMarks = new PIXI.Graphics();
 			dropHighlight = new PIXI.Graphics();
@@ -986,6 +1114,7 @@
 				inkMarks,
 				measurementsLayer,
 				pointersLayer,
+				pingGraphics,
 				boxGraphics,
 				snapDot,
 				handle,
@@ -1009,6 +1138,21 @@
 					return;
 				}
 				const p = world.toLocal(e.global);
+				if (e.button === 0 && pingTool() && !itemAt(p)) {
+					const shift = e.shiftKey;
+					cancelHold();
+					hold = {
+						x: e.global.x,
+						y: e.global.y,
+						timer: setTimeout(() => {
+							hold = null;
+							box = null;
+							boxGraphics.clear();
+							pan = false;
+							sendPing(p, shift);
+						}, 500)
+					};
+				}
 				if (measureMode !== 'none' && canMeasure) {
 					// A press during a waypoint line is handled on release.
 					if (e.button === 0 && !measureChain) {
@@ -1036,13 +1180,7 @@
 				}
 				if (tool.mode === 'move' && !panTool && !spaceDown) {
 					selectDrawing(null);
-					const asset =
-						role === 'dm' &&
-						Object.values(room.assets).find(
-							(item) =>
-								Math.abs(item.x - p.x) < ((room.map?.grid || 70) * item.size) / 2 &&
-								Math.abs(item.y - p.y) < ((room.map?.grid || 70) * item.size) / 2
-						);
+					const asset = assetAt(p);
 					if (asset) {
 						grabAsset(asset.id, p);
 						return;
@@ -1086,11 +1224,13 @@
 				}
 			});
 			instance.stage.on('globalpointermove', (e) => {
+				if (hold && Math.hypot(e.global.x - hold.x, e.global.y - hold.y) > 8) cancelHold();
 				if (canPointer && room.map) {
 					const p = world.toLocal(e.global),
 						now = Date.now();
 					if (p.x < 0 || p.y < 0 || p.x > room.map.width || p.y > room.map.height) clearPointer();
 					else if (now - pointerLastSent >= 50) {
+						movePointer('me', me, p.x, p.y, performance.now());
 						send('pointer.set', { x: p.x, y: p.y });
 						pointerLastSent = now;
 						pointerActive = true;
@@ -1249,6 +1389,7 @@
 				}
 			});
 			const end = (e: Pixi.FederatedPointerEvent) => {
+				cancelHold();
 				if (stroke) {
 					if (stroke.length > 1)
 						send('drawing.add', {
@@ -1397,6 +1538,13 @@
 			document.addEventListener('visibilitychange', onVisibility);
 			instance.canvas.addEventListener('pointerleave', onPointerLeave);
 			window.addEventListener('pointercancel', cancelMeasure);
+			instance.canvas.addEventListener('pointercancel', cancelHold);
+			instance.canvas.addEventListener('dblclick', (e) => {
+				const r = instance.canvas.getBoundingClientRect(),
+					p = world.toLocal({ x: e.clientX - r.left, y: e.clientY - r.top });
+				if (pingTool() && !itemAt(p)) sendPing(p, e.shiftKey);
+			});
+			instance.ticker.add(drawPointers);
 			const setZoom = (next: number, px = app.screen.width / 2, py = app.screen.height / 2) => {
 				next = Math.max(0.25, Math.min(4, next));
 				world.position.set(px - ((px - world.x) * next) / zoom, py - ((py - world.y) * next) / zoom);
@@ -1541,6 +1689,7 @@
 			touchMove = (e: Event) => {
 				const t = e as TouchEvent;
 				if (t.touches.length < 2) return;
+				cancelHold();
 				t.preventDefault();
 				fogStart = null;
 				stroke = null;
@@ -1676,7 +1825,6 @@
 			redrawTokens();
 			redrawAssets();
 			drawMeasurements();
-			drawPointers();
 		})();
 		return () => {
 			dead = true;
@@ -1693,6 +1841,7 @@
 			document.removeEventListener('visibilitychange', onVisibility);
 			if (app) app.canvas.removeEventListener('pointerleave', onPointerLeave);
 			clearPointer();
+			cancelHold();
 			window.removeEventListener('pointercancel', cancelMeasure);
 			window.removeEventListener('keydown', keydown);
 			window.removeEventListener('keyup', keyup);
@@ -1724,7 +1873,6 @@
 			redrawTokens();
 			redrawAssets();
 			drawMeasurements();
-			drawPointers();
 			void hover;
 			void selected;
 			void combatHover;
@@ -1735,9 +1883,11 @@
 	});
 </script>
 
+<!-- data-pointers names the live pointers for tests. The canvas draws them. -->
 <div
 	bind:this={host}
 	tabindex="-1"
+	data-pointers={room.pointers.map((p) => `${p.name} (${p.role})`).join(', ')}
 	class={['canvas', pan ? 'grabbing' : (spaceDown || panTool) && 'grab']}
 	role="application"
 	aria-label="Campaign map"
@@ -1783,12 +1933,7 @@
 				: ''}
 		</li>{/each}
 </ul>
-<!-- bare UI for task 322, #360 replaces it -->
-<ul class="sr-only" aria-label="Active pointers" aria-live="polite">
-	{#each room.pointers as pointer (pointer.id)}<li>
-			{pointer.name} ({pointer.role}) at {Math.round(pointer.x)}, {Math.round(pointer.y)}
-		</li>{/each}
-</ul>
+<p class="sr-only" aria-live="polite" data-testid="ping-status">{pingNote}</p>
 <ul class="sr-only" aria-label="Drawings">
 	{#each room.drawings as d (d.id)}
 		{@const b = drawingBox(d)}
