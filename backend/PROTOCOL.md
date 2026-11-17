@@ -61,7 +61,7 @@ Clients send JSON objects with `type` and `payload` fields:
 | --- | --- | --- |
 | `token.add` | `{id,name,x,y,size?,free?,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image`; see "Free placement" |
 | `token.move` | `{id,x,y,free?}` | DM or player with `token.move`, visible token only |
-| `token.update` | `{id,name?,x?,y?,size?,hidden?,locked?,conditions?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM; owner with `token.edit` for `name`, `size`, and `conditions` only |
+| `token.update` | `{id,name?,x?,y?,size?,hidden?,locked?,conditions?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM; owner with `token.edit` for `name`, `size`, `conditions`, `lightRadius`, and `auras` only |
 | `token.remove` | `{id}` | DM; owner with `token.create` |
 | `tokens.move` | `{moves:[{id,x,y}],free?}` | DM or player with `token.move`, visible tokens only; see "Token batches" |
 | `tokens.update` | `{updates:[<token.update payload>]}` | As `token.update`, for each item |
@@ -127,7 +127,7 @@ DM reveal shapes add visible cells. DM hide shapes mask visible and explored cel
 
 Visibility and exploration cells each cover 20 map pixels. Room state stores exploration by account. A map change clears walls and exploration. Legacy tokens load with zero numeric properties and empty auras.
 
-The API requires non-negative radii and max HP. Current HP must be between zero and max HP. Aura radius must be non-negative. Aura color must use `#RRGGBB`. Wall segments require distinct finite endpoints.
+The API requires radii from 0 to 60 squares (a larger radius returns `radius too large`), at most 4 auras per token, and non-negative max HP. Current HP must be between zero and max HP. Aura radius must be non-negative. Aura color must use `#RRGGBB`. Wall segments require distinct finite endpoints.
 
 ## Token batches
 
@@ -139,7 +139,7 @@ The API requires non-negative radii and max HP. Current HP must be between zero 
 
 `conditions` is a list of 5e SRD condition names: `blinded`, `charmed`, `deafened`, `exhaustion`, `frightened`, `grappled`, `incapacitated`, `invisible`, `paralyzed`, `petrified`, `poisoned`, `prone`, `restrained`, `stunned`, `unconscious`. Unknown or repeated names return an error. Old tokens load with `locked:false` and `conditions:[]`. Token conditions have no duration. Combat entries keep their own timed conditions (`combat.conditions`).
 
-A player may change `name` (1 to 100 characters after trimming), `size`, and `conditions` on a visible token they own, with `token.edit`. With `token.create`, they may duplicate or remove it. Any other field, or a token they do not own, returns an error.
+A player may change `name` (1 to 100 characters after trimming), `size`, `conditions`, `lightRadius`, and `auras` on a visible token they own, with `token.edit`. With `token.create`, they may duplicate or remove it. Any other field, or a token they do not own, returns an error.
 
 ## Free placement
 

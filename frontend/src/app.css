@@ -79,6 +79,9 @@
 	--table-danger: var(--danger);
 	--table-success: var(--success);
 	--table-warning: var(--warning);
+	/* Token light and vision on the canvas. Light is a warm fill, vision a cool dashed ring. */
+	--table-light: #ffec99;
+	--table-vision: #9ad7ff;
 	--table-shadow: var(--shadow);
 	/* Owner colors for measurements and pointers. state.ts ownerColor() picks one per name.
 	   Each reads at 7:1 or more on --bg. No red (danger) and no gold. */

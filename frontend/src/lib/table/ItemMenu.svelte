@@ -8,7 +8,17 @@
 		type MenuView,
 		type tokenActions
 	} from './selection';
-	import type { Token } from './state';
+	import {
+		auraColors,
+		auraPresets,
+		feetToSquares,
+		lightPresets,
+		matchPreset,
+		maxAuras,
+		visionPresets,
+		type MapData,
+		type Token
+	} from './state';
 
 	// The item menu for the selected tokens. It opens at a point and drills down into
 	// submenus and small editors. Back returns to the main list.
@@ -22,7 +32,10 @@
 		send,
 		run,
 		close,
-		combat
+		combat,
+		map = null,
+		auraColor = $bindable(auraColors[0].color),
+		custom
 	}: {
 		actions: ReturnType<typeof tokenActions>;
 		/** Selected tokens, including ones this user cannot act on. */
@@ -38,6 +51,12 @@
 		close: (restore: boolean) => void;
 		/** Start combat with the selection, or add it to the running combat. DM only. */
 		combat?: { label: string; run: () => void };
+		/** The map scale. Light, vision, and aura sizes read in feet. */
+		map?: Pick<MapData, 'feetPerGrid'> | null;
+		/** The colour that the next aura gets. */
+		auraColor?: string;
+		/** Starts the radius handle on the canvas. */
+		custom: (kind: 'light' | 'vision') => void;
 	} = $props();
 	let box = $state<HTMLElement>();
 	let width = $state(0);
@@ -55,6 +74,26 @@
 	let maxHp = $state(0);
 	const update = (fields: (t: Token) => Partial<Token>) =>
 		send('tokens.update', { updates: tokens.map((t) => ({ id: t.id, ...fields(t) })) });
+	let scale = $derived(map ?? { feetPerGrid: 5 });
+	// The shared radius of the selected tokens, in squares. Undefined when they differ.
+	const shared = (field: 'lightRadius' | 'visionRadius') => {
+		const first = tokens[0]?.[field] ?? 0;
+		return tokens.every((t) => (t[field] ?? 0) === first) ? first : undefined;
+	};
+	let light = $derived(shared('lightRadius'));
+	let vision = $derived(shared('visionRadius'));
+	let auraFull = $derived(tokens.some((t) => (t.auras?.length ?? 0) >= maxAuras));
+	let hasAuras = $derived(tokens.some((t) => t.auras?.length));
+	function setRadius(field: 'lightRadius' | 'visionRadius', feet: number) {
+		update(() => ({ [field]: feetToSquares(scale, feet) }));
+		close(true);
+	}
+	function addAura(feet: number) {
+		if (auraFull) return;
+		const aura = { radius: feetToSquares(scale, feet), color: auraColor };
+		update((t) => ({ auras: [...(t.auras ?? []), aura] }));
+		close(true);
+	}
 
 	function open(next: MenuView) {
 		if (next === 'name') name = one?.name ?? '';
@@ -77,7 +116,7 @@
 		}
 		if (e.key === 'Tab') {
 			// A menu has one tab stop. Tab leaves it and closes it.
-			if (view === 'main' || view === 'size' || view === 'conditions') close(false);
+			if (view === 'main' || ['size', 'conditions', 'light', 'vision', 'aura'].includes(view)) close(false);
 			return;
 		}
 		if (e.key === 'ArrowLeft' && view !== 'main' && !(e.target instanceof HTMLInputElement)) {
@@ -136,7 +175,9 @@
 					? 'Size'
 					: view === 'conditions'
 						? 'Conditions'
-						: title}
+						: view === 'light' || view === 'vision' || view === 'aura'
+							? view[0].toUpperCase() + view.slice(1)
+							: title}
 	style:left="{left}px"
 	style:top="{top}px"
 	onkeydown={keys}
@@ -154,6 +195,22 @@
 				aria-haspopup="menu"
 				onclick={() => open('conditions')}
 				>Conditions<ChevronRight class="chev" size={16} aria-hidden="true" /></button
+			>{/if}
+		{#if actions.light}<button
+				type="button"
+				role="menuitem"
+				aria-haspopup="menu"
+				onclick={() => open('light')}>Light<ChevronRight class="chev" size={16} aria-hidden="true" /></button
+			>{/if}
+		{#if actions.vision}<button
+				type="button"
+				role="menuitem"
+				aria-haspopup="menu"
+				onclick={() => open('vision')}
+				>Vision<ChevronRight class="chev" size={16} aria-hidden="true" /></button
+			>{/if}
+		{#if actions.aura}<button type="button" role="menuitem" aria-haspopup="menu" onclick={() => open('aura')}
+				>Aura<ChevronRight class="chev" size={16} aria-hidden="true" /></button
 			>{/if}
 		{#if actions.hp}<button type="button" role="menuitem" onclick={() => open('hp')}>Hit points…</button>{/if}
 		{#if combat}<button
@@ -225,6 +282,81 @@
 				{/each}
 			</div>
 		{/if}
+	{:else if view === 'light' || view === 'vision'}
+		{@const presets = view === 'light' ? lightPresets : visionPresets}
+		{@const field = view === 'light' ? 'lightRadius' : 'visionRadius'}
+		{@const current = view === 'light' ? light : vision}
+		{@const known = current === undefined ? undefined : matchPreset(scale, presets, current)}
+		<button type="button" role="menuitem" class="back" onclick={() => (view = 'main')}
+			><ChevronLeft size={16} aria-hidden="true" />{view === 'light' ? 'Light' : 'Vision'}</button
+		>
+		<hr />
+		{#each presets as preset (preset.label + preset.feet)}
+			{@const on = known === preset}
+			<button
+				type="button"
+				role="menuitemradio"
+				aria-checked={on}
+				onclick={() => setRadius(field, preset.feet)}
+				><span class="tick"
+					>{#if on}<Check size={14} aria-hidden="true" />{/if}</span
+				>{preset.label}
+				{#if preset.feet}<small>{preset.feet} ft</small>{/if}</button
+			>
+		{/each}
+		{@const isCustom = current !== undefined && current > 0 && !known}
+		<button
+			type="button"
+			role="menuitemradio"
+			aria-checked={isCustom}
+			aria-disabled={!one}
+			onclick={() => {
+				if (!one) return;
+				custom(view === 'light' ? 'light' : 'vision');
+				close(false);
+			}}
+			><span class="tick"
+				>{#if isCustom}<Check size={14} aria-hidden="true" />{/if}</span
+			>Custom…</button
+		>
+		{#if !one}<p class="hint" role="presentation">Custom needs one token.</p>{/if}
+	{:else if view === 'aura'}
+		<button type="button" role="menuitem" class="back" onclick={() => (view = 'main')}
+			><ChevronLeft size={16} aria-hidden="true" />Aura</button
+		>
+		<hr />
+		{#each auraPresets as feet (feet)}
+			<button type="button" role="menuitem" aria-disabled={auraFull} onclick={() => addAura(feet)}
+				>Add {feet} ft aura</button
+			>
+		{/each}
+		{#if auraFull}<p class="hint" role="presentation">A token has 4 auras at most.</p>{/if}
+		<hr />
+		<div class="swatches" role="group" aria-label="Aura colour">
+			{#each auraColors as swatch (swatch.color)}
+				<button
+					type="button"
+					role="menuitemradio"
+					class="swatch"
+					aria-checked={auraColor === swatch.color}
+					aria-label={swatch.name}
+					style:background={swatch.color}
+					onclick={() => (auraColor = swatch.color)}
+					>{#if auraColor === swatch.color}<Check size={16} aria-hidden="true" />{/if}</button
+				>
+			{/each}
+		</div>
+		<hr />
+		<button
+			type="button"
+			role="menuitem"
+			aria-disabled={!hasAuras}
+			onclick={() => {
+				if (!hasAuras) return;
+				update(() => ({ auras: [] }));
+				close(true);
+			}}>Remove auras</button
+		>
 	{:else if view === 'name' && one}
 		<form
 			onsubmit={(e) => {
@@ -353,6 +485,33 @@
 	}
 	.danger {
 		color: var(--table-danger);
+	}
+	.hint {
+		margin: 0;
+		padding: var(--space-1) var(--space-2);
+		color: var(--table-ink-muted);
+		font-size: var(--text-xs);
+	}
+	[aria-disabled='true'] {
+		color: var(--table-ink-muted);
+		cursor: default;
+	}
+	.swatches {
+		display: flex;
+		gap: var(--space-1);
+		padding: var(--space-1);
+	}
+	/* The swatch colour is data, set inline. A tick marks the chosen one, so colour is not the only cue. */
+	.swatch {
+		justify-content: center;
+		width: var(--table-control-size);
+		padding: 0;
+		border-radius: var(--radius-round);
+		color: var(--on-accent);
+	}
+	.swatch:focus-visible,
+	.swatch[aria-checked='true'] {
+		box-shadow: var(--focus);
 	}
 	.scroll {
 		display: grid;

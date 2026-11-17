@@ -425,6 +425,42 @@ export function pathFeet(map: MapData, points: number[][]) {
 	}
 	return squares * (map.feetPerGrid || 5);
 }
+/** Light, vision, and aura sizes in feet. The server stores squares. */
+export const lightPresets = [
+	{ label: 'Off', feet: 0 },
+	{ label: 'Candle', feet: 5 },
+	{ label: 'Torch', feet: 20 },
+	{ label: 'Lantern', feet: 30 }
+];
+export const visionPresets = [
+	{ label: 'Normal', feet: 0 },
+	{ label: 'Darkvision', feet: 60 },
+	{ label: 'Darkvision', feet: 120 }
+];
+export const auraPresets = [10, 15, 30];
+export const auraColors = [
+	{ name: 'Gold', color: '#ffcc66' },
+	{ name: 'Red', color: '#e5484d' },
+	{ name: 'Green', color: '#30a46c' },
+	{ name: 'Blue', color: '#3e63dd' },
+	{ name: 'Violet', color: '#8e4ec6' },
+	{ name: 'White', color: '#f5f5f5' }
+];
+/** The server limits (backend/room/state.go). */
+export const maxRadius = 60;
+export const maxAuras = 4;
+export const feetToSquares = (map: Pick<MapData, 'feetPerGrid'>, feet: number) =>
+	feet / (map.feetPerGrid || 5);
+export const squaresToFeet = (map: Pick<MapData, 'feetPerGrid'>, squares: number) =>
+	squares * (map.feetPerGrid || 5);
+/** The preset whose size equals `squares` on this map, or undefined for a custom size. */
+export function matchPreset<T extends { feet: number }>(
+	map: Pick<MapData, 'feetPerGrid'>,
+	presets: T[],
+	squares: number
+) {
+	return presets.find((p) => feetToSquares(map, p.feet) === squares);
+}
 // Adds a waypoint unless it is within `gap` of the last one or the line is full. Returns the same list then.
 export function addWaypoint(points: number[][], p: number[], gap: number) {
 	const last = points[points.length - 1];
