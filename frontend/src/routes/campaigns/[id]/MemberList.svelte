@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Alert from '#lib/ui/Alert.svelte';
 	import Badge from '#lib/ui/Badge.svelte';
@@ -40,8 +41,9 @@
 				label: makeDM ? 'Make DM' : 'Make player',
 				disabled: lastDM,
 				reason: 'A campaign needs at least one DM.',
-				onselect: () => {
+				onselect: async () => {
 					roleTarget = { account: member.account_id, role: makeDM ? 'dm' : 'player' };
+					await tick(); // the hidden inputs must hold the new values before submit
 					roleForm.requestSubmit();
 				}
 			}
@@ -266,6 +268,10 @@
 	}
 	dialog::backdrop {
 		background: var(--scrim);
+	}
+	/* The global form rule is a grid with a gap. Margins set the rhythm here. */
+	dialog form {
+		display: block;
 	}
 	dialog h2 {
 		margin: 0 0 var(--space-2);
