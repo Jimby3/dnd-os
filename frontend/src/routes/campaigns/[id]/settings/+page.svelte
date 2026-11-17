@@ -86,10 +86,11 @@
 					if (queued) {
 						queued = false;
 						flush();
-					} else status = 'saved';
+					} else if (perms === sent) status = 'saved';
 				} else {
+					clearTimeout(timer);
 					queued = false;
-					failed = sent;
+					failed = perms;
 					perms = saved;
 					status = 'error';
 				}

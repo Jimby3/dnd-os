@@ -6,7 +6,13 @@
 <svelte:head><title>Settings · dnd-os</title></svelte:head>
 
 <div class="error-page">
-	<h1>{page.status === 403 ? 'You cannot open settings' : 'Settings not found'}</h1>
+	<h1>
+		{page.status === 403
+			? 'You cannot open settings'
+			: page.status === 404
+				? 'Settings not found'
+				: 'Could not open settings'}
+	</h1>
 	<p class="muted">{page.error?.message}</p>
 	<Button href="/campaigns/{page.params.id}">Back to overview</Button>
 </div>

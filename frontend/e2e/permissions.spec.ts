@@ -149,11 +149,90 @@ test('a player cannot open Settings and sees no Settings tab', async ({ page }) 
 	await expect(page.getByRole('link', { name: 'Back to overview' })).toBeVisible();
 });
 
-test('Settings has no serious accessibility violations with a row expanded', async ({ page }) => {
+test('a second change stays pending until its own save finishes', async ({ page }) => {
+	await login(page, dmEmail);
+	await page.goto(`/campaigns/${campaign}/settings`);
+	const rollBefore = await page.getByRole('switch', { name: 'Roll dice' }).getAttribute('aria-checked');
+	const chatBefore = await page.getByRole('switch', { name: 'Group chat' }).getAttribute('aria-checked');
+	let releaseFirst!: () => void;
+	let sawFirst!: () => void;
+	const held = new Promise<void>((resolve) => (releaseFirst = resolve));
+	const intercepted = new Promise<void>((resolve) => (sawFirst = resolve));
+	let first = true;
+	await page.route(/\/settings\?\/save$/, async (route) => {
+		if (first) {
+			first = false;
+			sawFirst();
+			await held;
+		}
+		await route.continue();
+	});
+	await page.getByRole('switch', { name: 'Roll dice' }).click();
+	await intercepted;
+	await page.getByRole('switch', { name: 'Group chat' }).click();
+	releaseFirst();
+	await page.waitForResponse(/\/settings\?\/save$/);
+	await page.waitForTimeout(100);
+	await expect(page.getByRole('status')).toContainText('Saving…');
+	await expect(saved(page)).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('switch', { name: 'Roll dice' })).toHaveAttribute(
+		'aria-checked',
+		rollBefore === 'true' ? 'false' : 'true'
+	);
+	await expect(page.getByRole('switch', { name: 'Group chat' })).toHaveAttribute(
+		'aria-checked',
+		chatBefore === 'true' ? 'false' : 'true'
+	);
+});
+
+test('a failed save keeps the error and Retry saves every pending change', async ({ page }) => {
+	await login(page, dmEmail);
+	await page.goto(`/campaigns/${campaign}/settings`);
+	const rollBefore = await page.getByRole('switch', { name: 'Roll dice' }).getAttribute('aria-checked');
+	const chatBefore = await page.getByRole('switch', { name: 'Group chat' }).getAttribute('aria-checked');
+	let failFirst!: () => void;
+	let sawFirst!: () => void;
+	const held = new Promise<void>((resolve) => (failFirst = resolve));
+	const intercepted = new Promise<void>((resolve) => (sawFirst = resolve));
+	let first = true;
+	await page.route(/\/settings\?\/save$/, async (route) => {
+		if (!first) return route.continue();
+		first = false;
+		sawFirst();
+		await held;
+		await route.fulfill({ status: 500, body: '' });
+	});
+	await page.getByRole('switch', { name: 'Roll dice' }).click();
+	await intercepted;
+	await page.getByRole('switch', { name: 'Group chat' }).click();
+	failFirst();
+	await expect(page.getByRole('status')).toContainText("Couldn't save");
+	// The second change's timer must not send the old state and hide the error.
+	await page.waitForTimeout(600);
+	await expect(page.getByRole('status')).toContainText("Couldn't save");
+	await page.getByRole('button', { name: 'Retry' }).click();
+	await expect(saved(page)).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('switch', { name: 'Roll dice' })).toHaveAttribute(
+		'aria-checked',
+		rollBefore === 'true' ? 'false' : 'true'
+	);
+	await expect(page.getByRole('switch', { name: 'Group chat' })).toHaveAttribute(
+		'aria-checked',
+		chatBefore === 'true' ? 'false' : 'true'
+	);
+});
+
+test('Settings has no serious accessibility violations with a row expanded', async ({ page }, testInfo) => {
 	await login(page, dmEmail);
 	await page.goto(`/campaigns/${campaign}/settings`);
 	await row(page).click();
 	await expect(choice(page, 'Roll dice', 'Allow')).toBeVisible();
+	await page.setViewportSize({ width: 1400, height: 860 });
+	await page.screenshot({ path: testInfo.outputPath('settings-1400.png'), fullPage: true });
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.screenshot({ path: testInfo.outputPath('settings-390.png'), fullPage: true });
 	const result = await new AxeBuilder({ page }).analyze();
 	expect(result.violations.filter((item) => item.impact === 'critical' || item.impact === 'serious')).toEqual(
 		[]
