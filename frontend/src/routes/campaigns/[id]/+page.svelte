@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import CampaignNav from '#lib/campaign/CampaignNav.svelte';
 	import Alert from '#lib/ui/Alert.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
@@ -32,9 +33,9 @@
 		</div>
 		<div class="actions">
 			<Button href={`/campaigns/${data.campaign.id}/table`}>Open table</Button>
-			<Button href={`/campaigns/${data.campaign.id}/quests`} variant="secondary">Quest board</Button>
 		</div>
 	</div>
+	<CampaignNav campaignId={data.campaign.id} current="overview" isDM={data.isDM} />
 	<div class="content-grid">
 		<div class="column">
 			<section aria-labelledby="sheets-heading">
