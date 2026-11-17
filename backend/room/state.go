@@ -255,8 +255,10 @@ func (s State) ForAccount(role Role, account string) State {
 			delete(out.Tokens, id)
 		}
 	}
-	// Players get no wall geometry and only the placements they can see now.
+	// Players get no wall or fog geometry and only the placements they can see now.
 	out.Walls = []Wall{}
+	// Players get no fog shapes. Visibility cells already hold reveal and hide.
+	out.Fog = []Fog{}
 	if s.Map != nil {
 		grid := s.Map.Grid
 		if grid <= 0 {

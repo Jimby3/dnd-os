@@ -117,7 +117,7 @@ Both send the usual `combat.set` event.
 
 ## Visibility
 
-Player changes use `view.set` with visible tokens, visible props and effects (`assets`), current visibility cells, explored cells, and fog shapes. Players never receive walls. Their snapshot has an empty `walls` list. This event uses the same revision as the change.
+Player changes use `view.set` with visible tokens, visible props and effects (`assets`), current visibility cells, and explored cells. Players never receive walls or fog shapes. Their snapshot and each `view.set` have empty `walls` and `fog` lists. The client draws player fog from visibility cells. This event uses the same revision as the change.
 
 The server sends `view.set` after token, wall, fog, asset, and map changes. Map setting changes also send `view.set`. A map replacement `view.set` also contains `drawings`. Players receive all other events unchanged. The server never sends tokens outside current visibility. It sends a prop or effect only when a visible cell overlaps its footprint. Without a map, players get all tokens, props, and effects.
 
