@@ -121,10 +121,13 @@ test('group and private chat reaches only participants and persists', async ({ b
 	await expect(aTab.getByText('Connected')).toBeVisible();
 	await openSide(aTab, 'Chat');
 	await expect(aTab.getByText('Private note')).toBeVisible();
-	await dm.goto(`/campaigns/${campaign}`);
-	await dm.locator(`select[name="player:${accounts.a}:chat.private"]`).selectOption('deny');
-	await dm.getByRole('button', { name: 'Save permissions' }).click();
-	await expect(dm.getByText('Permissions saved.')).toBeVisible();
+	await dm.goto(`/campaigns/${campaign}/settings`);
+	await dm.locator('summary', { hasText: emails.a }).click();
+	await dm
+		.getByRole('radiogroup', { name: `Private messages for ${emails.a}` })
+		.locator('label', { hasText: /Deny/ })
+		.click();
+	await expect(dm.getByRole('status').getByText('Saved')).toBeVisible();
 	await a.reload();
 	await expect(a.getByText('Connected')).toBeVisible();
 	await openSide(a, 'Chat');

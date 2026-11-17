@@ -532,10 +532,9 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await dm.getByRole('button', { name: 'Clear list' }).click();
 	await dm.getByRole('button', { name: 'Confirm' }).last().click();
 	const settings = await dmContext.newPage();
-	await settings.goto(`/campaigns/${campaignId}`);
-	await settings.getByRole('group', { name: 'Campaign defaults' }).getByLabel('Use combat tracker').uncheck();
-	await settings.getByRole('button', { name: 'Save permissions' }).click();
-	await expect(settings.getByText('Permissions saved.')).toBeVisible();
+	await settings.goto(`/campaigns/${campaignId}/settings`);
+	await settings.getByRole('switch', { name: 'Combat tracker' }).click();
+	await expect(settings.getByRole('status').getByText('Saved')).toBeVisible();
 	await settings.close();
 	await expect(player.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
 	await expect(player.getByRole('button', { name: 'End turn' })).toHaveCount(0);

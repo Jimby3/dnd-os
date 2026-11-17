@@ -64,6 +64,7 @@ Use the small components in `src/lib/ui/` for shared patterns:
 - `PageShell` for signed-in navigation, breadcrumbs, and page content.
 - `Switch` for a setting that applies at once. It is a `role="switch"` button with a 44px tap target.
 - `Segmented` for one choice from two to four short options. It is a radio group. Pass `short` labels for phones.
+- `EmptyState` for a list with nothing in it. It says what to do next.
 - `SaveState` for the "Saving…", "Saved", and "Couldn't save · Retry" line of a page that saves on change.
 
 Do not add a component for a one-off layout. Add a shared component when another page needs the same behavior and structure.

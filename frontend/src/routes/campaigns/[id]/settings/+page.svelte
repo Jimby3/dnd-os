@@ -356,8 +356,9 @@
 		/* A bar at the bottom of the screen, so the thumb sees it. */
 		.savebar {
 			position: fixed;
+			inset-block: auto var(--safe-bottom);
 			inset-inline: var(--space-3);
-			bottom: var(--safe-bottom);
+			margin-block-end: var(--space-2);
 			justify-content: center;
 			border-radius: var(--radius-md);
 			box-shadow: var(--shadow);
@@ -377,7 +378,15 @@
 		summary {
 			flex-wrap: wrap;
 		}
+		/* Name and chevron share the first line. The summary drops to its own line. */
+		.player-name {
+			flex: 1;
+		}
+		summary :global(.chevron) {
+			order: 2;
+		}
 		.chip {
+			order: 3;
 			flex: 1 1 100%;
 			margin: 0;
 		}
