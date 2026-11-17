@@ -17,16 +17,21 @@ type PermsLoader interface {
 	LoadPerms(context.Context, string) (Perms, error)
 }
 type Hub struct {
-	mu    sync.Mutex
-	rooms map[string]*Room
-	store Loader
-	ctx   context.Context
-	stop  context.CancelFunc
+	mu          sync.Mutex
+	rooms       map[string]*Room
+	revocations map[string]map[string]revocation
+	store       Loader
+	ctx         context.Context
+	stop        context.CancelFunc
+}
+type revocation struct {
+	version uint64
+	reason  string
 }
 
 func NewHub(store Loader) *Hub {
 	ctx, stop := context.WithCancel(context.Background())
-	return &Hub{rooms: map[string]*Room{}, store: store, ctx: ctx, stop: stop}
+	return &Hub{rooms: map[string]*Room{}, revocations: map[string]map[string]revocation{}, store: store, ctx: ctx, stop: stop}
 }
 
 // Shutdown stops every room, which saves its state first. It waits up to 10 seconds.
@@ -106,11 +111,33 @@ func (h *Hub) Notify(id, eventType string) {
 // Revoke closes every socket of an account in a loaded room.
 func (h *Hub) Revoke(id, account, reason string) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.revocations[id] == nil {
+		h.revocations[id] = map[string]revocation{}
+	}
+	previous := h.revocations[id][account]
+	h.revocations[id][account] = revocation{previous.version + 1, reason}
 	r := h.rooms[id]
-	h.mu.Unlock()
 	if r != nil {
 		r.Revoke(account, reason)
 	}
+}
+
+// Generation marks the membership state seen before a socket checks its role.
+func (h *Hub) Generation(id, account string) uint64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.revocations[id][account].version
+}
+
+// Join rejects a role checked before a member change. The lock orders the join and revoke requests.
+func (h *Hub) Join(id, account string, generation uint64, r *Room, c *Client) (bool, string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if change := h.revocations[id][account]; change.version != generation {
+		return false, change.reason
+	}
+	return r.Join(c), ""
 }
 
 // Online lists the accounts with a live socket in a loaded room.

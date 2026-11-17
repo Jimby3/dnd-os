@@ -167,8 +167,12 @@ func TestMemberManagement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	staleRole := a.hub.Generation(campaign.ID, player.ID)
 	if s, _ := call("PATCH", base+"/members/"+player.ID, "owner", `{"role":"dm"}`); s != 200 {
 		t.Fatalf("make DM: %d", s)
+	}
+	if ok, reason := a.hub.Join(campaign.ID, player.ID, staleRole, nil, nil); ok || reason != "role" {
+		t.Fatalf("stale role joined: %v %q", ok, reason)
 	}
 	if code, reason := closeStatus(conn); code != room.CloseRevoked || !strings.Contains(reason, "role") {
 		t.Fatalf("role change close: %d %s", code, reason)
@@ -195,8 +199,12 @@ func TestMemberManagement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	staleMember := a.hub.Generation(campaign.ID, player.ID)
 	if s, _ := call("DELETE", base+"/members/"+player.ID, "owner", ""); s != 204 {
 		t.Fatalf("remove: %d", s)
+	}
+	if ok, reason := a.hub.Join(campaign.ID, player.ID, staleMember, nil, nil); ok || reason != "removed" {
+		t.Fatalf("removed member joined: %v %q", ok, reason)
 	}
 	if code, reason := closeStatus(conn); code != room.CloseRevoked || !strings.Contains(reason, "removed") {
 		t.Fatalf("removal close: %d %s", code, reason)

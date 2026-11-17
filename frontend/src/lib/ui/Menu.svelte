@@ -130,6 +130,10 @@
 	}
 	/* Phones open the menu as a sheet along the bottom edge. */
 	@media (max-width: 720px) {
+		.menu :global(.button) {
+			min-width: var(--tap);
+			min-height: var(--tap);
+		}
 		.list {
 			position: fixed;
 			inset-inline: var(--space-2);

@@ -24,7 +24,7 @@ func TestStalledReaderIsDisconnected(t *testing.T) {
 			return
 		}
 		conn.SetReadLimit(-1)
-		ServeClient(req.Context(), conn, r, Player, "player", "Player")
+		ServeClient(req.Context(), conn, r, Player, "player", "Player", func(c *Client) (bool, string) { return r.Join(c), "" })
 		close(served)
 	}))
 	defer ts.Close()

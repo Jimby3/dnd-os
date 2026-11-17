@@ -33,6 +33,7 @@ func wsHandler(session func(context.Context, string) (Account, error), campaignR
 			http.Error(w, "login required", http.StatusUnauthorized)
 			return
 		}
+		generation := hub.Generation(campaignID, account.ID)
 		role, err := campaignRole(r.Context(), campaignID, account.ID)
 		if err != nil {
 			http.Error(w, "campaign membership required", http.StatusForbidden)
@@ -63,6 +64,8 @@ func wsHandler(session func(context.Context, string) (Account, error), campaignR
 		}
 		lastSeen()
 		defer lastSeen()
-		room.ServeClient(r.Context(), conn, live, wsRole, account.ID, account.DisplayName)
+		room.ServeClient(r.Context(), conn, live, wsRole, account.ID, account.DisplayName, func(c *room.Client) (bool, string) {
+			return hub.Join(campaignID, account.ID, generation, live, c)
+		})
 	}
 }

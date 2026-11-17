@@ -146,8 +146,10 @@
 				removeError = '';
 				return async ({ result, update }) => {
 					pending = false;
-					if (result.type === 'failure') {
-						removeError = String(result.data?.memberError ?? 'Could not remove the member.');
+					if (result.type !== 'success') {
+						removeError = String(
+							(result.type === 'failure' && result.data?.memberError) || 'Could not remove the member.'
+						);
 						return;
 					}
 					removedName = removing?.display_name ?? '';
@@ -286,14 +288,35 @@
 	/* Phones: name and badges on the first line, activity on the second. */
 	@media (max-width: 720px) {
 		.rows li {
-			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-columns: auto minmax(0, 1fr) auto auto;
+			gap: var(--space-2);
 		}
-		.badges {
+		.who {
+			display: contents;
+		}
+		.who strong {
+			grid-column: 2;
+			grid-row: 1;
+		}
+		.email,
+		.activity {
 			grid-column: 2 / -1;
+		}
+		.email {
 			grid-row: 2;
 		}
+		.activity {
+			grid-row: 2;
+		}
+		.email ~ .activity {
+			grid-row: 3;
+		}
+		.badges {
+			grid-column: 3;
+			grid-row: 1;
+		}
 		.avatar {
-			grid-row: span 2;
+			grid-row: 1 / span 2;
 		}
 	}
 </style>

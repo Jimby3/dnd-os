@@ -20,7 +20,7 @@ function sql(input: string) {
 		input
 	);
 }
-function createOwner(email: string, campaign: string) {
+function createOwner(email: string, campaign: string, name: string) {
 	const output = docker(
 		[
 			'exec',
@@ -31,7 +31,7 @@ function createOwner(email: string, campaign: string) {
 			'--email',
 			email,
 			'--name',
-			email,
+			name,
 			'--campaign',
 			campaign
 		],
@@ -65,9 +65,9 @@ async function shot(page: Page, name: string) {
 
 test('owner changes a role and removes a member while they are at the table', async ({ browser }) => {
 	test.skip(!process.env.DNDOS_COMPOSE_PROJECT, 'set a disposable DNDOS_COMPOSE_PROJECT');
-	const campaign = createOwner(ownerEmail, `Task 373 ${suffix.slice(0, 8)}`);
-	createOwner(playerEmail, `Task 373 seed ${suffix.slice(0, 8)}`);
-	createOwner(secondEmail, `Task 373 seed2 ${suffix.slice(0, 8)}`);
+	const campaign = createOwner(ownerEmail, `Task 373 ${suffix.slice(0, 8)}`, 'Owner');
+	createOwner(playerEmail, `Task 373 seed ${suffix.slice(0, 8)}`, 'Player');
+	createOwner(secondEmail, `Task 373 seed2 ${suffix.slice(0, 8)}`, 'Second');
 	const player = accountID(playerEmail);
 	const second = accountID(secondEmail);
 	sql(
@@ -88,6 +88,7 @@ test('owner changes a role and removes a member while they are at the table', as
 	await expect(s.getByRole('heading', { name: 'Party' })).toBeVisible();
 	await expect(s.getByRole('button', { name: /^Actions for/ })).toHaveCount(0);
 	await expect(s.getByText(player)).toHaveCount(0);
+	await expect(s.getByText(playerEmail)).toHaveCount(0);
 
 	// A connected player shows as at the table now.
 	await p.goto(`/campaigns/${campaign}/table`);
@@ -104,10 +105,14 @@ test('owner changes a role and removes a member while they are at the table', as
 	).toBeVisible();
 
 	// Menu and dialog pass axe.
-	await row.getByRole('button', { name: `Actions for ${playerEmail}` }).click();
+	await owner.setViewportSize({ width: 1400, height: 860 });
+	await row.getByRole('button', { name: 'Actions for Player' }).click();
 	await expect(owner.getByRole('menu')).toBeVisible();
 	await axe(owner, '[role="menu"]');
 	await shot(owner, `menu-${owner.viewportSize()?.width}`);
+	await owner.setViewportSize({ width: 390, height: 800 });
+	await shot(owner, `menu-${owner.viewportSize()?.width}`);
+	await owner.setViewportSize({ width: 1400, height: 860 });
 
 	// Make DM. The player's table shows DM tools after a toast.
 	await owner.getByRole('menuitem', { name: 'Make DM' }).click();
@@ -118,17 +123,20 @@ test('owner changes a role and removes a member while they are at the table', as
 	).toBeVisible();
 
 	// Back to player. Then remove while at the table.
-	await row.getByRole('button', { name: `Actions for ${playerEmail}` }).click();
+	await row.getByRole('button', { name: 'Actions for Player' }).click();
 	await owner.getByRole('menuitem', { name: 'Make player' }).click();
 	await expect(p.getByText('Your role is now player')).toBeVisible();
-	await row.getByRole('button', { name: `Actions for ${playerEmail}` }).click();
+	await row.getByRole('button', { name: 'Actions for Player' }).click();
 	await owner.getByRole('menuitem', { name: 'Remove from campaign' }).click();
 	const dialog = owner.getByRole('dialog');
 	await expect(dialog).toBeVisible();
 	await axe(owner, 'dialog');
 	await shot(owner, `dialog-${owner.viewportSize()?.width}`);
+	await owner.setViewportSize({ width: 390, height: 800 });
+	await shot(owner, `dialog-${owner.viewportSize()?.width}`);
+	await owner.setViewportSize({ width: 1400, height: 860 });
 	await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
-	await expect(owner.getByText(`${playerEmail} was removed.`)).toBeVisible();
+	await expect(owner.getByText('Player was removed.')).toBeVisible();
 	await expect(owner.getByRole('listitem').filter({ hasText: playerEmail })).toHaveCount(0);
 	await expect(p.getByText('You are no longer a member of')).toBeVisible();
 	await expect(p.getByRole('link', { name: 'Back to my campaigns' })).toBeVisible();
@@ -136,8 +144,22 @@ test('owner changes a role and removes a member while they are at the table', as
 	await expect(p.getByText('Connected')).toHaveCount(0);
 
 	// The sole DM cannot be demoted or removed.
-	await owner.getByRole('button', { name: `Actions for ${ownerEmail}` }).click();
+	await owner.getByRole('button', { name: 'Actions for Owner' }).click();
 	await expect(owner.getByRole('menuitem', { name: 'Make player' })).toHaveAttribute('aria-disabled', 'true');
 	await expect(owner.getByRole('menuitem', { name: 'Remove from campaign' })).toHaveCount(0);
 	await owner.keyboard.press('Escape');
+
+	// The owner can manage the campaign after stepping down, but the table must show player tools.
+	await owner.getByRole('button', { name: 'Actions for Second' }).click();
+	await owner.getByRole('menuitem', { name: 'Make DM' }).click();
+	await owner.getByRole('button', { name: 'Actions for Owner' }).click();
+	await owner.getByRole('menuitem', { name: 'Make player' }).click();
+	await expect(
+		owner.getByRole('listitem').filter({ hasText: ownerEmail }).getByText('Player', { exact: true })
+	).toBeVisible();
+	await owner.goto(`/campaigns/${campaign}/table`);
+	await expect(owner.getByText('Connected')).toBeVisible();
+	await expect(
+		owner.getByRole('toolbar', { name: 'Table tools' }).getByRole('button', { name: 'Fog', exact: true })
+	).toHaveCount(0);
 });

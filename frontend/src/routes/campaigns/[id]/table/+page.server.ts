@@ -18,10 +18,7 @@ export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 			sheets: []
 		};
 	const member = data.members.find((item: { account_id: string }) => item.account_id === locals.user?.id);
-	const role =
-		data.campaign.owner_account_id === locals.user?.id || member?.role === 'dm'
-			? ('dm' as const)
-			: ('player' as const);
+	const role = member?.role === 'dm' ? ('dm' as const) : ('player' as const);
 	// The DM rolls initiative with each player's sheet modifier.
 	const sheets =
 		role === 'dm' ? await api(`/api/characters?campaign=${params.id}`, cookies.get('session')) : null;

@@ -49,6 +49,7 @@ type request struct {
 	notify string
 	revoke *revoke
 	online chan []string
+	joined chan bool
 }
 type revoke struct{ account, reason string }
 type SceneStore interface {
@@ -188,6 +189,9 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			if req.msg == nil {
 				clients[req.client] = true
+				if req.joined != nil {
+					req.joined <- true
+				}
 				r.snapshot(req.client)
 				for _, measurement := range r.measurements {
 					r.send(req.client, map[string]any{"type": "measure.set", "measurement": measurement})
@@ -196,6 +200,9 @@ func (r *Room) Run(ctx context.Context) {
 					r.send(req.client, map[string]any{"type": "pointer.set", "pointer": pointer})
 				}
 				continue
+			}
+			if !clients[req.client] {
+				continue // ignore messages queued by a revoked or disconnected client
 			}
 			switch req.msg.Type {
 			case "pointer.set", "sync": // pointer.set has its own limit; sync reads memory only. History reads query the database, so they count.
@@ -817,8 +824,14 @@ func (r *Room) Online() []string {
 	}
 }
 func (r *Room) Join(c *Client) bool {
+	joined := make(chan bool, 1)
 	select {
-	case r.requests <- request{client: c}:
+	case r.requests <- request{client: c, joined: joined}:
+	case <-r.done:
+		return false
+	}
+	select {
+	case <-joined:
 		return true
 	case <-r.done:
 		return false
