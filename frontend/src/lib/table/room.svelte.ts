@@ -6,6 +6,10 @@ import { toast } from './toast.svelte';
 export class Room {
 	state: State = $state(emptyState());
 	connected = $state(false);
+	/** True after the owner removed this account. The socket does not reconnect. */
+	removed = $state(false);
+	/** Called after a role change closed the socket. The socket reconnects at once. */
+	onRoleChange?: () => void;
 	/** Selected token ids. Ids of tokens that left the view drop out of `selection`. */
 	selected = $state<string[]>([]);
 	selection = $derived(this.selected.filter((id) => this.state.tokens[id]));
@@ -65,6 +69,7 @@ export class Room {
 			this.#wsURL,
 			{
 				onClose: () => (this.connected = false),
+				onRevoked: (reason) => (reason === 'removed' ? (this.removed = true) : this.onRoleChange?.()),
 				// Dice and chat show their errors where the user acts. Every other server error is a toast.
 				onEvent: (type) => {
 					const message = this.#confirm[type]?.shift();

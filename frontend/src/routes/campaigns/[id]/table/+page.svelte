@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { invalidateAll } from '$app/navigation';
 	import { Grid3x3, Magnet, MessageSquare, Minus, Plus, Scan, Swords, UserPen } from '@lucide/svelte';
 	import MapCanvas from '#lib/table/MapCanvas.svelte';
 	import Rail from '#lib/table/Rail.svelte';
@@ -28,6 +29,7 @@
 	import { defaultChoice, keyToMode, keyToTool, toolEnabled, tools, type ToolId } from '#lib/table/tools.ts';
 	import { newId, type Pen } from '#lib/table/state.ts';
 	import { initiativeMod } from '#lib/table/combat.ts';
+	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
 	// The page loads once per campaign, so the room keeps the first id.
@@ -37,6 +39,12 @@
 	// svelte-ignore state_referenced_locally
 	const history = new History(table.send, () => table.state, data.role === 'dm', data.accountId ?? '');
 	const send = history.send;
+	// The server closed the socket for a role change. The socket has reconnected. Reload the role and tell the user.
+	table.onRoleChange = async () => {
+		await invalidateAll();
+		history.tokens = data.role === 'dm';
+		toast(`Your role is now ${data.role === 'dm' ? 'DM' : 'player'}`);
+	};
 	// Each server message replaces table.state. Marks undo entries whose echo has arrived.
 	$effect(() => {
 		void table.state;
@@ -346,7 +354,12 @@
 </script>
 
 <svelte:head><title>{data.campaign?.name ?? 'Table'} · dnd-os</title></svelte:head>
-{#if data.error}<p role="alert">{data.error}</p>{:else}
+{#if data.error}<p role="alert">{data.error}</p>{:else if table.removed}
+	<div class="removed">
+		<h1>You are no longer a member of {data.campaign?.name}.</h1>
+		<Button href="/">Back to my campaigns</Button>
+	</div>
+{:else}
 	<Tooltip />
 	{#snippet toolBar(layout: 'bar' | 'grid')}
 		<ToolBar
@@ -667,6 +680,14 @@
 {/if}
 
 <style>
+	.removed {
+		display: grid;
+		justify-items: start;
+		gap: var(--space-4);
+		max-width: 36rem;
+		margin: 10vh auto 0;
+		padding: 0 var(--space-4);
+	}
 	.top-right {
 		display: flex;
 		gap: var(--space-2);
