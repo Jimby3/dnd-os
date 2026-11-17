@@ -168,11 +168,16 @@ func (r *Room) Run(ctx context.Context) {
 				continue
 			}
 			if req.revoke != nil {
+				dropped := false
 				for c := range clients {
 					if c.Account == req.revoke.account {
 						c.CloseReason = req.revoke.reason
 						r.dropClient(c, clients)
+						dropped = true
 					}
+				}
+				if !dropped {
+					continue // an empty room may hold a pending join; do not stop it
 				}
 			}
 			if req.remove || req.revoke != nil {

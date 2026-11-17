@@ -38,38 +38,42 @@ func leavesNoDM(ctx context.Context, tx pgx.Tx, campaignID, accountID string) (b
 	return others == 0, err
 }
 
-func (s *Store) SetMemberRole(ctx context.Context, campaignID, actorID, accountID string, role MembershipRole) error {
+// SetMemberRole reports whether the role changed. An unchanged role writes nothing.
+func (s *Store) SetMemberRole(ctx context.Context, campaignID, actorID, accountID string, role MembershipRole) (bool, error) {
 	if role != RoleDM && role != RolePlayer {
-		return ErrInvalidRole
+		return false, ErrInvalidRole
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback(ctx)
 	if _, err := lockOwner(ctx, tx, campaignID, actorID); err != nil {
-		return err
+		return false, err
 	}
 	var current MembershipRole
 	err = tx.QueryRow(ctx, `SELECT role FROM campaign_memberships WHERE campaign_id=$1 AND account_id=$2`, campaignID, accountID).Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrNotFound
+		return false, ErrNotFound
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
-	if current == RoleDM && role == RolePlayer {
+	if current == role {
+		return false, nil
+	}
+	if current == RoleDM {
 		if last, err := leavesNoDM(ctx, tx, campaignID, accountID); err != nil || last {
 			if err == nil {
 				err = ErrLastDM
 			}
-			return err
+			return false, err
 		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE campaign_memberships SET role=$3 WHERE campaign_id=$1 AND account_id=$2`, campaignID, accountID, role); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit(ctx)
+	return true, tx.Commit(ctx)
 }
 
 // RemoveMember deletes the membership and unassigns the member's sheets from the campaign.
@@ -146,11 +150,14 @@ func (a *app) setMemberRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	campaignID, accountID := r.PathValue("id"), r.PathValue("account")
-	if err := a.store.SetMemberRole(r.Context(), campaignID, u.ID, accountID, in.Role); err != nil {
+	changed, err := a.store.SetMemberRole(r.Context(), campaignID, u.ID, accountID, in.Role)
+	if err != nil {
 		memberError(w, err)
 		return
 	}
-	a.hub.Revoke(campaignID, accountID, "role") // the client reconnects and gets the new role
+	if changed {
+		a.hub.Revoke(campaignID, accountID, "role") // the client reconnects and gets the new role
+	}
 	writeJSON(w, 200, map[string]string{"role": string(in.Role)})
 }
 

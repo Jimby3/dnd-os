@@ -38,7 +38,7 @@ const memberAction = async (
 ) => {
 	const form = await request.formData();
 	const { response, data } = await api(
-		`/api/campaigns/${params.id}/members/${form.get('account')}`,
+		`/api/campaigns/${params.id}/members/${encodeURIComponent(String(form.get('account') ?? ''))}`,
 		cookies.get('session'),
 		body?.(form),
 		undefined,

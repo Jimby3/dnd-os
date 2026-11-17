@@ -153,6 +153,11 @@ func TestMemberManagement(t *testing.T) {
 	if s, _ := call("PATCH", base+"/members/"+second.ID, "owner", `{"role":"god"}`); s != 400 {
 		t.Fatalf("PATCH bad role: %d", s)
 	}
+	// An unchanged role does not close the member's sockets.
+	before := a.hub.Generation(campaign.ID, second.ID)
+	if s, _ := call("PATCH", base+"/members/"+second.ID, "owner", `{"role":"player"}`); s != 200 || a.hub.Generation(campaign.ID, second.ID) != before {
+		t.Fatalf("unchanged role: %d, generation moved", s)
+	}
 
 	// The owner cannot be removed, and the only DM cannot become a player.
 	if s, _ := call("DELETE", base+"/members/"+owner.ID, "owner", ""); s != 409 {
