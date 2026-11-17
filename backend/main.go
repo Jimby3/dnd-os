@@ -118,6 +118,8 @@ func main() {
 	mux.HandleFunc("GET /api/campaigns/{id}/permissions", a.getPermissions)
 	mux.HandleFunc("PUT /api/campaigns/{id}/permissions", a.putPermissions)
 	mux.HandleFunc("POST /api/campaigns/{id}/invites", a.createInvite)
+	mux.HandleFunc("PATCH /api/campaigns/{id}/members/{account}", a.setMemberRole)
+	mux.HandleFunc("DELETE /api/campaigns/{id}/members/{account}", a.removeMember)
 	mux.HandleFunc("GET /api/campaigns/{id}/assets", a.assets)
 	mux.HandleFunc("POST /api/campaigns/{id}/assets", a.assets)
 	mux.HandleFunc("GET /api/campaigns/{id}/scenes", a.scenes)
@@ -420,6 +422,16 @@ func (a *app) campaign(w http.ResponseWriter, r *http.Request) {
 	if err = a.store.pool.QueryRow(r.Context(), `SELECT id,name,owner_account_id,created_at FROM campaigns WHERE id=$1`, r.PathValue("id")).Scan(&campaign.ID, &campaign.Name, &campaign.OwnerAccountID, &campaign.CreatedAt); err != nil {
 		writeJSON(w, 404, map[string]string{"error": "campaign not found"})
 		return
+	}
+	atTable := map[string]bool{}
+	for _, id := range a.hub.Online(campaign.ID) {
+		atTable[id] = true
+	}
+	for i := range members {
+		members[i].Online = atTable[members[i].AccountID]
+		if u.ID != campaign.OwnerAccountID {
+			members[i].Email = "" // only the owner sees member emails
+		}
 	}
 	writeJSON(w, 200, map[string]any{"campaign": campaign, "members": members})
 }

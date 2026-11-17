@@ -102,3 +102,24 @@ func (h *Hub) Notify(id, eventType string) {
 		r.Notify(eventType)
 	}
 }
+
+// Revoke closes every socket of an account in a loaded room.
+func (h *Hub) Revoke(id, account, reason string) {
+	h.mu.Lock()
+	r := h.rooms[id]
+	h.mu.Unlock()
+	if r != nil {
+		r.Revoke(account, reason)
+	}
+}
+
+// Online lists the accounts with a live socket in a loaded room.
+func (h *Hub) Online(id string) []string {
+	h.mu.Lock()
+	r := h.rooms[id]
+	h.mu.Unlock()
+	if r == nil {
+		return nil
+	}
+	return r.Online()
+}

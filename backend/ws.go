@@ -2,19 +2,21 @@ package main
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"dnd-os/backend/room"
 	"github.com/coder/websocket"
 )
 
 func (a *app) ws(w http.ResponseWriter, r *http.Request) {
-	wsHandler(a.store.SessionAccount, a.store.CampaignRole, a.hub)(w, r)
+	wsHandler(a.store.SessionAccount, a.store.CampaignRole, a.store.TouchMember, a.hub)(w, r)
 }
 
-func wsHandler(session func(context.Context, string) (Account, error), campaignRole func(context.Context, string, string) (string, error), hub *room.Hub) http.HandlerFunc {
+func wsHandler(session func(context.Context, string) (Account, error), campaignRole func(context.Context, string, string) (string, error), touch func(context.Context, string, string) error, hub *room.Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		campaignID := r.URL.Query().Get("campaign")
 		if campaignID == "" {
@@ -52,6 +54,15 @@ func wsHandler(session func(context.Context, string) (Account, error), campaignR
 			conn.Close(websocket.StatusInternalError, "room load failed")
 			return
 		}
+		lastSeen := func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if err := touch(ctx, campaignID, account.ID); err != nil {
+				log.Printf("last_seen_at: %v", err) // never block the socket on this
+			}
+		}
+		lastSeen()
+		defer lastSeen()
 		room.ServeClient(r.Context(), conn, live, wsRole, account.ID, account.DisplayName)
 	}
 }
