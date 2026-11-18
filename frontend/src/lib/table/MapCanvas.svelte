@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
 	import { lines } from './gridAlign';
+	import type { LibraryAsset } from './assets';
 	import {
 		addWaypoint,
 		drawingAt,
@@ -15,6 +16,7 @@
 		pushTrail,
 		drawingBox,
 		dropCell,
+		freeCell,
 		newId,
 		noteSize,
 		newToken,
@@ -188,6 +190,8 @@
 	let tokenDrag: EventListener;
 	let tokenDrop: EventListener;
 	let tokenAdd: EventListener;
+	let assetDrop: EventListener;
+	let assetAdd: EventListener;
 	let ready = $state(false);
 	let renderedMap = $state('');
 	let fogStart: number[] | null = null;
@@ -1667,9 +1671,34 @@
 				send('token.add', newToken((e as CustomEvent<TokenRequest>).detail, x, y, true));
 				e.preventDefault();
 			};
+			// Prop and effect tiles in the Props panel ask the canvas to place an asset, as token tiles do.
+			assetDrop = (e: Event) => {
+				const detail = (e as CustomEvent<{ asset: LibraryAsset; x: number; y: number }>).detail,
+					cell = role === 'dm' ? dropPoint(detail) : null;
+				dropHighlight.clear();
+				if (!cell) return;
+				send('asset.add', { id: newId(), asset_id: detail.asset.id, ...cell, size: 1 });
+				e.preventDefault();
+			};
+			assetAdd = (e: Event) => {
+				if (role !== 'dm') return;
+				let { x, y } = world.toLocal({ x: app.screen.width / 2, y: app.screen.height / 2 });
+				if (room.map) {
+					x = Math.max(0, Math.min(room.map.width, x));
+					y = Math.max(0, Math.min(room.map.height, y));
+					({ x, y } = freeCell(room.map, x, y, Object.values(room.assets)));
+				}
+				const { asset } = (e as CustomEvent<{ asset: LibraryAsset }>).detail;
+				send('asset.add', { id: newId(), asset_id: asset.id, x, y, size: 1 });
+				e.preventDefault();
+			};
 			window.addEventListener('table-token-drag', tokenDrag);
 			window.addEventListener('table-token-drop', tokenDrop);
 			window.addEventListener('table-token-add', tokenAdd);
+			// The asset drag outlines the same one-cell footprint as a token drag.
+			window.addEventListener('table-asset-drag', tokenDrag);
+			window.addEventListener('table-asset-drop', assetDrop);
+			window.addEventListener('table-asset-add', assetAdd);
 			// Name tags follow their token every frame and keep their screen size on every zoom change.
 			instance.ticker.add(() => {
 				drawHandle();
@@ -1745,6 +1774,16 @@
 				// The table page deletes selected tokens.
 				if ((k.key === 'Delete' || k.key === 'Backspace') && selectedFogId && !typing)
 					send('fog.remove', { id: selectedFogId });
+				// shortcut: the item menu does not cover props yet. Delete is the only way to remove one.
+				if (
+					(k.key === 'Delete' || k.key === 'Backspace') &&
+					selectedAssetId &&
+					tool.mode === 'move' &&
+					!typing
+				) {
+					send('asset.remove', { id: selectedAssetId });
+					selectedAssetId = null;
+				}
 				if (
 					(k.key === 'Delete' || k.key === 'Backspace') &&
 					selectedWallId &&
@@ -1837,6 +1876,9 @@
 			window.removeEventListener('table-token-drag', tokenDrag);
 			window.removeEventListener('table-token-drop', tokenDrop);
 			window.removeEventListener('table-token-add', tokenAdd);
+			window.removeEventListener('table-asset-drag', tokenDrag);
+			window.removeEventListener('table-asset-drop', assetDrop);
+			window.removeEventListener('table-asset-add', assetAdd);
 			window.removeEventListener('table-measure-clear', measureClear);
 			document.removeEventListener('visibilitychange', onVisibility);
 			if (app) app.canvas.removeEventListener('pointerleave', onPointerLeave);

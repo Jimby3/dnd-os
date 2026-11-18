@@ -16,11 +16,12 @@ export type LibraryAsset = {
 	walls: number;
 };
 
-/** Splits tokens into the Heroes and Monsters groups. Other tokens are not presets. */
+/** Splits tokens into the Heroes, Monsters, and Uploads groups. Other builtin tokens are not presets. */
 export function groupTokens(tokens: LibraryAsset[]) {
 	return [
 		{ label: 'Heroes', items: tokens.filter((t) => t.category === 'hero') },
-		{ label: 'Monsters', items: tokens.filter((t) => t.category === 'monster') }
+		{ label: 'Monsters', items: tokens.filter((t) => t.category === 'monster') },
+		{ label: 'Uploads', items: tokens.filter((t) => t.visibility !== 'builtin') }
 	].filter((group) => group.items.length);
 }
 
