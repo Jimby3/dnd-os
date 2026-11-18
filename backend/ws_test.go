@@ -46,7 +46,7 @@ func TestWebSocketConcurrentRooms(t *testing.T) {
 					return Account{}, ErrUnauthorized
 				}
 				return Account{ID: "member"}, nil
-			}, func(context.Context, string, string) (string, error) { return "player", nil }, hub)
+			}, func(context.Context, string, string) (string, error) { return "player", nil }, noTouch, hub)
 			ts := httptest.NewServer(h)
 			defer ts.Close()
 			url := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws?campaign=test"
@@ -105,7 +105,7 @@ func TestWebSocketConcurrentRooms(t *testing.T) {
 }
 
 func TestWebSocketRejectsNonMembersBeforeUpgrade(t *testing.T) {
-	h := wsHandler(func(context.Context, string) (Account, error) { return Account{ID: "x"}, nil }, func(context.Context, string, string) (string, error) { return "", ErrForbidden }, room.NewHub(&testRoomStore{}))
+	h := wsHandler(func(context.Context, string) (Account, error) { return Account{ID: "x"}, nil }, func(context.Context, string, string) (string, error) { return "", ErrForbidden }, noTouch, room.NewHub(&testRoomStore{}))
 	ts := httptest.NewServer(h)
 	defer ts.Close()
 	req, _ := http.NewRequest("GET", ts.URL+"/ws?campaign=test", nil)
@@ -127,7 +127,7 @@ func TestWebSocketReceivesQuestChangeNotification(t *testing.T) {
 			return Account{}, ErrUnauthorized
 		}
 		return Account{ID: "member"}, nil
-	}, func(context.Context, string, string) (string, error) { return "player", nil }, hub)
+	}, func(context.Context, string, string) (string, error) { return "player", nil }, noTouch, hub)
 	ts := httptest.NewServer(h)
 	defer ts.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -147,3 +147,5 @@ func TestWebSocketReceivesQuestChangeNotification(t *testing.T) {
 		t.Fatalf("notification=%s err=%v", b, err)
 	}
 }
+
+func noTouch(context.Context, string, string) error { return nil }

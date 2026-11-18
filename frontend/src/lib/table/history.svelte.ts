@@ -19,7 +19,8 @@ export class History {
 	#redo = $state<Entry[]>([]);
 	#send: (type: string, payload: unknown) => void;
 	#state: () => State;
-	#tokens: boolean;
+	/** Changes when a role change reconnects the table. */
+	tokens: boolean;
 	#account: string;
 	canUndo = $derived(this.#undo.length > 0);
 	canRedo = $derived(this.#redo.length > 0);
@@ -33,7 +34,7 @@ export class History {
 	) {
 		this.#send = send;
 		this.#state = state;
-		this.#tokens = tokens;
+		this.tokens = tokens;
 		this.#account = account;
 	}
 
@@ -62,7 +63,7 @@ export class History {
 	send = (type: string, payload: unknown) => {
 		// A new map or cleared fog makes older entries stale.
 		if (type === 'map.set' || type === 'fog.clear') this.#undo = this.#redo = [];
-		if (type === 'tokens.remove' && this.#tokens) {
+		if (type === 'tokens.remove' && this.tokens) {
 			const all = this.#state().tokens,
 				tokens = (payload as { ids: string[] }).ids.flatMap((id) => (all[id] ? [{ ...all[id] }] : []));
 			this.#send(type, payload);

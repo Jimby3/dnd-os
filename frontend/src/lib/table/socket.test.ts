@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tableSocketURL } from './socket';
+import { closeAction, tableSocketURL } from './socket';
 
 const at = (url: string) => tableSocketURL(new URL(url));
 
@@ -16,5 +16,17 @@ describe('tableSocketURL', () => {
 	});
 	it('prefers the override', () => {
 		expect(tableSocketURL(new URL('http://a:3110'), 'wss://b/ws')).toBe('wss://b/ws');
+	});
+});
+
+describe('closeAction', () => {
+	it('backs off after a normal drop', () => {
+		expect(closeAction({ code: 1006, reason: '' })).toEqual({});
+	});
+	it('stops after removal', () => {
+		expect(closeAction({ code: 4001, reason: 'removed' })).toEqual({ reason: 'removed', retryIn: null });
+	});
+	it('reconnects at once after a role change', () => {
+		expect(closeAction({ code: 4001, reason: 'role' })).toEqual({ reason: 'role', retryIn: 0 });
 	});
 });

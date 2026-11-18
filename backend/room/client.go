@@ -8,21 +8,31 @@ import (
 	"github.com/coder/websocket"
 )
 
+// CloseRevoked is the close code for a socket the server ended: reason "removed" or "role".
+const CloseRevoked websocket.StatusCode = 4001
+
 // writeTimeout bounds one frame write. A client that reads slower is closed.
 var writeTimeout = 10 * time.Second
 
-func ServeClient(ctx context.Context, conn *websocket.Conn, r *Room, role Role, account, displayName string) {
+func ServeClient(ctx context.Context, conn *websocket.Conn, r *Room, role Role, account, displayName string, join func(*Client) (bool, string)) {
 	clientCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c := &Client{Role: role, Account: account, DisplayName: displayName, Send: make(chan []byte, 32), Done: make(chan struct{})}
-	if !r.Join(c) {
-		conn.Close(websocket.StatusInternalError, "room closed")
+	if ok, reason := join(c); !ok {
+		if reason != "" {
+			conn.Close(CloseRevoked, reason)
+		} else {
+			conn.Close(websocket.StatusInternalError, "room closed")
+		}
 		return
 	}
 	defer func() { r.Leave(c); conn.Close(websocket.StatusNormalClosure, "") }()
 	go func() {
 		select {
 		case <-c.Done:
+			if c.CloseReason != "" { // the room wrote it before it closed Done. Close before cancel: a cancelled Read drops the connection without a close frame.
+				conn.Close(CloseRevoked, c.CloseReason)
+			}
 			cancel()
 		case <-clientCtx.Done():
 		}

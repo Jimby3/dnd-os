@@ -4,6 +4,18 @@
 
 `POST /api/campaigns` accepts `{name}` from a logged-in account. The name is trimmed and must have 1 to 80 characters (400 otherwise). The account becomes owner and DM, and the server returns the campaign with 201. An account may own 10 campaigns. The 11th returns 409. No session returns 401.
 
+## Members
+
+`GET /api/campaigns/{id}` returns each member as `{account_id, display_name, role, last_seen_at, online}`. `last_seen_at` is the time the account last joined or left the table (`null` if never). `online` is true while the account has a socket in the room. Only the campaign owner gets `email`. Other members get no `email` key.
+
+`PATCH /api/campaigns/{id}/members/{account}` accepts `{role}` (`dm` or `player`). Only the owner may call it (403). An unknown member returns 404 and an invalid role 400. A change that leaves no DM returns 409 "A campaign needs at least one DM." The owner may change their own role.
+
+`DELETE /api/campaigns/{id}/members/{account}` removes a member and returns 204. Only the owner may call it (403). The owner cannot be removed (409), and neither can the last DM (409). One transaction deletes the membership and unassigns the member's character sheets from the campaign (`campaign_id` becomes null and `revision` increases). The sheets stay with their owner. Chat messages, dice rolls, and tokens stay. Invites stay.
+
+After either call the server closes every socket of that account in the room with WebSocket close code 4001. The close reason is `removed` or `role`. After `role` the client reconnects and gets a snapshot with the new role. After `removed`, a reconnect gets 403. Login sessions stay, because the account may belong to other campaigns.
+
+The server sets `campaign_memberships.last_seen_at` when a socket joins the room and when it leaves. It does not write on each message.
+
 ## Scenes
 
 All scene endpoints require a session bearer token and campaign DM membership. Players cannot list or manage scenes.
@@ -115,7 +127,7 @@ Both send the usual `combat.set` event.
 
 ## Visibility
 
-Player changes use `view.set` with visible tokens, visible props and effects (`assets`), current visibility cells, explored cells, and fog shapes. Players never receive walls. Their snapshot has an empty `walls` list. This event uses the same revision as the change.
+Player changes use `view.set` with visible tokens, visible props and effects (`assets`), current visibility cells, and explored cells. Players never receive walls or fog shapes. Their snapshot and each `view.set` have empty `walls` and `fog` lists. The client draws player fog from visibility cells. This event uses the same revision as the change.
 
 The server sends `view.set` after token, wall, fog, asset, and map changes. Map setting changes also send `view.set`. A map replacement `view.set` also contains `drawings`. Players receive all other events unchanged. The server never sends tokens outside current visibility. It sends a prop or effect only when a visible cell overlaps its footprint. Without a map, players get all tokens, props, and effects.
 
