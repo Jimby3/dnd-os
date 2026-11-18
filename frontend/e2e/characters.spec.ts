@@ -101,7 +101,14 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 	await player.goto('/characters');
 	await player.waitForLoadState('networkidle');
 	await noViolations(player);
-	await player.getByRole('button', { name: 'New character' }).first().click();
+	// The dialog focuses its first field. Escape closes it and focus returns to the opener.
+	const opener = player.getByRole('button', { name: 'New character' }).first();
+	await opener.click();
+	await expect(player.getByLabel('Name', { exact: true })).toBeFocused();
+	await player.keyboard.press('Escape');
+	await expect(player.getByRole('dialog')).toBeHidden();
+	await expect(opener).toBeFocused();
+	await opener.click();
 	await noViolations(player);
 	await player.getByLabel('Name', { exact: true }).fill('Player Hero');
 	await player.getByRole('button', { name: 'Create character' }).click();
