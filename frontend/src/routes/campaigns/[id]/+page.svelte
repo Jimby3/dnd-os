@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import CampaignNav from '#lib/campaign/CampaignNav.svelte';
 	import Alert from '#lib/ui/Alert.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
 	import CopyField from '#lib/ui/CopyField.svelte';
 	import Field from '#lib/ui/Field.svelte';
-	import { capabilities } from '#lib/capabilities.ts';
 	import type { PageProps } from './$types';
 	type Member = { account_id: string; display_name: string; email: string; role: 'dm' | 'player' };
 	let { data, form }: PageProps = $props();
@@ -32,9 +32,9 @@
 		</div>
 		<div class="actions">
 			<Button href={`/campaigns/${data.campaign.id}/table`}>Open table</Button>
-			<Button href={`/campaigns/${data.campaign.id}/quests`} variant="secondary">Quest board</Button>
 		</div>
 	</div>
+	<CampaignNav campaignId={data.campaign.id} current="overview" isDM={data.isDM} />
 	<div class="content-grid">
 		<div class="column">
 			<section aria-labelledby="sheets-heading">
@@ -91,43 +91,6 @@
 							<p>Invite link</p>
 							<CopyField value={form.inviteURL} />
 						</div>{/if}
-				</Card>{/if}
-			{#if data.isDM}<Card
-					><!-- bare UI for task 325; #362 replaces it -->
-					<h2>Player permissions</h2>
-					{#if form?.permissionError}<div class="form-alert"><Alert>{form.permissionError}</Alert></div>{/if}
-					{#if form?.permissionsSaved}<div class="form-alert">
-							<Alert tone="success">Permissions saved.</Alert>
-						</div>{/if}
-					<form method="POST" action="?/permissions">
-						<fieldset>
-							<legend>Campaign defaults</legend>
-							{#each capabilities as [capability, label] (capability)}<label class="permission-row"
-									><span>{label}</span><input
-										type="checkbox"
-										name="default:{capability}"
-										checked={data.permissions?.defaults?.[capability] ?? true}
-									/></label
-								>{/each}
-						</fieldset>
-						{#each players as player (player.account_id)}<fieldset>
-								<legend>{player.display_name}</legend>
-								{#each capabilities as [capability, label] (capability)}<label class="permission-row"
-										><span>{label}</span><select name="player:{player.account_id}:{capability}"
-											><option value="default">Campaign default</option><option
-												value="allow"
-												selected={data.permissions?.overrides?.[player.account_id]?.[capability] === true}
-												>Allow</option
-											><option
-												value="deny"
-												selected={data.permissions?.overrides?.[player.account_id]?.[capability] === false}
-												>Deny</option
-											></select
-										></label
-									>{/each}
-							</fieldset>{/each}
-						<Button type="submit">Save permissions</Button>
-					</form>
 				</Card>{/if}
 		</div>
 	</div>
@@ -216,24 +179,6 @@
 	}
 	.form-alert {
 		margin-bottom: var(--space-3);
-	}
-	.permission-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-1) var(--space-3);
-		min-height: var(--control-height);
-		font-weight: normal;
-	}
-	.permission-row span {
-		flex: 1 1 9rem;
-	}
-	.permission-row select {
-		flex: 0 1 12rem;
-	}
-	fieldset {
-		display: grid;
 	}
 	.error-page {
 		max-width: 36rem;
