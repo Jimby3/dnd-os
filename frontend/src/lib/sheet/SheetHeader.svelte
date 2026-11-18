@@ -14,8 +14,16 @@
 		store,
 		readonly,
 		campaignName,
+		draft = false,
 		actions
-	}: { store: SheetStore; readonly: boolean; campaignName?: string; actions?: Snippet } = $props();
+	}: {
+		store: SheetStore;
+		readonly: boolean;
+		campaignName?: string;
+		/** A draft is not saved yet. The page offers Create in place of the save state. */
+		draft?: boolean;
+		actions?: Snippet;
+	} = $props();
 	let d = $derived(store.data);
 	const touch = () => store.touch();
 	const parts = [
@@ -116,7 +124,12 @@
 		<Badge>{campaignName ?? 'Not in a campaign'}</Badge>
 		<div class="state">
 			{#if !readonly}
-				<SaveState state={store.status === 'conflict' ? 'idle' : store.status} onretry={() => store.save()} />
+				{#if !draft}
+					<SaveState
+						state={store.status === 'conflict' ? 'idle' : store.status}
+						onretry={() => store.save()}
+					/>
+				{/if}
 				{#if store.removed}
 					<p class="undo" role="status">
 						Removed {store.removed.entry.name}

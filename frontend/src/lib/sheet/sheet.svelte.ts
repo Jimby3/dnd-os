@@ -40,7 +40,7 @@ export type Sheet = {
 	archived_at: string | null;
 };
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
-type Options = { fetch?: typeof fetch; delay?: number; undoMs?: number };
+type Options = { fetch?: typeof fetch; delay?: number; undoMs?: number; draft?: boolean };
 
 /** One sheet being edited. Every edit schedules one save of the whole sheet with the current revision. */
 export class SheetStore {
@@ -57,6 +57,7 @@ export class SheetStore {
 	#fetch: typeof fetch;
 	#delay: number;
 	#undoMs: number;
+	#draft: boolean;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#undoTimer: ReturnType<typeof setTimeout> | undefined;
 	#edits = 0;
@@ -72,15 +73,26 @@ export class SheetStore {
 		this.#fetch = options.fetch ?? ((...args) => fetch(...args));
 		this.#delay = options.delay ?? 700;
 		this.#undoMs = options.undoMs ?? 8000;
+		this.#draft = options.draft ?? false;
 	}
 
 	/** Call after any change to `data`. Waits for the last edit, then saves once. */
 	touch() {
 		this.#edits++;
 		this.modifiers = modifiers(this.data);
-		if (this.status === 'conflict') return;
+		// A draft has no row on the server yet. It is sent once, when the person creates the character.
+		if (this.#draft || this.status === 'conflict') return;
 		clearTimeout(this.#timer);
 		this.#timer = setTimeout(() => this.save(), this.#delay);
+	}
+
+	/** The sheet as the server takes it. A row that was just added has no name yet and stays on screen only. */
+	clean(): SheetData {
+		const snapshot = $state.snapshot(this.data) as SheetData;
+		const data = { ...snapshot };
+		for (const list of ENTRY_LISTS)
+			if (snapshot[list]) data[list] = snapshot[list].filter((e) => e.name?.trim());
+		return data;
 	}
 
 	/** Saves at once. Use it for Retry and before the page closes. */
@@ -97,11 +109,7 @@ export class SheetStore {
 		this.#saving = true;
 		this.status = 'saving';
 		const sent = this.#edits;
-		// A row that was just added has no name yet. It stays on screen and goes to the server once named.
-		const snapshot = $state.snapshot(this.data) as SheetData;
-		const data = { ...snapshot };
-		for (const list of ENTRY_LISTS)
-			if (snapshot[list]) data[list] = snapshot[list].filter((e) => e.name?.trim());
+		const data = this.clean();
 		try {
 			const response = await this.#fetch(`/api/characters/${this.id}`, {
 				method: 'PUT',

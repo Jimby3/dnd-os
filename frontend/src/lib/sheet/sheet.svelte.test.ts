@@ -161,4 +161,14 @@ describe('SheetStore', () => {
 		expect(fetchMock).toHaveBeenCalledOnce();
 		expect(store.status).toBe('saved');
 	});
+
+	it('never saves a draft, and clean() drops rows with no name', async () => {
+		const fetchMock = vi.fn();
+		const store = new SheetStore(sheet(), { fetch: fetchMock as never, draft: true });
+		store.data.attacks!.push({ name: '' });
+		store.touch();
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(store.clean().attacks).toHaveLength(2);
+	});
 });

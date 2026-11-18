@@ -2,7 +2,6 @@
 	import Alert from '#lib/ui/Alert.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
-	import SheetFields from '#lib/SheetFields.svelte';
 	import ActionsTab from '#lib/sheet/ActionsTab.svelte';
 	import CoreTab from '#lib/sheet/CoreTab.svelte';
 	import FeaturesTab from '#lib/sheet/FeaturesTab.svelte';
@@ -78,55 +77,6 @@
 			{/if}
 		{/snippet}
 	</Tabs>
-
-	<details class="legacy">
-		<summary>Legacy editor</summary>
-		<div class="heading">
-			{#if !data.sheet.archived_at}
-				<form method="POST" action="?/archive">
-					<input type="hidden" name="revision" value={data.sheet.revision} /><Button
-						type="submit"
-						variant="secondary">Archive sheet</Button
-					>
-				</form>
-			{:else}
-				<form method="POST" action="?/restore">
-					<input type="hidden" name="revision" value={data.sheet.revision} /><Button type="submit"
-						>Restore sheet</Button
-					>
-				</form>
-			{/if}
-		</div>
-		{#if form?.error}<div class="form-alert"><Alert>{form.error}</Alert></div>{/if}
-		{#if form?.message}<div class="form-alert"><Alert tone="success">{form.message}</Alert></div>{/if}
-		{#if !data.sheet.archived_at}
-			<form class="assign" method="POST" action="?/assign">
-				<input type="hidden" name="revision" value={data.sheet.revision} />
-				<label
-					>Assign to campaign<select id="campaign" name="campaign_id"
-						><option value="">Unassigned</option>{#each data.campaigns as item (item.campaign.id)}<option
-								value={item.campaign.id}
-								selected={item.campaign.id === data.sheet.campaign_id}>{item.campaign.name}</option
-							>{/each}</select
-					></label
-				>
-				<Button type="submit" variant="secondary">Save assignment</Button>
-			</form>
-		{/if}
-		<form method="POST" action="?/update">
-			<input type="hidden" name="revision" value={data.sheet.revision} />
-			<label class="rules"
-				>Rules version<select id="rules" name="rules_version"
-					><option value="2024" selected={data.sheet.rules_version === 2024}>2024</option><option
-						value="2014"
-						selected={data.sheet.rules_version === 2014}>2014</option
-					></select
-				></label
-			>
-			<SheetFields sheet={form?.draft ?? data.sheet.data} />
-			<Button type="submit">Save sheet</Button>
-		</form>
-	</details>
 {/if}
 
 <style>
@@ -139,27 +89,5 @@
 	}
 	.archived p {
 		margin: 0 0 var(--space-2);
-	}
-	.legacy {
-		margin-top: var(--space-6);
-	}
-	.heading {
-		margin-block: var(--space-3);
-	}
-	.form-alert {
-		margin-bottom: var(--space-3);
-	}
-	.assign {
-		grid-template-columns: minmax(0, 20rem) auto;
-		align-items: end;
-		margin-bottom: var(--space-5);
-	}
-	.rules {
-		max-width: 14rem;
-	}
-	@media (max-width: 500px) {
-		.assign {
-			grid-template-columns: 1fr;
-		}
 	}
 </style>
