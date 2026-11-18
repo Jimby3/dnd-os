@@ -39,7 +39,7 @@
 			aria-haspopup="dialog"
 			aria-expanded={open}
 			aria-controls={open ? id : undefined}
-			aria-label="Hit points {d.hit_points ?? 0} of {d.hit_point_maximum ?? 0}. Edit"
+			aria-label="{d.hit_points ?? 0} / {d.hit_point_maximum ?? 0} hit points. Edit"
 			onclick={() => (open ? close() : show())}
 		>
 			{d.hit_points ?? 0} / {d.hit_point_maximum ?? 0}

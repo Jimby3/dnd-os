@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 const backend = process.env.DNDOS_TASK310_BACKEND;
@@ -71,85 +72,157 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 		`INSERT INTO campaign_memberships(campaign_id,account_id,role) VALUES('${campaign}','${playerID}','player')`
 	]);
 
+	const otherEmail = `task310-other-${suffix}@example.invalid`;
+	createOwner(otherEmail, 'Other seed campaign');
+	const sql = (query: string) =>
+		execFileSync('docker', ['exec', db!, 'psql', '-U', 'dndos', '-d', 'dndos', '-Atc', query], {
+			encoding: 'utf8'
+		}).trim();
+	sql(
+		`INSERT INTO campaign_memberships(campaign_id,account_id,role) SELECT '${campaign}',id,'player' FROM accounts WHERE email='${otherEmail}'`
+	);
+
 	const playerContext = await browser.newContext();
 	const dmContext = await browser.newContext();
+	const otherContext = await browser.newContext();
 	const player = await playerContext.newPage();
 	const dm = await dmContext.newPage();
+	const other = await otherContext.newPage();
 	await login(player, playerEmail);
 	await login(dm, dmEmail);
+	await login(other, otherEmail);
+	const saved = (page: Page) => expect(page.getByText('Saved', { exact: true })).toBeVisible();
+	const skill = (page: Page, name: string) =>
+		page.getByRole('listitem').filter({ has: page.getByRole('button', { name: new RegExp(`^${name}, `) }) });
+	const noViolations = async (page: Page) =>
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
+	// Create from the dialog.
 	await player.goto('/characters');
 	await player.waitForLoadState('networkidle');
-	await player.getByLabel('Character name').fill('Player Hero');
-	await player.getByRole('button', { name: 'Create sheet' }).click();
-	await expect(player.getByRole('heading', { name: 'Player Hero' })).toBeVisible();
-	const sheetURL = player.url();
+	await noViolations(player);
+	await player.getByRole('button', { name: 'New character' }).first().click();
+	await noViolations(player);
+	await player.getByLabel('Name', { exact: true }).fill('Player Hero');
+	await player.getByRole('button', { name: 'Create character' }).click();
+	const name = player.getByRole('textbox', { name: 'Character name' });
+	await expect(name).toHaveValue('Player Hero');
+	const sheetURL = player.url().replace(/#.*/, '');
 	await expect(player.getByText('Revision')).toHaveCount(0);
-	await expect(player.locator('textarea[name="attacks"], textarea[name="skills"]')).toHaveCount(0);
-	await player.getByLabel('Stealth').selectOption('Proficient');
-	await player.getByRole('button', { name: 'Add attack' }).click();
-	await expect(player.getByLabel('Name', { exact: true }).first()).toBeFocused();
-	await player.getByLabel('Name', { exact: true }).first().fill('Longsword');
-	await player.getByLabel('To hit').first().fill('5');
-	await player.getByLabel('Damage').first().fill('1d7');
-	await player.getByLabel('Gold').click();
-	await expect(player.getByText('Use dice like 1d8+3')).toBeVisible();
-	await player.getByRole('button', { name: 'Save sheet' }).click();
-	await expect(player.getByText('Sheet saved.')).toHaveCount(0);
-	await player.getByLabel('Damage').first().fill('1d8+3');
-	await expect(player.getByText('Use dice like 1d8+3')).toBeHidden();
-	await player.getByLabel('Gold').fill('15');
-	await player.getByLabel('Level 1', { exact: true }).fill('3');
-	await player.getByRole('button', { name: 'Add item' }).click();
-	await player.getByLabel('Name', { exact: true }).nth(1).fill('Rope');
-	await player.getByRole('button', { name: 'Remove Rope' }).click();
-	await player.getByRole('button', { name: 'Save sheet' }).click();
-	await expect(player.getByText('Sheet saved.')).toBeVisible();
-	await player.reload();
-	await expect(player.getByLabel('Stealth')).toHaveValue('1');
-	await expect(player.getByLabel('Name', { exact: true }).first()).toHaveValue('Longsword');
-	await expect(player.getByLabel('To hit').first()).toHaveValue('5');
-	await expect(player.getByLabel('Damage').first()).toHaveValue('1d8+3');
-	await expect(player.getByLabel('Gold')).toHaveValue('15');
-	await expect(player.getByLabel('Level 1', { exact: true })).toHaveValue('3');
-	await expect(player.getByText('No equipment yet.')).toBeVisible();
-	await player.getByLabel('Assign to campaign').selectOption(campaign);
-	await player.getByRole('button', { name: 'Save assignment' }).click();
-	await expect(player.getByText('Assignment saved.')).toBeVisible();
+	await expect(player.locator('textarea:visible')).toHaveCount(0);
 
+	// Dexterity 16 gives Stealth +3. Proficiency gives +5. Both survive a reload.
+	await player.getByLabel('Dexterity score').fill('16');
+	await expect(skill(player, 'Stealth')).toContainText('+3');
+	await skill(player, 'Stealth').getByRole('button').click();
+	await expect(skill(player, 'Stealth')).toContainText('+5');
+	await saved(player);
+	await player.reload();
+	await expect(player.getByLabel('Dexterity score')).toHaveValue('16');
+	await expect(skill(player, 'Stealth')).toContainText('+5');
+	await expect(player.getByRole('button', { name: 'Stealth, proficient' })).toBeVisible();
+	await noViolations(player);
+
+	// An attack, then bad damage dice that stay out of the save.
+	await player.getByRole('tab', { name: 'Actions' }).click();
+	await player.getByRole('button', { name: 'Add attack' }).click();
+	await player.getByLabel('Name', { exact: true }).fill('Longsword');
+	await player.getByLabel('To hit').fill('5');
+	await player.getByLabel('Damage').fill('1d7');
+	await expect(player.getByLabel('Damage')).toHaveAttribute('aria-invalid', 'true');
+	await expect(player.getByText('Fix the damage dice')).toBeVisible();
+	await player.getByLabel('Damage').fill('1d8+3');
+	await expect(player.getByText('Fix the damage dice')).toBeHidden();
+	await saved(player);
+	await noViolations(player);
+	for (const tab of ['Inventory', 'Features', 'Notes']) {
+		await player.getByRole('tab', { name: tab }).click();
+		await noViolations(player);
+	}
+	await player.reload();
+	await expect(player.getByRole('tab', { name: 'Notes', selected: true })).toBeVisible();
+	await player.getByRole('tab', { name: 'Actions' }).click();
+	await expect(player.getByRole('button', { name: /^Longsword/ })).toContainText('1d8+3');
+
+	// Assign to the campaign from the header menu.
+	await player.getByRole('button', { name: 'Character actions' }).click();
+	await player.getByRole('menuitem', { name: 'Move to Task 310 campaign' }).click();
+	await expect(player.getByText('Task 310 campaign', { exact: true })).toBeVisible();
+
+	// The DM edits the assigned sheet.
 	await dm.goto(sheetURL);
 	await dm.waitForLoadState('networkidle');
-	await expect(dm.getByRole('heading', { name: 'Player Hero' })).toBeVisible();
-	await dm.getByLabel('Character name').fill('DM Edited Hero');
-	await dm.getByRole('button', { name: 'Save sheet' }).click();
-	await expect(dm.getByText('Sheet saved.')).toBeVisible();
+	await dm.getByRole('textbox', { name: 'Character name' }).fill('DM Edited Hero');
+	await saved(dm);
 	await player.reload();
-	await expect(player.getByRole('heading', { name: 'DM Edited Hero' })).toBeVisible();
+	await expect(name).toHaveValue('DM Edited Hero');
 
-	await player.getByRole('button', { name: 'Archive sheet' }).click();
-	await expect(player.getByText('Sheet archived.')).toBeVisible();
-	await player.getByRole('button', { name: 'Restore sheet' }).click();
-	await expect(player.getByText('Sheet restored.')).toBeVisible();
+	// The party roster lists the sheet. A player with no character is offered one.
+	await dm.goto(`/campaigns/${campaign}`);
+	await expect(dm.getByRole('link', { name: /DM Edited Hero/ })).toBeVisible();
+	await other.goto(`/campaigns/${campaign}`);
+	await expect(other.getByRole('link', { name: /Add your character/ })).toBeVisible();
 
+	// A second tab saves first. The first tab sees the conflict and loads the latest version.
+	const second = await playerContext.newPage();
+	await second.goto(sheetURL);
+	await second.getByRole('textbox', { name: 'Character name' }).fill('Second Tab Hero');
+	await saved(second);
+	await name.fill('First Tab Hero');
+	await expect(player.getByText('This sheet changed somewhere else')).toBeVisible();
+	await player.getByRole('button', { name: 'Load latest' }).click();
+	await expect(name).toHaveValue('Second Tab Hero');
+	await second.close();
+
+	// Archive, then restore.
+	await player.getByRole('button', { name: 'Character actions' }).click();
+	await player.getByRole('menuitem', { name: 'Archive character' }).click();
+	await expect(player.getByText('This character is archived.')).toBeVisible();
+	await expect(player.getByRole('textbox', { name: 'Character name' })).toHaveCount(0);
+	await player.getByRole('button', { name: 'Restore' }).click();
+	await expect(player.getByText('This character is archived.')).toBeHidden();
+
+	// The DM creates a character for the player. A second one for the same player is refused.
 	await dm.goto(`/characters?campaign=${campaign}`);
 	await dm.waitForLoadState('networkidle');
-	await dm.getByLabel('Sheet owner').selectOption(playerID);
-	await dm.getByLabel('Character name').fill('DM Created Hero');
-	await dm.getByRole('button', { name: 'Create sheet' }).click();
-	await expect(dm.getByRole('heading', { name: 'DM Created Hero' })).toBeVisible();
+	await dm.getByLabel('Played by').selectOption(playerID);
+	await dm.getByLabel('Name', { exact: true }).fill('DM Created Hero');
+	await dm.getByRole('button', { name: 'Create character' }).click();
+	await expect(dm.getByRole('textbox', { name: 'Character name' })).toHaveValue('DM Created Hero');
+	const createdURL = dm.url().replace(/#.*/, '');
+	await dm.goto(`/characters?campaign=${campaign}`);
+	await dm.waitForLoadState('networkidle');
+	await dm.getByLabel('Played by').selectOption(playerID);
+	await dm.getByLabel('Name', { exact: true }).fill('Second DM Hero');
+	await dm.getByRole('button', { name: 'Create character' }).click();
+	await expect(dm.getByText('This player already has a character in that campaign.')).toBeVisible();
 
+	// Another player reads that sheet as text.
+	await other.goto(createdURL);
+	await other.waitForLoadState('networkidle');
+	await expect(other.getByRole('heading', { name: 'DM Created Hero' })).toBeVisible();
+	await expect(other.getByRole('textbox')).toHaveCount(0);
+	await expect(other.getByRole('button', { name: 'Character actions' })).toHaveCount(0);
+
+	// Import the synthetic PDF. The draft shows warnings and saves when created.
 	await player.goto('/characters');
 	await player.waitForLoadState('networkidle');
-	await player.getByLabel('Character PDF, 10 MB maximum').setInputFiles({
+	await player.getByRole('button', { name: 'Import PDF' }).first().click();
+	await noViolations(player);
+	await player.getByLabel('Character PDF').setInputFiles({
 		name: 'synthetic-character.pdf',
 		mimeType: 'application/pdf',
 		buffer: readFileSync('../backend/testdata/synthetic-character.pdf')
 	});
-	await player.getByRole('button', { name: 'Preview PDF' }).click();
-	await expect(player.getByText(/Mapped \d+ PDF fields/)).toBeVisible();
-	await expect(player.getByLabel('Character name')).toHaveValue('Test Hero');
+	await player.getByRole('button', { name: 'Read PDF' }).click();
+	await expect(player.getByText(/Imported \d+ fields/)).toBeVisible();
+	await expect(player.getByRole('textbox', { name: 'Character name' })).toHaveValue('Test Hero');
+	await player.getByRole('button', { name: 'Create character' }).click();
+	await expect(player.getByRole('textbox', { name: 'Character name' })).toHaveValue('Test Hero');
+	await expect(player).toHaveURL(/\/characters\/[0-9a-f-]{36}/);
 	await playerContext.close();
 	await dmContext.close();
+	await otherContext.close();
 });
 
 test('a sheet saved with the old JSON fields loads and saves unchanged', async ({ browser }) => {
@@ -212,15 +285,15 @@ test('a sheet saved with the old JSON fields loads and saves unchanged', async (
 	const before = await (await context.request.get(`${api}/api/characters/${id}`, { headers })).json();
 	await page.goto(`/characters/${id}`);
 	await page.waitForLoadState('networkidle');
-	await expect(page.getByLabel('Arcana')).toHaveValue('2');
+	await expect(page.getByRole('button', { name: 'Arcana, expertise' })).toBeVisible();
+	await page.getByRole('tab', { name: 'Inventory' }).click();
 	await expect(page.getByLabel('Gems')).toHaveValue('2');
-	await expect(page.getByLabel('Pact')).toHaveValue('1');
-	await page.getByRole('button', { name: 'Save sheet' }).click();
-	await expect(page.getByText('Sheet saved.')).toBeVisible();
+	// The sheet shows slot levels 1-9. The pact key has no field, so the unchanged data check covers it.
+	// Typing the same value is an edit. The sheet saves and comes back unchanged.
+	await page.getByRole('textbox', { name: 'Character name' }).fill('Legacy Hero');
+	await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	const after = await (await context.request.get(`${api}/api/characters/${id}`, { headers })).json();
 	expect(after.revision).toBe(before.revision + 1);
-	// A rank of 0 means not proficient, so the form drops it.
-	delete before.data.skill_proficiencies.stealth;
 	expect(after.data).toEqual(before.data);
 	await context.close();
 });

@@ -65,7 +65,7 @@
 				><Plus aria-hidden="true" size={18} />New campaign</Button
 			>
 		{/if}
-		<Button href="/characters" variant="secondary">Character sheets</Button>
+		<Button href="/characters" variant="secondary">My characters</Button>
 	</div>
 </div>
 {#if data.error}
