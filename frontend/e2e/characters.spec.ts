@@ -174,6 +174,11 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 	await expect(name).toHaveValue('Second Tab Hero');
 	await second.close();
 
+	// Unassign from the header menu.
+	await player.getByRole('button', { name: 'Character actions' }).click();
+	await player.getByRole('menuitem', { name: 'Remove from campaign' }).click();
+	await expect(player.getByText('Not in a campaign', { exact: true })).toBeVisible();
+
 	// Archive, then restore.
 	await player.getByRole('button', { name: 'Character actions' }).click();
 	await player.getByRole('menuitem', { name: 'Archive character' }).click();
