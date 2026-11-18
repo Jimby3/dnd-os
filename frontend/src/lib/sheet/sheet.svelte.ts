@@ -11,6 +11,21 @@ export type SheetData = {
 	skill_proficiencies?: Record<string, number>;
 	spell_slots?: Record<string, number>;
 	currency?: Record<string, number>;
+	classes?: string;
+	species?: string;
+	background?: string;
+	alignment?: string;
+	experience?: number;
+	armor_class?: number;
+	speed?: number;
+	initiative_bonus?: number;
+	hit_point_maximum?: number;
+	hit_points?: number;
+	temporary_hit_points?: number;
+	hit_dice?: string;
+	death_save_successes?: number;
+	death_save_failures?: number;
+	notes?: string;
 } & Partial<Record<EntryList, Entry[]>> &
 	Record<string, unknown>;
 export type Sheet = {

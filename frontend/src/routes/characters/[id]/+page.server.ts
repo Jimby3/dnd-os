@@ -3,15 +3,28 @@ import { api } from '../../../lib/server/api';
 import { sheetFromForm } from '../../../lib/server/sheet-form';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, cookies }) => {
+export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 	const token = cookies.get('session');
 	const [sheet, campaigns] = await Promise.all([
 		api(`/api/characters/${params.id}`, token),
 		api('/api/campaigns', token)
 	]);
+	const memberships = campaigns.response.ok ? campaigns.data : [];
+	const found = sheet.response.ok ? sheet.data : null;
+	const isOwner = found?.owner_account_id === locals.user?.id;
+	// The owner edits. A DM of the campaign the sheet is assigned to edits it too. Everyone else reads.
+	const canEdit =
+		isOwner ||
+		memberships.some(
+			(item: { campaign: { id: string }; role: string }) =>
+				item.role === 'dm' && item.campaign.id === found?.campaign_id
+		);
 	return {
-		sheet: sheet.response.ok ? sheet.data : null,
-		campaigns: campaigns.response.ok ? campaigns.data : [],
+		sheet: found,
+		campaigns: memberships,
+		isOwner,
+		canEdit,
+		status: sheet.response.status,
 		error: sheet.response.ok ? null : sheet.data.error
 	};
 };

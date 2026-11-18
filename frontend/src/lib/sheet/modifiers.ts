@@ -26,3 +26,6 @@ export function modifiers(d: Scores): SheetModifiers {
 		m.skills[key] = m.abilities[ability] + proficiency * (d.skill_proficiencies?.[key] ?? 0);
 	return m;
 }
+
+/** "+3" or "−1", with a true minus sign. */
+export const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
