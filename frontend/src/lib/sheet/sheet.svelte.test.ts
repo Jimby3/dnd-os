@@ -91,6 +91,22 @@ describe('SheetStore', () => {
 		expect(store.revision).toBe(3);
 	});
 
+	it('makes a save() call during a running save wait for it', async () => {
+		let release!: (r: Response) => void;
+		const fetchMock = vi.fn().mockImplementationOnce(() => new Promise<Response>((r) => (release = r)));
+		const store = new SheetStore(sheet(), { fetch: fetchMock as never });
+		store.touch();
+		await vi.advanceTimersByTimeAsync(700);
+		let done = false;
+		const waiting = store.save().then(() => (done = true));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(done).toBe(false);
+		release(ok(2)());
+		await waiting;
+		expect(store.revision).toBe(2);
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
 	it('stops saving after a 409 until the latest version is loaded', async () => {
 		const latest = sheet();
 		latest.revision = 5;

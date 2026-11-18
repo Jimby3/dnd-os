@@ -62,7 +62,7 @@ export class SheetStore {
 	#undoTimer: ReturnType<typeof setTimeout> | undefined;
 	#edits = 0;
 	#saved = 0;
-	#saving = false;
+	#running: Promise<void> | null = null;
 
 	constructor(sheet: Sheet, options: Options = {}) {
 		this.id = sheet.id;
@@ -95,18 +95,22 @@ export class SheetStore {
 		return data;
 	}
 
-	/** Saves at once. Use it for Retry and before the page closes. */
-	async save() {
+	/** Saves at once. Use it for Retry and before the page closes. Resolves when every pending edit is saved or a save failed. */
+	save(): Promise<void> {
 		clearTimeout(this.#timer);
-		// An edit that lands while a save runs is sent after it, so the revision stays in step.
-		if (this.#saving || this.status === 'conflict' || this.#edits === this.#saved) return;
+		// A caller that waits gets the running save, so it never acts on a revision that is about to change.
+		this.#running ??= this.#run().finally(() => (this.#running = null));
+		return this.#running;
+	}
+
+	async #run() {
+		if (this.status === 'conflict' || this.#edits === this.#saved) return;
 		// The server rejects bad dice with one message. Stop here and let the field show what to fix.
 		if (ENTRY_LISTS.some((list) => this.data[list]?.some((e) => e.dice && !validDice(e.dice)))) {
 			this.status = 'error';
 			this.error = 'Fix the damage dice (like 1d8+3), then save again.';
 			return;
 		}
-		this.#saving = true;
 		this.status = 'saving';
 		const sent = this.#edits;
 		const data = this.clean();
@@ -138,9 +142,9 @@ export class SheetStore {
 			this.status = 'error';
 			this.error = 'Could not reach the server.';
 		}
-		this.#saving = false;
+		// An edit that landed while this save ran is sent after it, so the revision stays in step.
 		if (this.status === 'saved' || this.status === 'saving') {
-			if (sent !== this.#edits) await this.save();
+			if (sent !== this.#edits) await this.#run();
 		}
 	}
 
