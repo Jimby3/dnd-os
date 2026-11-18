@@ -178,12 +178,15 @@
 		(await r.json().catch(() => ({}))).error ?? fallback;
 	// shortcut: the tiles filter the full list. Add server search, as maps do, if a campaign passes 200 props.
 	async function loadProps() {
-		const r = await fetch(`/api/campaigns/${campaign}/assets?kind=${propKind}`);
+		const kind = propKind;
+		const r = await fetch(`/api/campaigns/${campaign}/assets?kind=${kind}`);
 		if (!r.ok) {
 			toast(await errorText(r, 'Props could not load'), 'error');
 			return;
 		}
-		propAssets = (await r.json()).assets ?? [];
+		const list = (await r.json()).assets ?? [];
+		// A response for a tab the DM already left must not fill the open tab.
+		if (kind === propKind) propAssets = list;
 	}
 	$effect(() => {
 		if (active === 'props') void loadProps();
