@@ -2,6 +2,7 @@
 	import Alert from '#lib/ui/Alert.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import SaveState from '#lib/ui/SaveState.svelte';
+	import HpPopover from './HpPopover.svelte';
 	import Inline from './Inline.svelte';
 	import { signed } from './modifiers.ts';
 	import type { SheetStore } from './sheet.svelte.ts';
@@ -77,7 +78,7 @@
 		</div>
 		<div>
 			<dt>HP</dt>
-			<dd>{d.hit_points ?? 0} / {d.hit_point_maximum ?? 0}</dd>
+			<dd><HpPopover {store} {readonly} /></dd>
 		</div>
 		<div class="optional">
 			<dt>Speed</dt>

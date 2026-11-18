@@ -3,6 +3,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import SheetFields from '#lib/SheetFields.svelte';
+	import CoreTab from '#lib/sheet/CoreTab.svelte';
 	import SheetHeader from '#lib/sheet/SheetHeader.svelte';
 	import { SheetStore } from '#lib/sheet/sheet.svelte.ts';
 	import type { PageProps } from './$types';
@@ -45,7 +46,9 @@
 	{/if}
 	<Tabs {tabs} bind:value={tab} label="Sheet sections">
 		{#snippet header()}<SheetHeader {store} {readonly} />{/snippet}
-		{#snippet panel()}{/snippet}
+		{#snippet panel(active)}
+			{#if active === 'core'}<CoreTab {store} {readonly} />{/if}
+		{/snippet}
 	</Tabs>
 
 	<details class="legacy">

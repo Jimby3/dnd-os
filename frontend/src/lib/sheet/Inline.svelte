@@ -69,6 +69,11 @@
 	input[type='number'].inline {
 		appearance: textfield;
 	}
+	input.inline::-webkit-inner-spin-button,
+	input.inline::-webkit-outer-spin-button {
+		appearance: none;
+		margin: 0;
+	}
 	input.inline:focus {
 		border-color: var(--line-strong);
 		background: var(--bg);
