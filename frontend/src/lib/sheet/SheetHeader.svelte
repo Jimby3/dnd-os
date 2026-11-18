@@ -261,7 +261,7 @@
 			grid-template-columns: 1fr;
 		}
 		.crest,
-		.optional {
+		.stats .optional {
 			display: none;
 		}
 		.full {
