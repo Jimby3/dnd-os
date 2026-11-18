@@ -25,7 +25,8 @@ services:
       PGDATABASE: ${POSTGRES_DB}
       WS_ORIGINS: ${WS_ORIGINS:-https://dnd.jimmyohara.com,http://127.0.0.1:3110,http://localhost:3110,http://home-server.tail7ea870.ts.net:3110,http://100.112.103.70:3110}
     ports:
-      - "100.112.103.70:3111:8080"
+      - "100.112.103.70:${PUBLIC_WS_PORT:-3111}:8080"
+      - "127.0.0.1:${PUBLIC_WS_PORT:-3111}:8080"
     volumes:
       - dnd-os-assets:/var/lib/dnd-os/assets
     depends_on:
@@ -62,11 +63,13 @@ services:
       BACKEND_URL: http://backend:8080
       BODY_SIZE_LIMIT: 27M
       PUBLIC_WS_URL: ${PUBLIC_WS_URL:-}
+      PUBLIC_WS_PORT: ${PUBLIC_WS_PORT:-3111}
       PROTOCOL_HEADER: x-forwarded-proto
       HOST_HEADER: x-forwarded-host
       GITHUB_FEEDBACK_TOKEN: ${GITHUB_FEEDBACK_TOKEN:-}
     ports:
       - "100.112.103.70:3110:3000"
+      - "127.0.0.1:3110:3000"
     depends_on:
       backend:
         condition: service_healthy

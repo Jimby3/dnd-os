@@ -1408,6 +1408,49 @@ func TestPlayerGetsPlacementOnlyWhenACellUnderItIsVisible(t *testing.T) {
 	}
 }
 
+func TestPlayerGetsNoFogShapes(t *testing.T) {
+	state := Empty()
+	state.Map = &Map{URL: "map", Width: 200, Height: 60, Grid: 10}
+	state.Tokens["scout"] = Token{ID: "scout", Name: "Scout", X: 10, Y: 10, OwnerAccountID: "owner", VisionRadius: 2}
+	state.Fog = []Fog{{ID: "vault", Mode: "hide", Shape: "rect", Points: [][]float64{{150, 0}, {200, 60}}}}
+	r := New("campaign", state, &memoryStore{})
+	go r.Run(context.Background())
+	dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	owner := &Client{Role: Player, Account: "owner", Send: make(chan []byte, 16), Done: make(chan struct{})}
+	r.Join(dm)
+	<-dm.Send
+	r.Join(owner)
+	var snap struct {
+		State struct {
+			Fog []Fog `json:"fog"`
+		} `json:"state"`
+	}
+	if err := json.Unmarshal(<-owner.Send, &snap); err != nil || snap.State.Fog == nil || len(snap.State.Fog) != 0 {
+		t.Fatalf("player snapshot fog: %+v %v", snap.State.Fog, err)
+	}
+	r.Submit(dm, Message{Type: "fog.add", Payload: json.RawMessage(`{"id":"crypt","mode":"hide","shape":"rect","points":[[100,0],[140,60]]}`)})
+	<-dm.Send
+	select {
+	case b := <-owner.Send:
+		var e struct {
+			Change struct {
+				Type    string `json:"type"`
+				Payload struct {
+					Fog []Fog `json:"fog"`
+				} `json:"payload"`
+			} `json:"change"`
+		}
+		if err := json.Unmarshal(b, &e); err != nil || e.Change.Type != "view.set" || e.Change.Payload.Fog == nil || len(e.Change.Payload.Fog) != 0 {
+			t.Fatalf("player fog update: %s %v", b, err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("player got no event")
+	}
+	for _, c := range []*Client{dm, owner} {
+		r.Leave(c)
+	}
+}
+
 func TestMessageRateLimit(t *testing.T) {
 	r := New("c", Empty(), &memoryStore{})
 	ctx, cancel := context.WithCancel(context.Background())

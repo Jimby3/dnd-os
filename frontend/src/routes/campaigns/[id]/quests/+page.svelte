@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CampaignNav from '#lib/campaign/CampaignNav.svelte';
 	import Alert from '#lib/ui/Alert.svelte';
 	import Badge from '#lib/ui/Badge.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -10,6 +11,7 @@
 
 <svelte:head><title>Quests · dnd-os</title></svelte:head>
 
+{#if data.campaignId}<CampaignNav campaignId={data.campaignId} current="quests" isDM={data.isDM} />{/if}
 <div class="heading">
 	<h1>Quest board</h1>
 	{#if data.campaignId}<Button href="/campaigns/{data.campaignId}" variant="secondary"

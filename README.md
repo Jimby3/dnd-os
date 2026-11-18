@@ -30,7 +30,7 @@ and backend ports. Postgres has no host port. Data is in `dnd-os-pgdata`.
 The public app is at `https://dnd.jimmyohara.com`. The tunnel sends all paths
 except `/ws` to the frontend. It sends `/ws` to the backend. The table
 derives its socket URL from the page origin: `wss://<host>/ws` on HTTPS, and
-`ws://<host>:3111/ws` on plain HTTP (`PUBLIC_WS_PORT` changes the port). Include every page origin in `WS_ORIGINS`. The login page is public. Login and campaign membership
+`ws://<host>:3111/ws` on plain HTTP. Compose serves both local and tailnet HTTP origins. Set `PUBLIC_WS_PORT` to change the backend host port. Include every page origin in `WS_ORIGINS`. The login page is public. Login and campaign membership
 control access to the table.
 
 To check the public route, open the app from outside the LAN and tailnet. Log
