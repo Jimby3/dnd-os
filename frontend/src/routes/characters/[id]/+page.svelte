@@ -9,6 +9,7 @@
 	import InventoryTab from '#lib/sheet/InventoryTab.svelte';
 	import NotesTab from '#lib/sheet/NotesTab.svelte';
 	import SheetHeader from '#lib/sheet/SheetHeader.svelte';
+	import SheetMenu from '#lib/sheet/SheetMenu.svelte';
 	import { SheetStore } from '#lib/sheet/sheet.svelte.ts';
 	import type { PageProps } from './$types';
 	let { data, form }: PageProps = $props();
@@ -17,6 +18,10 @@
 	let store = $derived(data.sheet ? new SheetStore(data.sheet) : null);
 	let archived = $derived(Boolean(data.sheet?.archived_at));
 	let readonly = $derived(!data.canEdit || archived);
+	let campaignName = $derived(
+		data.campaigns.find((item: { campaign: { id: string } }) => item.campaign.id === data.sheet?.campaign_id)
+			?.campaign.name
+	);
 	let tab = $state('core');
 	const tabs = [
 		{ id: 'core', label: 'Core' },
@@ -48,8 +53,17 @@
 			</Alert>
 		</div>
 	{/if}
+	{#if form?.error}<div class="archived"><Alert>{form.error}</Alert></div>{/if}
 	<Tabs {tabs} bind:value={tab} label="Sheet sections">
-		{#snippet header()}<SheetHeader {store} {readonly} />{/snippet}
+		{#snippet header()}
+			<SheetHeader {store} {readonly} {campaignName}>
+				{#snippet actions()}
+					{#if data.isOwner && !archived}
+						<SheetMenu {store} campaigns={data.campaigns} campaignId={data.sheet?.campaign_id ?? null} />
+					{/if}
+				{/snippet}
+			</SheetHeader>
+		{/snippet}
 		{#snippet panel(active)}
 			{#if active === 'core'}
 				<CoreTab {store} {readonly} />

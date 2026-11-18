@@ -1,22 +1,22 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Alert from '#lib/ui/Alert.svelte';
+	import Badge from '#lib/ui/Badge.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import SaveState from '#lib/ui/SaveState.svelte';
 	import HpPopover from './HpPopover.svelte';
 	import Inline from './Inline.svelte';
+	import { initials } from './initials.ts';
 	import { signed } from './modifiers.ts';
 	import type { SheetStore } from './sheet.svelte.ts';
 
-	let { store, readonly }: { store: SheetStore; readonly: boolean } = $props();
+	let {
+		store,
+		readonly,
+		campaignName,
+		actions
+	}: { store: SheetStore; readonly: boolean; campaignName?: string; actions?: Snippet } = $props();
 	let d = $derived(store.data);
-	let initials = $derived(
-		String(d.name ?? '')
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((word) => word[0].toUpperCase())
-			.join('')
-	);
 	const touch = () => store.touch();
 	const parts = [
 		{ key: 'classes', label: 'Class' },
@@ -27,7 +27,7 @@
 
 <header class="head">
 	<div class="who">
-		<span class="crest" aria-hidden="true">{initials || '?'}</span>
+		<span class="crest" aria-hidden="true">{initials(d.name) || '?'}</span>
 		<div class="names">
 			<h1><Inline bind:value={store.data.name} label="Character name" {readonly} oninput={touch} /></h1>
 			<p class="sub">
@@ -112,17 +112,21 @@
 			<dd>{signed(store.modifiers.proficiency)}</dd>
 		</div>
 	</dl>
-	{#if !readonly}
-		<div class="status">
-			<SaveState state={store.status === 'conflict' ? 'idle' : store.status} onretry={() => store.save()} />
-			{#if store.removed}
-				<p class="undo" role="status">
-					Removed {store.removed.entry.name}
-					<Button variant="ghost" size="sm" onclick={() => store.undo()}>Undo</Button>
-				</p>
+	<div class="status">
+		<Badge>{campaignName ?? 'Not in a campaign'}</Badge>
+		<div class="state">
+			{#if !readonly}
+				<SaveState state={store.status === 'conflict' ? 'idle' : store.status} onretry={() => store.save()} />
+				{#if store.removed}
+					<p class="undo" role="status">
+						Removed {store.removed.entry.name}
+						<Button variant="ghost" size="sm" onclick={() => store.undo()}>Undo</Button>
+					</p>
+				{/if}
 			{/if}
+			{@render actions?.()}
 		</div>
-	{/if}
+	</div>
 	{#if store.status === 'error' && store.error}
 		<div class="banner"><Alert>{store.error}</Alert></div>
 	{/if}
@@ -214,10 +218,17 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: end;
+		justify-content: space-between;
 		gap: var(--space-3);
 		grid-column: 1 / -1;
 		min-height: var(--control-height-sm);
+	}
+	.state {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3);
+		margin-inline-start: auto;
 	}
 	.undo {
 		display: flex;
