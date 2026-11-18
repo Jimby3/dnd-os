@@ -123,6 +123,9 @@
 			{/if}
 		</div>
 	{/if}
+	{#if store.status === 'error' && store.error}
+		<div class="banner"><Alert>{store.error}</Alert></div>
+	{/if}
 	{#if store.status === 'conflict'}
 		<div class="banner">
 			<Alert>

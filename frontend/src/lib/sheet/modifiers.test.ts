@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { DICE, validDice } from './entries.ts';
 import { modifiers } from './modifiers.ts';
 import { ABILITIES, nextRank, SKILLS } from './skills.ts';
 
@@ -48,5 +49,15 @@ describe('modifiers parity with backend/sheet.go', () => {
 describe('skill rank cycle', () => {
 	it('goes none, proficient, expertise, none', () => {
 		expect([0, 1, 2].map(nextRank)).toEqual([1, 2, 0]);
+	});
+});
+
+describe('dice pattern parity with backend/sheet.go', () => {
+	it('uses the same expression', () => {
+		expect(go).toContain(`regexp.MustCompile(\`${DICE.source}\`)`);
+	});
+	it('accepts and rejects the same text', () => {
+		expect(['1d8', '1d8+3', '2d6-1', '1d100+999'].every(validDice)).toBe(true);
+		expect(['1d7', 'd8', '1d8+', '1d8+1000', ''].some(validDice)).toBe(false);
 	});
 });

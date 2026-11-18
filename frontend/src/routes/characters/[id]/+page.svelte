@@ -3,7 +3,11 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import SheetFields from '#lib/SheetFields.svelte';
+	import ActionsTab from '#lib/sheet/ActionsTab.svelte';
 	import CoreTab from '#lib/sheet/CoreTab.svelte';
+	import FeaturesTab from '#lib/sheet/FeaturesTab.svelte';
+	import InventoryTab from '#lib/sheet/InventoryTab.svelte';
+	import NotesTab from '#lib/sheet/NotesTab.svelte';
 	import SheetHeader from '#lib/sheet/SheetHeader.svelte';
 	import { SheetStore } from '#lib/sheet/sheet.svelte.ts';
 	import type { PageProps } from './$types';
@@ -47,7 +51,17 @@
 	<Tabs {tabs} bind:value={tab} label="Sheet sections">
 		{#snippet header()}<SheetHeader {store} {readonly} />{/snippet}
 		{#snippet panel(active)}
-			{#if active === 'core'}<CoreTab {store} {readonly} />{/if}
+			{#if active === 'core'}
+				<CoreTab {store} {readonly} />
+			{:else if active === 'actions'}
+				<ActionsTab {store} {readonly} />
+			{:else if active === 'inventory'}
+				<InventoryTab {store} {readonly} />
+			{:else if active === 'features'}
+				<FeaturesTab {store} {readonly} />
+			{:else}
+				<NotesTab {store} {readonly} />
+			{/if}
 		{/snippet}
 	</Tabs>
 

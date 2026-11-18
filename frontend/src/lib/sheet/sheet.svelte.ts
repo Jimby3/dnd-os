@@ -1,7 +1,8 @@
+import { ENTRY_LISTS, validDice, type EntryList } from './entries.ts';
 import { modifiers, type SheetModifiers } from './modifiers.ts';
 
-export type Entry = { name: string; detail?: string; dice?: string; modifier?: number };
-export type EntryList = 'attacks' | 'spells' | 'equipment' | 'features' | 'proficiencies' | 'resources';
+export type Entry = { name: string; detail?: string; dice?: string; modifier?: number | null };
+export type { EntryList };
 export type SheetData = {
 	version: number;
 	name: string;
@@ -87,9 +88,20 @@ export class SheetStore {
 		clearTimeout(this.#timer);
 		// An edit that lands while a save runs is sent after it, so the revision stays in step.
 		if (this.#saving || this.status === 'conflict' || this.#edits === this.#saved) return;
+		// The server rejects bad dice with one message. Stop here and let the field show what to fix.
+		if (ENTRY_LISTS.some((list) => this.data[list]?.some((e) => e.dice && !validDice(e.dice)))) {
+			this.status = 'error';
+			this.error = 'Fix the damage dice (like 1d8+3), then save again.';
+			return;
+		}
 		this.#saving = true;
 		this.status = 'saving';
 		const sent = this.#edits;
+		// A row that was just added has no name yet. It stays on screen and goes to the server once named.
+		const snapshot = $state.snapshot(this.data) as SheetData;
+		const data = { ...snapshot };
+		for (const list of ENTRY_LISTS)
+			if (snapshot[list]) data[list] = snapshot[list].filter((e) => e.name?.trim());
 		try {
 			const response = await this.#fetch(`/api/characters/${this.id}`, {
 				method: 'PUT',
@@ -97,7 +109,7 @@ export class SheetStore {
 				body: JSON.stringify({
 					revision: this.revision,
 					rules_version: this.rulesVersion,
-					data: $state.snapshot(this.data)
+					data
 				})
 			});
 			const body = await response.json().catch(() => ({}));

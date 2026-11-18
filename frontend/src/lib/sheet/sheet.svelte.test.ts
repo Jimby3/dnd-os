@@ -137,4 +137,28 @@ describe('SheetStore', () => {
 		vi.advanceTimersByTime(8000);
 		expect(store.removed).toBeNull();
 	});
+
+	it('leaves a row with no name out of the PUT', async () => {
+		const { store, fetchMock } = setup([ok(2)]);
+		store.data.attacks!.push({ name: '' });
+		store.touch();
+		await vi.advanceTimersByTimeAsync(700);
+		const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+		expect(JSON.parse(init.body as string).data.attacks).toHaveLength(2);
+		expect(store.data.attacks).toHaveLength(3);
+	});
+
+	it('does not send bad dice and reports an error until they are fixed', async () => {
+		const { store, fetchMock } = setup([ok(2)]);
+		store.data.attacks![0].dice = '1d7';
+		store.touch();
+		await vi.advanceTimersByTimeAsync(700);
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(store.status).toBe('error');
+		store.data.attacks![0].dice = '1d8+3';
+		store.touch();
+		await vi.advanceTimersByTimeAsync(700);
+		expect(fetchMock).toHaveBeenCalledOnce();
+		expect(store.status).toBe('saved');
+	});
 });
