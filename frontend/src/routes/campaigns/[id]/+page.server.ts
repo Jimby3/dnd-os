@@ -26,7 +26,26 @@ export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 		isDM
 	};
 };
+const memberAction = async (
+	method: 'PATCH' | 'DELETE',
+	{ request, params, cookies }: Parameters<Actions[string]>[0],
+	body?: (form: FormData) => unknown
+) => {
+	const form = await request.formData();
+	const { response, data } = await api(
+		`/api/campaigns/${params.id}/members/${encodeURIComponent(String(form.get('account') ?? ''))}`,
+		cookies.get('session'),
+		body?.(form),
+		undefined,
+		method
+	);
+	if (!response.ok)
+		return fail(response.status, { memberError: data.error ?? 'Could not change the member.' });
+	return { memberSaved: true };
+};
 export const actions: Actions = {
+	role: (event) => memberAction('PATCH', event, (form) => ({ role: form.get('role') })),
+	remove: (event) => memberAction('DELETE', event),
 	invite: async ({ request, params, cookies, url }) => {
 		const form = await request.formData();
 		const { response, data } = await api(`/api/campaigns/${params.id}/invites`, cookies.get('session'), {

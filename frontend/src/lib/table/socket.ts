@@ -29,6 +29,19 @@ export function tableSocketURL(
 		: `ws://${location.hostname}:${port}/ws`;
 }
 
+export const revokedCode = 4001;
+
+/** What to do after a close. `retryIn` null: stop. A number: reconnect after that many ms. Undefined: back off. */
+export function closeAction(event: Pick<CloseEvent, 'code' | 'reason'>): {
+	reason?: string;
+	retryIn?: number | null;
+} {
+	if (event.code !== revokedCode) return {};
+	return event.reason === 'removed'
+		? { reason: 'removed', retryIn: null }
+		: { reason: event.reason, retryIn: 0 };
+}
+
 export function connectTable(
 	campaign: string,
 	onChange: (state: State) => void,
@@ -36,6 +49,8 @@ export function connectTable(
 	// Called when the socket drops, and with each server error.
 	events: {
 		onClose?: () => void;
+		// The server ended this socket (close code 4001): "removed" or "role". "removed" does not reconnect. "role" reconnects at once.
+		onRevoked?: (reason: string) => void;
 		onError?: (error: { for?: string; error?: string }) => void;
 		// Called with the change type of each accepted event.
 		onEvent?: (type: string) => void;
@@ -91,12 +106,17 @@ export function connectTable(
 			if (data.type === 'snapshot') state.lastRoll = null;
 			onChange(state);
 		};
-		socket.onclose = () => {
-			if (!stopped) {
-				events.onClose?.();
-				timer = setTimeout(connect, delay);
-				delay = Math.min(10000, delay * 2);
+		socket.onclose = (event) => {
+			if (stopped) return;
+			events.onClose?.();
+			const next = closeAction(event);
+			if (next.reason) events.onRevoked?.(next.reason);
+			if (next.retryIn === null) {
+				stopped = true;
+				return;
 			}
+			timer = setTimeout(connect, next.retryIn ?? delay);
+			if (next.retryIn === undefined) delay = Math.min(10000, delay * 2);
 		};
 	};
 	const send = (type: string, payload: unknown) => {

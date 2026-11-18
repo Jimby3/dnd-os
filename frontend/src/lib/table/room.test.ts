@@ -34,3 +34,23 @@ describe('sendConfirmed', () => {
 		expect(toast).toHaveBeenCalledExactlyOnceWith('grid size does not fit tokens', 'error');
 	});
 });
+
+describe('revoked sockets', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it('marks the room removed', () => {
+		const room = new Room('c');
+		room.connect();
+		((connectTable as Mock).mock.calls.at(-1)![3] as { onRevoked: (r: string) => void }).onRevoked('removed');
+		expect(room.removed).toBe(true);
+	});
+
+	it('calls onRoleChange after a role change', () => {
+		const room = new Room('c');
+		room.onRoleChange = vi.fn();
+		room.connect();
+		((connectTable as Mock).mock.calls.at(-1)![3] as { onRevoked: (r: string) => void }).onRevoked('role');
+		expect(room.removed).toBe(false);
+		expect(room.onRoleChange).toHaveBeenCalledOnce();
+	});
+});

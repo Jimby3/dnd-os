@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -227,9 +228,11 @@ type CampaignMembership struct {
 }
 type CampaignMember struct {
 	AccountID   string         `json:"account_id"`
-	Email       string         `json:"email"`
+	Email       string         `json:"email,omitempty"`
 	DisplayName string         `json:"display_name"`
 	Role        MembershipRole `json:"role"`
+	LastSeenAt  *time.Time     `json:"last_seen_at"`
+	Online      bool           `json:"online"`
 }
 
 func (s *Store) ListMyCampaigns(ctx context.Context, accountID string) ([]CampaignMembership, error) {
@@ -256,7 +259,7 @@ func (s *Store) CampaignMembers(ctx context.Context, campaignID, accountID strin
 	if !member {
 		return nil, ErrForbidden
 	}
-	rows, err := s.pool.Query(ctx, `SELECT a.id,a.email,a.display_name,m.role FROM campaign_memberships m JOIN accounts a ON a.id=m.account_id WHERE m.campaign_id=$1 ORDER BY m.created_at`, campaignID)
+	rows, err := s.pool.Query(ctx, `SELECT a.id,a.email,a.display_name,m.role,m.last_seen_at FROM campaign_memberships m JOIN accounts a ON a.id=m.account_id WHERE m.campaign_id=$1 ORDER BY m.created_at`, campaignID)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +267,7 @@ func (s *Store) CampaignMembers(ctx context.Context, campaignID, accountID strin
 	result := []CampaignMember{}
 	for rows.Next() {
 		var item CampaignMember
-		if err := rows.Scan(&item.AccountID, &item.Email, &item.DisplayName, &item.Role); err != nil {
+		if err := rows.Scan(&item.AccountID, &item.Email, &item.DisplayName, &item.Role, &item.LastSeenAt); err != nil {
 			return nil, err
 		}
 		result = append(result, item)

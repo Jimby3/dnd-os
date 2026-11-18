@@ -6,13 +6,11 @@
 	import Card from '#lib/ui/Card.svelte';
 	import CopyField from '#lib/ui/CopyField.svelte';
 	import Field from '#lib/ui/Field.svelte';
+	import MemberList, { type Member } from './MemberList.svelte';
 	import type { PageProps } from './$types';
-	type Member = { account_id: string; display_name: string; email: string; role: 'dm' | 'player' };
 	let { data, form }: PageProps = $props();
 	let pending = $state(false);
 	let members = $derived(data.members as Member[]);
-	let dms = $derived(members.filter((member) => member.role === 'dm'));
-	let players = $derived(members.filter((member) => member.role === 'player'));
 	const focusError = () =>
 		requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
 </script>
@@ -51,17 +49,7 @@
 					</ul>
 				{:else}<p class="muted empty">No sheets in this campaign yet.</p>{/if}
 			</section>
-			<section aria-labelledby="members-heading">
-				<h2 id="members-heading">Members</h2>
-				{#each [{ label: 'Dungeon Masters', people: dms }, { label: 'Players', people: players }] as group (group.label)}
-					{#if group.people.length}<h3 class="group-title">{group.label}</h3>
-						<ul class="rows">
-							{#each group.people as member (member.email)}<li>
-									<strong>{member.display_name}</strong><span class="muted">{member.email}</span>
-								</li>{/each}
-						</ul>{/if}
-				{/each}
-			</section>
+			<MemberList {members} ownerId={data.campaign.owner_account_id} isOwner={data.isOwner} />
 		</div>
 		<div class="column">
 			{#if data.isOwner}<Card
@@ -139,12 +127,6 @@
 	.section-heading h2 {
 		margin: 0;
 	}
-	.group-title {
-		margin: var(--space-3) 0 0;
-		color: var(--ink-muted);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
-	}
 	.rows {
 		margin: 0;
 		padding: 0;
@@ -155,10 +137,6 @@
 		min-width: 0;
 		border-bottom: 1px solid var(--line);
 		padding: var(--space-3) 0;
-	}
-	.rows .muted {
-		overflow-wrap: anywhere;
-		font-size: var(--text-sm);
 	}
 	.empty {
 		border-top: 1px solid var(--line);

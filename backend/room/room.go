@@ -17,6 +17,7 @@ type Client struct {
 	DisplayName string
 	Send        chan []byte
 	Done        chan struct{}
+	CloseReason string // set by the room before Done closes; ServeClient sends it as the close reason
 	once        sync.Once
 	tokens      float64 // message bucket; only the room loop touches it
 	refilled    time.Time
@@ -46,7 +47,11 @@ type request struct {
 	scene  *sceneRequest
 	remove bool
 	notify string
+	revoke *revoke
+	online chan []string
+	joined chan bool
 }
+type revoke struct{ account, reason string }
 type SceneStore interface {
 	ActiveScene(context.Context, string) (string, error)
 	CreateScene(context.Context, string, string, State) (Scene, error)
@@ -150,13 +155,34 @@ func (r *Room) Run(ctx context.Context) {
 				}
 				continue
 			}
-			if req.remove {
-				if clients[req.client] {
-					r.clearMeasurement(req.client, clients)
-					r.clearPointer(req.client, clients, nil)
-					delete(clients, req.client)
-					close(req.client.Send)
-					req.client.once.Do(func() { close(req.client.Done) })
+			if req.online != nil {
+				seen := map[string]bool{}
+				ids := []string{}
+				for c := range clients {
+					if !seen[c.Account] {
+						seen[c.Account] = true
+						ids = append(ids, c.Account)
+					}
+				}
+				req.online <- ids
+				continue
+			}
+			if req.revoke != nil {
+				dropped := false
+				for c := range clients {
+					if c.Account == req.revoke.account {
+						c.CloseReason = req.revoke.reason
+						r.dropClient(c, clients)
+						dropped = true
+					}
+				}
+				if !dropped {
+					continue // an empty room may hold a pending join; do not stop it
+				}
+			}
+			if req.remove || req.revoke != nil {
+				if req.remove && clients[req.client] {
+					r.dropClient(req.client, clients)
 				}
 				if len(clients) == 0 {
 					if err := r.save(); err != nil {
@@ -168,6 +194,9 @@ func (r *Room) Run(ctx context.Context) {
 			}
 			if req.msg == nil {
 				clients[req.client] = true
+				if req.joined != nil {
+					req.joined <- true
+				}
 				r.snapshot(req.client)
 				for _, measurement := range r.measurements {
 					r.send(req.client, map[string]any{"type": "measure.set", "measurement": measurement})
@@ -176,6 +205,9 @@ func (r *Room) Run(ctx context.Context) {
 					r.send(req.client, map[string]any{"type": "pointer.set", "pointer": pointer})
 				}
 				continue
+			}
+			if !clients[req.client] {
+				continue // ignore messages queued by a revoked or disconnected client
 			}
 			switch req.msg.Type {
 			case "pointer.set", "sync": // pointer.set has its own limit; sync reads memory only. History reads query the database, so they count.
@@ -765,9 +797,46 @@ func (r *Room) sendBytes(c *Client, b []byte) {
 		}
 	}
 }
-func (r *Room) Join(c *Client) bool {
+func (r *Room) dropClient(c *Client, clients map[*Client]bool) {
+	r.clearMeasurement(c, clients)
+	r.clearPointer(c, clients, nil)
+	delete(clients, c)
+	close(c.Send)
+	c.once.Do(func() { close(c.Done) })
+}
+
+// Revoke closes every socket of an account. The client sees close code 4001 with the reason.
+func (r *Room) Revoke(account, reason string) {
 	select {
-	case r.requests <- request{client: c}:
+	case r.requests <- request{revoke: &revoke{account, reason}}:
+	case <-r.done:
+	}
+}
+
+// Online lists the account ids that have a live socket in the room.
+func (r *Room) Online() []string {
+	reply := make(chan []string, 1)
+	select {
+	case r.requests <- request{online: reply}:
+	case <-r.done:
+		return nil
+	}
+	select {
+	case ids := <-reply:
+		return ids
+	case <-r.done: // the loop may exit with this request still queued
+		return nil
+	}
+}
+func (r *Room) Join(c *Client) bool {
+	joined := make(chan bool, 1)
+	select {
+	case r.requests <- request{client: c, joined: joined}:
+	case <-r.done:
+		return false
+	}
+	select {
+	case <-joined:
 		return true
 	case <-r.done:
 		return false
