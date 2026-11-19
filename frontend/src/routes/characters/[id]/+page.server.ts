@@ -33,26 +33,18 @@ export const actions: Actions = {
 		if (!result.response.ok) return fail(result.response.status, { error: result.data.error, draft: data });
 		return { message: 'Sheet saved.' };
 	},
-	// Commits a roll from a saved field. Only the fields the API accepts go through.
+	// The API validates the complete roll request.
 	roll: async ({ request, params, cookies }) => {
 		const form = await request.formData();
-		let input: Record<string, unknown>;
+		let input: unknown;
 		try {
 			input = JSON.parse(String(form.get('roll')));
 		} catch {
 			return fail(400, { rollError: 'The roll request is not valid JSON.' });
 		}
-		const { revision, campaign_id, selector, hit_dice, mode, hidden, faces, throws } = input;
-		const result = await api(`/api/characters/${params.id}/rolls`, cookies.get('session'), {
-			revision,
-			campaign_id,
-			selector,
-			hit_dice,
-			mode,
-			hidden,
-			faces,
-			throws
-		});
+		if (!input || typeof input !== 'object' || Array.isArray(input))
+			return fail(400, { rollError: 'Send a roll object.' });
+		const result = await api(`/api/characters/${params.id}/rolls`, cookies.get('session'), input);
 		if (!result.response.ok)
 			return fail(result.response.status, { rollError: String(result.data.error ?? 'The roll failed.') });
 		return { rolled: result.data };

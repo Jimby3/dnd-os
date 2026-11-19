@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"dnd-os/backend/room"
@@ -176,7 +177,7 @@ func (a *app) rollSheet(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	if dec.Decode(&in) != nil {
+	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
 		sheetRollError(w, fmt.Errorf("%w: unknown or malformed fields", ErrInvalidRoll))
 		return
 	}

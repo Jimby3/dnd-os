@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,12 @@ func TestSheetRollAPI(t *testing.T) {
 			t.Fatalf("%s: status=%d want %d body=%s", what, rec.Code, code, rec.Body.String())
 		}
 	}
+	state := room.Empty()
+	state.Combat = room.Combat{Round: 2, Active: "ally", Entries: []room.Entry{{ID: "ally", Init: 17}, {ID: "hero", Init: 8}}}
+	if err := f.store.SaveRoom(ctx, f.campaign.ID, state); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.hub.Shutdown)
 	s := f.sheet(t, &f.campaign.ID, nil)
 	body := func(revision int, extra string) string {
 		return fmt.Sprintf(`{"revision":%d,"campaign_id":%q,"selector":"skill/stealth","mode":"","hidden":false,"faces":[12]%s}`, revision, f.campaign.ID, extra)
@@ -51,12 +58,8 @@ func TestSheetRollAPI(t *testing.T) {
 	want(call(a.rollSheet, s.ID, "", body(s.Revision, "")), 401, "POST without login")
 	want(call(a.sheetRolls, s.ID, "outside", ""), 404, "outsider GET")
 	want(call(a.rollSheet, s.ID, "outside", body(s.Revision, "")), 404, "outsider POST")
-	if rec := call(a.sheetRolls, s.ID, "other", ""); rec.Code != 403 && rec.Code != 404 {
-		t.Fatalf("other player GET status=%d", rec.Code)
-	}
-	if rec := call(a.rollSheet, s.ID, "other", body(s.Revision, "")); rec.Code != 403 && rec.Code != 404 {
-		t.Fatalf("other player POST status=%d", rec.Code)
-	}
+	want(call(a.sheetRolls, s.ID, "other", ""), 403, "other member GET")
+	want(call(a.rollSheet, s.ID, "other", body(s.Revision, "")), 403, "other member POST")
 	var catalog SheetRollCatalog
 	rec := call(a.sheetRolls, s.ID, "player", "")
 	want(rec, 200, "player GET")
@@ -72,6 +75,7 @@ func TestSheetRollAPI(t *testing.T) {
 	}
 
 	// Forged and stale fields.
+	want(call(a.rollSheet, s.ID, "player", body(s.Revision, "")+" {}"), 400, "trailing JSON")
 	for _, extra := range []string{`,"expression":"1d20+30"`, `,"modifiers":[{"label":"x","value":30}]`, `,"owner_account_id":"x"`, `,"total":40`} {
 		want(call(a.rollSheet, s.ID, "player", body(s.Revision, extra)), 400, "forged "+extra)
 	}
@@ -128,7 +132,7 @@ func TestSheetRollAPI(t *testing.T) {
 	}
 
 	// Hidden delivery from the DM.
-	rec = call(a.rollSheet, s.ID, "dm", hidden)
+	rec = call(a.rollSheet, s.ID, "dm", strings.Replace(hidden, "skill/stealth", "initiative", 1))
 	want(rec, 200, "DM hidden roll")
 	json.Unmarshal(rec.Body.Bytes(), &result)
 	if typ, roll := next(dmClient); typ != "dice.roll" || roll.ID != result.Roll.ID || !roll.Hidden {
@@ -149,8 +153,14 @@ func TestSheetRollAPI(t *testing.T) {
 	}{{room.Player, f.player, 1}, {room.DM, f.dm, 2}} {
 		cl := &room.Client{Role: c.role, Account: c.acc.ID, Send: make(chan []byte, 64), Done: make(chan struct{})}
 		rm.Join(cl)
-		var snap struct{ Rolls []room.DiceRoll }
+		var snap struct {
+			Rolls []room.DiceRoll
+			State room.State
+		}
 		json.Unmarshal(<-cl.Send, &snap)
+		if !reflect.DeepEqual(snap.State.Combat, state.Combat.For(c.role)) {
+			t.Fatalf("initiative changed turn order: %+v", snap.State.Combat)
+		}
 		if len(snap.Rolls) != c.want || snap.Rolls[0].SheetDetails == nil {
 			t.Fatalf("%s snapshot rolls: %+v", c.role, snap.Rolls)
 		}
