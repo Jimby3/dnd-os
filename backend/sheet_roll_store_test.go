@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"dnd-os/backend/room"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type rollFixture struct {
@@ -238,5 +239,22 @@ func TestSheetRollTransactionConcurrentSpends(t *testing.T) {
 	saved, _ := f.store.Sheet(ctx, s.ID, f.player.ID)
 	if ok != 1 || saved.Data.HitDice != "1d8+1d10" || saved.Revision != s.Revision+1 || historyCount(t, f.store, f.campaign.ID) != 1 {
 		t.Fatalf("ok=%d dice=%q rev=%d", ok, saved.Data.HitDice, saved.Revision)
+	}
+}
+
+func TestSheetRollTransactionOneConnection(t *testing.T) {
+	f := newRollFixture(t)
+	s := f.sheet(t, &f.campaign.ID, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, "pool_max_conns=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	store := &Store{pool: pool}
+	_, err = store.RollSheet(ctx, f.player, s.ID, SheetRollRequest{Revision: s.Revision, CampaignID: s.CampaignID, Selector: "initiative", Faces: []int{10}})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

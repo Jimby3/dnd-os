@@ -462,9 +462,13 @@ func (s *Store) LoadChatHistory(ctx context.Context, campaignID, accountID, befo
 }
 
 func (s *Store) LoadPerms(ctx context.Context, campaignID string) (room.Perms, error) {
+	return loadPerms(ctx, s.pool, campaignID)
+}
+
+func loadPerms(ctx context.Context, q rowQuerier, campaignID string) (room.Perms, error) {
 	perms := room.Perms{Defaults: map[string]bool{}, Overrides: map[string]map[string]bool{}}
 	var defaults, overrides []byte
-	err := s.pool.QueryRow(ctx, `SELECT defaults, overrides FROM campaign_permissions WHERE campaign_id=$1`, campaignID).Scan(&defaults, &overrides)
+	err := q.QueryRow(ctx, `SELECT defaults, overrides FROM campaign_permissions WHERE campaign_id=$1`, campaignID).Scan(&defaults, &overrides)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return perms, nil
 	}

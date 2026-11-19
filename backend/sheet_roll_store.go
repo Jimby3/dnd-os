@@ -47,7 +47,7 @@ type SheetRollCatalog struct {
 }
 
 // rollAccess checks that the actor may roll from a visible sheet. It reports whether the actor is a campaign DM.
-func (s *Store) rollAccess(ctx context.Context, q rowQuerier, item CharacterSheet, actorID string) (bool, error) {
+func rollAccess(ctx context.Context, q rowQuerier, item CharacterSheet, actorID string) (bool, error) {
 	owner := item.OwnerAccountID == actorID
 	if item.ArchivedAt != nil {
 		if owner {
@@ -78,7 +78,7 @@ func (s *Store) rollAccess(ctx context.Context, q rowQuerier, item CharacterShee
 	if !owner {
 		return false, ErrForbidden
 	}
-	perms, err := s.LoadPerms(ctx, *item.CampaignID)
+	perms, err := loadPerms(ctx, q, *item.CampaignID)
 	if err != nil {
 		return false, err
 	}
@@ -94,7 +94,7 @@ func (s *Store) SheetRolls(ctx context.Context, id, actorID string) (SheetRollCa
 	if err != nil {
 		return SheetRollCatalog{}, err
 	}
-	dm, err := s.rollAccess(ctx, s.pool, item, actorID)
+	dm, err := rollAccess(ctx, s.pool, item, actorID)
 	if err != nil {
 		return SheetRollCatalog{}, err
 	}
@@ -120,7 +120,7 @@ func (s *Store) RollSheet(ctx context.Context, actor Account, id string, in Shee
 	if err != nil {
 		return SheetRollResult{}, sheetDBError(err)
 	}
-	dm, err := s.rollAccess(ctx, tx, item, actor.ID)
+	dm, err := rollAccess(ctx, tx, item, actor.ID)
 	if err != nil {
 		return SheetRollResult{}, err
 	}
