@@ -169,8 +169,12 @@ func (s *Store) RollSheet(ctx context.Context, actor Account, id string, in Shee
 	roll.SheetDetails = details
 	revision := item.Revision
 	if details.Health != nil {
-		raw, _ := json.Marshal(data)
-		if err = tx.QueryRow(ctx, `UPDATE character_sheets SET data=$1,revision=revision+1,updated_at=now() WHERE id::text=$2 RETURNING revision`, raw, id).Scan(&revision); err != nil {
+		if err = tx.QueryRow(ctx, `UPDATE character_sheets
+			SET data = data || jsonb_build_object('hit_points', $2::int, 'hit_dice', $3::text,
+				'death_save_successes', $4::int, 'death_save_failures', $5::int),
+				revision = revision+1, updated_at = now()
+			WHERE id = $1 RETURNING revision`, id, data.HitPoints, data.HitDice,
+			data.DeathSaveSuccesses, data.DeathSaveFailures).Scan(&revision); err != nil {
 			return SheetRollResult{}, err
 		}
 	}

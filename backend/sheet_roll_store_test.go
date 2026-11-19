@@ -180,6 +180,10 @@ func TestSheetRollTransactionHealthCommitsWithHistory(t *testing.T) {
 	ctx := context.Background()
 	s := f.sheet(t, &f.campaign.ID, nil)
 	spend := SheetRollRequest{Revision: s.Revision, CampaignID: &f.campaign.ID, Selector: "hit_dice", HitDice: map[int]int{8: 1, 10: 1}, Faces: []int{3, 9}}
+	// Health updates must preserve other data saved on the sheet.
+	if _, err := f.store.pool.Exec(ctx, `UPDATE character_sheets SET data = data || '{"legacy_note":"keep"}'::jsonb WHERE id=$1`, s.ID); err != nil {
+		t.Fatal(err)
+	}
 	// A failed history insert rolls back the health change.
 	if _, err := f.store.RollSheet(ctx, Account{ID: f.player.ID, DisplayName: " "}, s.ID, spend); err == nil {
 		t.Fatal("blank roller name inserted")
@@ -191,6 +195,10 @@ func TestSheetRollTransactionHealthCommitsWithHistory(t *testing.T) {
 	res, err := f.store.RollSheet(ctx, f.player, s.ID, spend)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var note string
+	if err := f.store.pool.QueryRow(ctx, `SELECT data->>'legacy_note' FROM character_sheets WHERE id=$1`, s.ID).Scan(&note); err != nil || note != "keep" {
+		t.Fatalf("legacy note: %q, %v", note, err)
 	}
 	h := res.Roll.SheetDetails.Health
 	if res.Roll.Expression != "1d8+1d10" || res.Roll.Total != 14 || h.HPGained != 10 || h.HealingRolled != 14 || res.Sheet.HitPoints != 20 || res.Sheet.HitDice != "1d8" || res.Sheet.Revision != s.Revision+1 {
