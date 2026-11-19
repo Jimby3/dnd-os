@@ -172,15 +172,20 @@ func (a *app) rollSheet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in SheetRollRequest
+	var body struct {
+		SheetRollRequest
+		Campaign json.RawMessage `json:"campaign_id"`
+	}
 	r.Body = http.MaxBytesReader(nil, r.Body, 1<<20)
 	defer r.Body.Close()
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
+	if dec.Decode(&body) != nil || dec.Decode(new(any)) != io.EOF || body.Revision < 1 ||
+		json.Unmarshal(body.Campaign, &body.CampaignID) != nil {
 		sheetRollError(w, fmt.Errorf("%w: unknown or malformed fields", ErrInvalidRoll))
 		return
 	}
+	in := body.SheetRollRequest
 	id := r.PathValue("id")
 	if in.CampaignID == nil {
 		result, err := a.store.RollSheet(r.Context(), u, id, in)

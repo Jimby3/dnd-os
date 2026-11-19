@@ -75,6 +75,8 @@ func TestSheetRollAPI(t *testing.T) {
 	}
 
 	// Forged and stale fields.
+	want(call(a.rollSheet, s.ID, "player", "null"), 400, "null request")
+	want(call(a.rollSheet, s.ID, "player", `{"revision":1,"selector":"initiative","faces":[5]}`), 400, "missing assignment")
 	want(call(a.rollSheet, s.ID, "player", body(s.Revision, "")+" {}"), 400, "trailing JSON")
 	for _, extra := range []string{`,"expression":"1d20+30"`, `,"modifiers":[{"label":"x","value":30}]`, `,"owner_account_id":"x"`, `,"total":40`} {
 		want(call(a.rollSheet, s.ID, "player", body(s.Revision, extra)), 400, "forged "+extra)
