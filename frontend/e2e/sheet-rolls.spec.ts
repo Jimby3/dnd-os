@@ -14,7 +14,7 @@ const forwardedHeaders = {
 	'x-forwarded-host': testOrigin.host,
 	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
 };
-const api = process.env.DNDOS_API_URL ?? testOrigin.origin;
+const api = process.env.DNDOS_API_URL ?? 'http://127.0.0.1:13512';
 // Set TASK351_SHOTS to a folder to save review screenshots.
 const shots = process.env.TASK351_SHOTS;
 
@@ -27,26 +27,34 @@ type Roll = {
 };
 type Frame = { type: string; roll?: Roll; roller_name?: string };
 
+function composeExec(args: string[], input: string) {
+	return execFileSync('docker', ['compose', ...composeArgs, '-p', project, 'exec', '-T', ...args], {
+		input,
+		encoding: 'utf8'
+	});
+}
+
+function sql(input: string) {
+	return composeExec(
+		['db', 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'],
+		input
+	);
+}
+
+// Use the character tests' create-owner and membership setup with the disposable database.
+function createOwner(address: string, name: string, campaign: string) {
+	const output = composeExec(
+		['backend', '/backend', 'create-owner', '--email', address, '--name', name, '--campaign', campaign],
+		`${password}\n`
+	);
+	return output.match(/\(([0-9a-f-]{36})\)\s*$/m)![1];
+}
+
 test.afterAll(() => {
 	const who = `(SELECT id FROM accounts WHERE email IN ('${email}','${playerEmail}'))`;
-	execFileSync(
-		'docker',
-		[
-			'compose',
-			...composeArgs,
-			'-p',
-			project,
-			'exec',
-			'-T',
-			'db',
-			'sh',
-			'-c',
-			'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-		],
-		{
-			input: `DELETE FROM character_sheets WHERE owner_account_id IN ${who};\nDELETE FROM campaigns WHERE owner_account_id IN ${who};\nDELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');\n`
-		}
-	);
+	sql(`DELETE FROM character_sheets WHERE owner_account_id IN ${who};
+		DELETE FROM campaigns WHERE owner_account_id IN ${who};
+		DELETE FROM accounts WHERE email IN ('${email}','${playerEmail}');`);
 });
 
 async function login(page: Page, address: string) {
@@ -159,44 +167,16 @@ async function createSheet(context: BrowserContext, campaignId: string | null, n
 
 test('players and DMs roll from saved sheets and see results on the board', async ({ browser }) => {
 	test.setTimeout(300000);
-	const created = execFileSync(
-		'docker',
-		[
-			'compose',
-			...composeArgs,
-			'-p',
-			project,
-			'exec',
-			'-T',
-			'backend',
-			'/backend',
-			'create-owner',
-			'--email',
-			email,
-			'--name',
-			'Task 351 DM',
-			'--campaign',
-			'Task 351 rolls'
-		],
-		{ input: `${password}\n`, encoding: 'utf8' }
-	);
-	const campaignId = created.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
-	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
+	const campaignId = createOwner(email, 'Task 351 DM', 'Task 351 rolls');
+	createOwner(playerEmail, 'Pip', 'Player seed campaign');
+	sql(`INSERT INTO campaign_memberships(campaign_id,account_id,role)
+		SELECT '${campaignId}', id, 'player' FROM accounts WHERE email='${playerEmail}';`);
 	const dmContext = await newContext(browser);
-	const dm = await dmContext.newPage();
-	await login(dm, email);
-	await dm.goto(`/campaigns/${campaignId}`);
-	await dm.getByLabel('Invite role').selectOption('player');
-	await dm.getByRole('button', { name: 'Create invite' }).click();
-	const invite = await dm.getByLabel('Invite link').inputValue();
 	const playerContext = await newContext(browser);
+	const dm = await dmContext.newPage();
 	const board = await playerContext.newPage();
-	await board.goto(invite);
-	await board.getByLabel('Email', { exact: true }).first().fill(playerEmail);
-	await board.getByLabel('Display name').fill('Pip');
-	await board.getByLabel('Password', { exact: true }).first().fill(password);
-	await board.getByRole('button', { name: 'Create account and join' }).click();
-	await board.waitForURL((url) => url.pathname === '/', { timeout: 10000 });
+	await login(dm, email);
+	await login(board, playerEmail);
 	const sheetId = await createSheet(playerContext, campaignId, 'Hero');
 
 	const dmFrames = diceFrames(dm);
@@ -222,6 +202,7 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 	await expect.poll(() => dmFrames.at(-1)?.roll?.id).toBe(stealth.id);
 	await expect.poll(() => playerFrames.at(-1)?.roll?.id).toBe(stealth.id);
 	expect(dmFrames.at(-1)!.roll!.sheet_details!.label).toBe('Stealth');
+	await expect(dm.locator('.dice-canvas')).toHaveCSS('opacity', '1', { timeout: 20000 });
 	await shoot(sheet, 'sheet-desktop');
 
 	// Every action family, with fixed faces for exact totals.
@@ -275,6 +256,12 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 	const playerHistory = await openHistory(board);
 	await expect(playerHistory).toContainText('Stealth');
 	await expect(playerHistory).not.toContainText('Wisdom check');
+	await expect(playerHistory.getByRole('button', { name: /Roll again/ })).toHaveCount(0);
+
+	// Removing a row also makes the sheet dirty.
+	await sheet.getByRole('button', { name: 'Remove Longsword' }).click();
+	await expect(sheet.getByRole('button', { name: /^Longsword attack/ })).toBeDisabled();
+	await sheet.reload();
 
 	// Mixed Hit Dice heal once and spend the dice.
 	await sheet.getByLabel(/^d8/).fill('1');
@@ -283,9 +270,35 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 		sheet.getByRole('button', { name: 'Spend Hit Dice' }).click()
 	);
 	expect(heal.total).toBe(16);
+	await expect(result(sheet)).toContainText('Healing per die: 7 + 9 = 16 HP.');
 	await expect(result(sheet)).toContainText('Healed 10 HP, 10 to 20. Hit Dice left: none.');
 	await expect(sheet.getByLabel('Current hit points')).toHaveValue('20');
 	await expect(sheet.getByText('No Hit Dice remain.')).toBeVisible();
+
+	const healLine = playerHistory.getByText('Healing per die: 7 + 9 = 16 HP.');
+	await expect(healLine).toBeVisible();
+	if (shots) {
+		await expect(board.locator('.banner')).toBeHidden({ timeout: 15000 });
+		for (const [size, viewport] of [
+			['desktop', { width: 1400, height: 860 }],
+			['phone', { width: 390, height: 800 }]
+		] as const) {
+			await sheet.setViewportSize(viewport);
+			await board.setViewportSize(viewport);
+			await result(sheet).scrollIntoViewIfNeeded();
+			await sheet.screenshot({ path: `${shots}/healing-sheet-${size}.png` });
+			await healLine.scrollIntoViewIfNeeded();
+			await board.screenshot({ path: `${shots}/healing-board-${size}.png` });
+		}
+		await sheet.setViewportSize({ width: 1400, height: 860 });
+	}
+
+	// The DM still has the old pool. A stale spend refreshes it without another roll.
+	await dmSheet.getByLabel(/^d8/).fill('1');
+	await dmSheet.getByRole('button', { name: 'Spend Hit Dice' }).click();
+	await expect(dmSheet.getByRole('alert')).toContainText('This sheet changed');
+	await expect(dmSheet.getByText('No Hit Dice remain.')).toBeVisible();
+	expect(dmFrames.at(-1)?.roll?.id).toBe(heal.id);
 
 	// Unsaved edits block rolls. At 0 HP, death saves run until Dead.
 	await sheet.getByLabel('Current hit points').fill('0');
