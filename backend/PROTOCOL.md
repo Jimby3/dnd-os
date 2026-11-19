@@ -197,7 +197,7 @@ Player overrides take precedence over campaign defaults. DMs bypass these checks
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
 Players cannot use `combat.move`, `combat.clear`, `combat.start`, or `combat.turn` `start`, `prev`, or `end`.
 
-DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. The `map.measure` capability allows players to use `measure.set`. Players can always clear their own measurement. The `map.pointer` capability allows players to use `pointer.set`. Players can always clear their own pointer. Both capabilities are allowed by default. DMs bypass player permissions.
+DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. Player members can `GET` it and receive only `{effective:{capability:boolean}}` for their own account, with no defaults and no other accounts' overrides. The `map.measure` capability allows players to use `measure.set`. Players can always clear their own measurement. The `map.pointer` capability allows players to use `pointer.set`. Players can always clear their own pointer. Both capabilities are allowed by default. DMs bypass player permissions.
 PUT accepts `{defaults:{capability:boolean},overrides:{accountId:{capability:boolean}}}`.
 It returns 400 for unknown capabilities or overrides for non-player accounts. It returns 403 for non-DMs.
 After a change, the server sends each player `{type:"perms",perms:{...}}`.

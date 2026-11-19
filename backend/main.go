@@ -270,13 +270,17 @@ func (a *app) getPermissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role, err := a.store.CampaignRole(r.Context(), r.PathValue("id"), u.ID)
-	if err != nil || role != string(RoleDM) {
-		writeJSON(w, 403, map[string]string{"error": "DM membership required"})
+	if err != nil {
+		writeJSON(w, 403, map[string]string{"error": "campaign membership required"})
 		return
 	}
 	perms, err := a.store.LoadPerms(r.Context(), r.PathValue("id"))
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": "could not load permissions"})
+		return
+	}
+	if role != string(RoleDM) {
+		writeJSON(w, 200, map[string]any{"effective": perms.Effective(u.ID)})
 		return
 	}
 	capabilities := []string{room.CapTokenMove, room.CapDiceRoll, room.CapCombat, room.CapMapMeasure, room.CapMapPointer, room.CapQuestStatus, room.CapDrawing}
