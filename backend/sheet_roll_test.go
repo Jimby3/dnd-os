@@ -39,6 +39,8 @@ func TestSheetRollCatalogSelectors(t *testing.T) {
 	}{
 		"ability/strength":     {"1d20-1", []room.SheetModifier{{Label: "Strength", Value: -1}}, d20Modes},
 		"ability/dexterity":    {"1d20+3", []room.SheetModifier{{Label: "Dexterity", Value: 3}}, d20Modes},
+		"ability/constitution": {"1d20+1", []room.SheetModifier{{Label: "Constitution", Value: 1}}, d20Modes},
+		"ability/wisdom":       {"1d20+2", []room.SheetModifier{{Label: "Wisdom", Value: 2}}, d20Modes},
 		"ability/intelligence": {"1d20", []room.SheetModifier{{Label: "Intelligence", Value: 0}}, d20Modes},
 		"ability/charisma":     {"1d20-1", []room.SheetModifier{{Label: "Charisma", Value: -1}}, d20Modes},
 		"save/dexterity":       {"1d20+6", []room.SheetModifier{{Label: "Dexterity", Value: 3}, {Label: "Proficiency", Value: 3}}, d20Modes},
@@ -180,6 +182,8 @@ func TestSheetRollHealthHitDicePool(t *testing.T) {
 		"5d8":             {8: 5},
 		" 2D8 + d10+1d8 ": {8: 3, 10: 1},
 		"0d8":             {},
+		"1000d8":          {8: 1000},
+		"999d8+2d8":       {8: 1001},
 		"1d6+2d12":        {6: 1, 12: 2},
 	} {
 		got, err := parseHitDice(text)

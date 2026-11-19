@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -141,7 +142,7 @@ func (d SheetData) resolveRoll(selector string) (RollAction, bool) {
 	return RollAction{}, false
 }
 
-var hitDieTerm = regexp.MustCompile(`^(\d{0,3})d(6|8|10|12)$`)
+var hitDieTerm = regexp.MustCompile(`^(\d*)d(6|8|10|12)$`)
 var errHitDiceText = errors.New("Write Hit Dice as counts like 3d8 + 2d10 to spend them from the sheet.")
 
 // parseHitDice reads "3d8 + 2d10" into counts by die size. Empty text is an empty pool.
@@ -158,9 +159,16 @@ func parseHitDice(text string) (map[int]int, error) {
 		}
 		count := 1
 		if m[1] != "" {
-			count, _ = strconv.Atoi(m[1])
+			var err error
+			count, err = strconv.Atoi(m[1])
+			if err != nil {
+				return nil, errHitDiceText
+			}
 		}
 		sides, _ := strconv.Atoi(m[2])
+		if count > math.MaxInt-pool[sides] {
+			return nil, errHitDiceText
+		}
 		if count > 0 {
 			pool[sides] += count
 		}
@@ -227,9 +235,12 @@ func selectHitDice(pool, selection map[int]int) (string, error) {
 		if n < 0 || n > pool[sides] {
 			return "", fmt.Errorf("%w: select at most the remaining d%d Hit Dice", ErrInvalidRoll, sides)
 		}
+		if n > 20-total {
+			return "", fmt.Errorf("%w: select 1 to 20 Hit Dice", ErrInvalidRoll)
+		}
 		total += n
 	}
-	if total < 1 || total > 20 {
+	if total < 1 {
 		return "", fmt.Errorf("%w: select 1 to 20 Hit Dice", ErrInvalidRoll)
 	}
 	return hitDiceText(selection), nil
