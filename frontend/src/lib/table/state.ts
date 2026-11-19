@@ -101,6 +101,28 @@ export type DiceRoll = {
 	hidden?: boolean;
 	throws?: { steps: number; seed?: number; bodies: Body[] };
 	created_at: string;
+	/** Set when the roll came from a saved character sheet field. */
+	sheet_details?: SheetDetails;
+};
+export type SheetModifier = { label: string; value: number };
+export type SheetDetails = {
+	sheet_id: string;
+	character_name: string;
+	selector: string;
+	label: string;
+	modifiers: SheetModifier[];
+	health?: {
+		kind: 'hit_dice' | 'death_save';
+		contributions?: number[];
+		healing_rolled?: number;
+		hp_before: number;
+		hp_after: number;
+		hp_gained: number;
+		hit_dice?: string;
+		death_save_successes: number;
+		death_save_failures: number;
+		outcome?: 'success' | 'failure' | 'revived' | 'stable' | 'dead';
+	};
 };
 export type ChatMessage = {
 	id: string;

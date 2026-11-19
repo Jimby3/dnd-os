@@ -448,6 +448,7 @@
 				{scene}
 				connected={table.connected}
 				started={seenChat !== undefined}
+				sheetId={data.mySheetId}
 			/>
 		{/snippet}
 		{#snippet topCenter()}

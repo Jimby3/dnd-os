@@ -4,6 +4,7 @@
 	import { BrushCleaning, Diff, EyeOff, History, Minus, X } from '@lucide/svelte';
 	import Button from '../ui/Button.svelte';
 	import TablePanel from './TablePanel.svelte';
+	import SheetRollResult from '../SheetRollResult.svelte';
 	import type { DiceRoll } from './state';
 
 	let {
@@ -297,16 +298,18 @@
 								<span>{ago(r.created_at)}</span>
 								{#if r.hidden}<em>(private)</em>{/if}
 							</p>
-							<p class="expr">{r.expression}</p>
-							<p class="result">
-								<span class="faces"
-									>{#each r.dice as face, i (i)}<span
-											class={['face', { dropped: dropped(r, i), kept: !!r.mode && !dropped(r, i) }]}
-											>{face}</span
-										>{/each}{r.modifier ? ` ${sign(r.modifier)}` : ''}</span
-								>
-								<b class="total" aria-label="Total {r.total}">= {r.total}</b>
-							</p>
+							{#if r.sheet_details}<SheetRollResult roll={{ ...r, sheet_details: r.sheet_details }} />{:else}
+								<p class="expr">{r.expression}</p>
+								<p class="result">
+									<span class="faces"
+										>{#each r.dice as face, i (i)}<span
+												class={['face', { dropped: dropped(r, i), kept: !!r.mode && !dropped(r, i) }]}
+												>{face}</span
+											>{/each}{r.modifier ? ` ${sign(r.modifier)}` : ''}</span
+									>
+									<b class="total" aria-label="Total {r.total}">= {r.total}</b>
+								</p>
+							{/if}
 							{#if r.roller_account_id === accountId}
 								<Button variant="secondary" size="sm" disabled={busy} onclick={() => rollAgain(r)}
 									>Roll again<span class="sr-only">: {r.expression}</span></Button

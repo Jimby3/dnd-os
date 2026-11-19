@@ -3,7 +3,10 @@
 	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
 	import SheetFields from '#lib/SheetFields.svelte';
+	import SheetRolls from '#lib/SheetRolls.svelte';
 	let { data, form }: PageProps = $props();
+	// Rolls use the saved sheet, so unsaved edits and a failed save block them.
+	let dirty = $state(false);
 </script>
 
 <svelte:head><title>{data.sheet?.data.name ?? 'Character'} · dnd-os</title></svelte:head>
@@ -49,7 +52,11 @@
 			<Button type="submit" variant="secondary">Save assignment</Button>
 		</form>
 	{/if}
-	<form method="POST" action="?/update">
+	{#if data.rolls && !data.sheet.archived_at}<SheetRolls
+			catalog={data.rolls}
+			dirty={dirty || !!form?.draft}
+		/>{/if}
+	<form method="POST" action="?/update" oninput={() => (dirty = true)} onchange={() => (dirty = true)}>
 		<input type="hidden" name="revision" value={data.sheet.revision} />
 		<label class="rules"
 			>Rules version<select id="rules" name="rules_version"

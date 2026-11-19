@@ -1,18 +1,21 @@
 <script lang="ts">
-	import { ArrowLeft, Ellipsis, MessageSquareText } from '@lucide/svelte';
+	import { ArrowLeft, Ellipsis, MessageSquareText, ScrollText } from '@lucide/svelte';
 
 	// The table header: back, campaign and scene, connection, and a small menu.
 	let {
 		campaign,
 		scene = '',
 		connected,
-		started = true
+		started = true,
+		sheetId = null
 	}: {
 		campaign: { id: string; name: string };
 		scene?: string;
 		connected: boolean;
 		/** False until the first connection, so the label says Connecting, not Reconnecting. */
 		started?: boolean;
+		/** The viewer's own sheet in this campaign. It opens in a new tab so the table stays open. */
+		sheetId?: string | null;
 	} = $props();
 	let menuOpen = $state(false);
 	let menu = $state<HTMLElement>();
@@ -48,6 +51,14 @@
 		<span class="campaign">{campaign.name}</span>
 		{#if scene}<span class="scene">{scene}</span>{/if}
 	</div>
+	{#if sheetId}<a
+			class="icon"
+			href="/characters/{sheetId}"
+			target="_blank"
+			aria-label="My sheet (opens in a new tab)"
+			data-tip="My sheet"
+			data-tip-side="bottom"><ScrollText size={18} aria-hidden="true" /></a
+		>{/if}
 	<span class={['status', { live: connected }]} role="status">
 		<i class="dot" aria-hidden="true"></i>
 		{#if connected}<span class="sr-only">Connected</span>{:else}{started
