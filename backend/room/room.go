@@ -155,6 +155,9 @@ func (r *Room) Run(ctx context.Context) {
 					r.publishRoll(saved, clients)
 				}
 				req.commit.result <- commitResult{saved, err}
+				if len(clients) == 0 {
+					timer.Reset(time.Minute)
+				}
 				continue
 			}
 			if req.notify != "" {
@@ -415,6 +418,9 @@ func (r *Room) Run(ctx context.Context) {
 				}
 			}
 		case <-timer.C:
+			if !dirty && len(clients) == 0 {
+				return
+			}
 			if dirty {
 				if err := r.save(); err != nil {
 					log.Printf("room %s save: %v", r.id, err)
@@ -462,7 +468,13 @@ func (r *Room) CommitRoll(ctx context.Context, fn func(context.Context) (DiceRol
 	case result := <-req.result:
 		return result.roll, result.err
 	case <-r.done:
-		return DiceRoll{}, errors.New("room is closed")
+		// The room can close after sending the committed result.
+		select {
+		case result := <-req.result:
+			return result.roll, result.err
+		default:
+			return DiceRoll{}, errors.New("room is closed")
+		}
 	}
 }
 

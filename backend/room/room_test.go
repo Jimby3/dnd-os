@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -1602,4 +1603,22 @@ func TestSheetRollBroadcastPublishesCommittedRollsOnce(t *testing.T) {
 			t.Fatalf("%s snapshot: %+v", role, snap.Rolls)
 		}
 	}
+}
+
+func TestSheetRollBroadcastReleasesIdleRoom(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := New("campaign", Empty(), &diceMemoryStore{})
+		go r.Run(t.Context())
+		_, err := r.CommitRoll(t.Context(), func(context.Context) (DiceRoll, error) {
+			return DiceRoll{ID: "saved"}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-r.done:
+		case <-time.After(2 * time.Minute):
+			t.Fatal("empty room stayed open after a sheet roll")
+		}
+	})
 }
