@@ -8,6 +8,7 @@
 		drawingAt,
 		maxMeasurePoints,
 		measureLabel,
+		radiusLabel,
 		ownerColor,
 		ownerColors,
 		pathFeet,
@@ -119,6 +120,9 @@
 	let labels: Pixi.Container;
 	let tokens: Pixi.Container;
 	let assetLayer: Pixi.Container;
+	// Spell effects draw translucent, above props and under tokens.
+	let effectLayer: Pixi.Container;
+	const effectAlpha: Record<string, number> = { '/effects/darkness.svg': 0.85 };
 	// Pixi object caches, not reactive state.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const assetViews = new Map<string, Pixi.Sprite>();
@@ -829,7 +833,10 @@
 			.stroke({ color: tagSurface, width: 2 / zoom });
 		// A 44 px touch area around the handle.
 		handle.hitArea = new PIXI.Circle(cx, cy, 22 / zoom);
-		handleLabel.text = `${t.size}×${t.size}`;
+		handleLabel.text =
+			t.kind === 'asset' && room.assets[t.id]?.kind === 'effect'
+				? radiusLabel(t.size, room.map?.feetPerGrid || 5)
+				: `${t.size}×${t.size}`;
 		handleLabel.scale.set(1 / zoom);
 		handleLabel.position.set(cx + 2 * r, cy + 2 * r);
 	}
@@ -976,7 +983,7 @@
 		const g = room.map?.grid ?? 70;
 		for (const [id, view] of assetViews)
 			if (!room.assets[id]) {
-				assetLayer.removeChild(view);
+				view.removeFromParent();
 				view.destroy();
 				assetViews.delete(id);
 			}
@@ -992,14 +999,17 @@
 					if (!room.assets[asset.id] || assetViews.has(asset.id)) return;
 					const sprite = new PIXI.Sprite(texture);
 					sprite.anchor.set(0.5);
-					sprite.eventMode = 'static';
+					const effect = asset.kind === 'effect';
+					if (effect) sprite.alpha = effectAlpha[asset.image] ?? 0.6;
+					// A player click on an effect goes to the token or map under it.
+					sprite.eventMode = effect && role !== 'dm' ? 'none' : 'static';
 					sprite.cursor = role === 'dm' ? 'grab' : 'default';
 					sprite.on('pointerdown', (e) => {
 						if (e.button !== 0 || role !== 'dm' || tool.mode !== 'move' || panTool || spaceDown) return;
 						e.stopPropagation();
 						grabAsset(asset.id, world.toLocal(e.global));
 					});
-					assetLayer.addChild(sprite);
+					(effect ? effectLayer : assetLayer).addChild(sprite);
 					assetViews.set(asset.id, sprite);
 					redrawAssets();
 				})
@@ -1076,6 +1086,7 @@
 			mapLayer = new PIXI.Container();
 			previewLayer = new PIXI.Container();
 			assetLayer = new PIXI.Container();
+			effectLayer = new PIXI.Container();
 			world.addChild(mapLayer, previewLayer);
 			fog = new PIXI.Graphics();
 			fogPreview = new PIXI.Graphics();
@@ -1106,6 +1117,7 @@
 			});
 			world.addChild(
 				assetLayer,
+				effectLayer,
 				dropHighlight,
 				tokens,
 				labels,
@@ -1634,22 +1646,22 @@
 			window.addEventListener('table-wall-done', wallDone);
 			// Token tiles in the Tokens panel ask the canvas to place a token.
 			// The canvas calls preventDefault when it sends token.add.
-			const dropPoint = (detail: { x: number; y: number }) => {
+			const dropPoint = (detail: { x: number; y: number; size?: number }) => {
 				if (!host.contains(document.elementFromPoint(detail.x, detail.y))) return null;
 				const r = instance.canvas.getBoundingClientRect(),
 					p = world.toLocal({ x: detail.x - r.left, y: detail.y - r.top });
 				if (!room.map) return { x: p.x, y: p.y };
 				if (p.x < 0 || p.y < 0 || p.x > room.map.width || p.y > room.map.height) return null;
-				return dropCell(room.map, p.x, p.y);
+				return dropCell(room.map, p.x, p.y, detail.size);
 			};
 			tokenDrag = (e: Event) => {
-				const detail = (e as CustomEvent<{ x: number; y: number } | null>).detail,
+				const detail = (e as CustomEvent<{ x: number; y: number; size?: number } | null>).detail,
 					cell = role === 'dm' && detail ? dropPoint(detail) : null,
-					g = room.map?.grid || 70;
+					side = (room.map?.grid || 70) * (detail?.size ?? 1);
 				dropHighlight.clear();
 				if (cell)
 					dropHighlight
-						.rect(cell.x - g / 2, cell.y - g / 2, g, g)
+						.rect(cell.x - side / 2, cell.y - side / 2, side, side)
 						.fill({ color: highlight, alpha: 0.22 })
 						.stroke({ color: highlight, width: 3 });
 			};
@@ -1673,11 +1685,11 @@
 			};
 			// Prop and effect tiles in the Props panel ask the canvas to place an asset, as token tiles do.
 			assetDrop = (e: Event) => {
-				const detail = (e as CustomEvent<{ asset: LibraryAsset; x: number; y: number }>).detail,
+				const detail = (e as CustomEvent<{ asset: LibraryAsset; x: number; y: number; size: number }>).detail,
 					cell = role === 'dm' ? dropPoint(detail) : null;
 				dropHighlight.clear();
 				if (!cell) return;
-				send('asset.add', { id: newId(), asset_id: detail.asset.id, ...cell, size: 1 });
+				send('asset.add', { id: newId(), asset_id: detail.asset.id, ...cell, size: detail.size });
 				e.preventDefault();
 			};
 			assetAdd = (e: Event) => {
@@ -1688,8 +1700,8 @@
 					y = Math.max(0, Math.min(room.map.height, y));
 					({ x, y } = freeCell(room.map, x, y, Object.values(room.assets)));
 				}
-				const { asset } = (e as CustomEvent<{ asset: LibraryAsset }>).detail;
-				send('asset.add', { id: newId(), asset_id: asset.id, x, y, size: 1 });
+				const { asset, size } = (e as CustomEvent<{ asset: LibraryAsset; size: number }>).detail;
+				send('asset.add', { id: newId(), asset_id: asset.id, x, y, size });
 				e.preventDefault();
 			};
 			window.addEventListener('table-token-drag', tokenDrag);

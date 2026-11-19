@@ -94,6 +94,35 @@ func TestSearchAssetsReturnsBuiltinGridAndHidesRetiredRows(t *testing.T) {
 	}
 }
 
+func TestSearchAssetsReturnsBuiltinEffects(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	dm, campaign, err := store.CreateOwner(ctx, fmt.Sprintf("assets-effects-%d@example.invalid", time.Now().UnixNano()), "DM", "password123", "Effects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	effects, err := store.SearchAssets(ctx, dm.ID, campaign.ID, "", "effect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, a := range effects {
+		if a.Visibility == "builtin" && a.ImageURL == "/effects/"+strings.ToLower(a.Name)+".svg" {
+			names = append(names, a.Name)
+		}
+	}
+	if strings.Join(names, ",") != "Acid,Cold,Darkness,Fire,Lightning,Necrotic,Radiant" {
+		t.Fatalf("builtin effects=%v", names)
+	}
+}
+
 func TestMapLibrarySortAndRename(t *testing.T) {
 	if os.Getenv("PGHOST") == "" {
 		t.Skip("set PGHOST and related PG* variables to a migrated test database")

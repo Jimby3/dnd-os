@@ -107,6 +107,14 @@
 	--table-tip-gap: 0.5rem;
 	/* A combatant portrait in the turn strip. */
 	--table-face-size: 1.75rem;
+	/* Spell effect edge colors. The static files in static/effects/ copy these values. */
+	--effect-fire: #ff5a1f;
+	--effect-cold: #5fc4ff;
+	--effect-acid: #4fbf2a;
+	--effect-lightning: #7a8cff;
+	--effect-necrotic: #3a1a4f;
+	--effect-radiant: #ffd23f;
+	--effect-darkness: #000000;
 	/* One stacking scale. Higher layers cover lower ones. */
 	--z-panel: 10;
 	--z-popover: 20;

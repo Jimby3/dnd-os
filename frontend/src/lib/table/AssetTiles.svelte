@@ -13,6 +13,7 @@
 		selected = null,
 		query = $bindable(''),
 		place = false,
+		defaultSize = 1,
 		pick,
 		favorite,
 		rename,
@@ -28,6 +29,8 @@
 		query?: string;
 		/** Tiles place the asset on the map through `table-asset-*` window events. */
 		place?: boolean;
+		/** The size in squares of a placed asset. */
+		defaultSize?: number;
 		pick?: (asset: LibraryAsset) => void;
 		favorite: (asset: LibraryAsset) => void;
 		rename: (asset: LibraryAsset, name: string) => void;
@@ -64,8 +67,8 @@
 		type: 'table-asset-add' | 'table-asset-drop',
 		detail: { asset: LibraryAsset; x?: number; y?: number }
 	) {
-		if (!window.dispatchEvent(new CustomEvent(type, { detail, cancelable: true })))
-			status = `${detail.asset.name} placed`;
+		const event = new CustomEvent(type, { detail: { ...detail, size: defaultSize }, cancelable: true });
+		if (!window.dispatchEvent(event)) status = `${detail.asset.name} placed`;
 	}
 	function endDrag(drop: boolean) {
 		if (ghost && drag && drop) ask('table-asset-drop', { asset: drag.asset, x: ghost.x, y: ghost.y });
@@ -173,7 +176,9 @@
 					if (!ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
 					ghost = { x: e.clientX, y: e.clientY, image: asset.thumb_url };
 					window.dispatchEvent(
-						new CustomEvent('table-asset-drag', { detail: { x: e.clientX, y: e.clientY } })
+						new CustomEvent('table-asset-drag', {
+							detail: { x: e.clientX, y: e.clientY, size: defaultSize }
+						})
 					);
 				}}
 				onpointerup={(e) => {
