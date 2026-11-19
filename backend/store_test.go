@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -555,5 +556,62 @@ func TestCreateOwnedCampaignLimitAndValidation(t *testing.T) {
 		if item.Role != RoleDM {
 			t.Fatalf("role=%v", item.Role)
 		}
+	}
+}
+
+func TestSheetRollHistoryStoresDetailsBesideLegacyRows(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	owner, campaign, err := store.CreateOwner(ctx, "sheet-history-"+suffix+"@example.invalid", "Roller", "dice-password", "Sheet history")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := store.SaveDiceRoll(ctx, campaign.ID, room.DiceRoll{RollerAccountID: owner.ID, RollerName: "Roller", Expression: "1d20", Dice: []int{7}, Total: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	details := &room.SheetDetails{SheetID: "sheet-1", CharacterName: "Test Hero", Selector: "skill/stealth", Label: "Stealth",
+		Modifiers: []room.SheetModifier{{Label: "Dexterity", Value: 3}, {Label: "Expertise", Value: 6}}}
+	tx, err := store.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	labeled, err := insertDiceRoll(ctx, tx, campaign.ID, room.DiceRoll{RollerAccountID: owner.ID, RollerName: "Roller", Expression: "2d20kh1+9", Dice: []int{4, 15}, Modifier: 9, Total: 24, Mode: "adv", KeptIndex: 1, SheetDetails: details})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	health := &room.SheetDetails{SheetID: "sheet-1", CharacterName: "Test Hero", Selector: "hit_dice", Label: "Hit Dice", Modifiers: []room.SheetModifier{{Label: "Constitution per die", Value: -2}},
+		Health: &room.SheetHealth{Kind: "hit_dice", Contributions: []int{0, 6}, HealingRolled: 6, HPBefore: 8, HPAfter: 10, HPGained: 2, HitDice: "1d8"}}
+	healed, err := store.SaveDiceRoll(ctx, campaign.ID, room.DiceRoll{RollerAccountID: owner.ID, RollerName: "Roller", Expression: "2d8", Dice: []int{1, 8}, Total: 6, SheetDetails: health})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recent, err := store.LoadRecentDiceRolls(ctx, campaign.ID)
+	if err != nil || len(recent) != 3 {
+		t.Fatalf("recent=%+v err=%v", recent, err)
+	}
+	if recent[0].ID != legacy.ID || recent[0].SheetDetails != nil {
+		t.Fatalf("legacy row: %+v", recent[0])
+	}
+	if recent[1].ID != labeled.ID || !reflect.DeepEqual(recent[1].SheetDetails, details) || recent[1].KeptIndex != 1 || recent[1].Total != 24 {
+		t.Fatalf("labeled row: %+v", recent[1])
+	}
+	if recent[2].ID != healed.ID || !reflect.DeepEqual(recent[2].SheetDetails, health) || recent[2].Total != 6 || recent[2].Dice[0] != 1 {
+		t.Fatalf("health row: %+v", recent[2].SheetDetails)
+	}
+	page, err := store.LoadDiceHistory(ctx, campaign.ID, healed.ID, false, 10)
+	if err != nil || len(page) != 2 || page[0].ID != labeled.ID || !reflect.DeepEqual(page[0].SheetDetails, details) || page[1].SheetDetails != nil {
+		t.Fatalf("history page=%+v err=%v", page, err)
 	}
 }

@@ -285,25 +285,41 @@ func (s *Store) SaveRoom(ctx context.Context, campaignID string, state room.Stat
 	return err
 }
 
+// rowQuerier is a pool or a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 func (s *Store) SaveDiceRoll(ctx context.Context, campaignID string, roll room.DiceRoll) (room.DiceRoll, error) {
+	return insertDiceRoll(ctx, s.pool, campaignID, roll)
+}
+
+func insertDiceRoll(ctx context.Context, q rowQuerier, campaignID string, roll room.DiceRoll) (room.DiceRoll, error) {
 	faces := make([]int32, len(roll.Dice))
 	for i, face := range roll.Dice {
 		faces[i] = int32(face)
 	}
-	var throws any
+	var throws, details any
 	if len(roll.Throws) > 0 {
 		throws = []byte(roll.Throws)
 	}
-	err := s.pool.QueryRow(ctx, `INSERT INTO dice_rolls
-		(campaign_id, roller_account_id, roller_name, expression, die_faces, modifier, total, hidden, mode, kept_index, throws)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id::text, created_at`,
-		campaignID, roll.RollerAccountID, roll.RollerName, roll.Expression, faces, roll.Modifier, roll.Total, roll.Hidden, roll.Mode, roll.KeptIndex, throws,
+	if roll.SheetDetails != nil {
+		raw, err := json.Marshal(roll.SheetDetails)
+		if err != nil {
+			return roll, err
+		}
+		details = raw
+	}
+	err := q.QueryRow(ctx, `INSERT INTO dice_rolls
+		(campaign_id, roller_account_id, roller_name, expression, die_faces, modifier, total, hidden, mode, kept_index, throws, sheet_details)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id::text, created_at`,
+		campaignID, roll.RollerAccountID, roll.RollerName, roll.Expression, faces, roll.Modifier, roll.Total, roll.Hidden, roll.Mode, roll.KeptIndex, throws, details,
 	).Scan(&roll.ID, &roll.CreatedAt)
 	return roll, err
 }
 
 const diceColumns = `id::text, COALESCE(roller_account_id::text,''), roller_name,
-		expression, die_faces, modifier, total, hidden, mode, kept_index, throws, created_at`
+		expression, die_faces, modifier, total, hidden, mode, kept_index, throws, sheet_details, created_at`
 
 func scanDiceRolls(rows pgx.Rows) ([]room.DiceRoll, error) {
 	defer rows.Close()
@@ -311,11 +327,17 @@ func scanDiceRolls(rows pgx.Rows) ([]room.DiceRoll, error) {
 	for rows.Next() {
 		var roll room.DiceRoll
 		var faces []int32
-		var throws []byte
-		if err := rows.Scan(&roll.ID, &roll.RollerAccountID, &roll.RollerName, &roll.Expression, &faces, &roll.Modifier, &roll.Total, &roll.Hidden, &roll.Mode, &roll.KeptIndex, &throws, &roll.CreatedAt); err != nil {
+		var throws, details []byte
+		if err := rows.Scan(&roll.ID, &roll.RollerAccountID, &roll.RollerName, &roll.Expression, &faces, &roll.Modifier, &roll.Total, &roll.Hidden, &roll.Mode, &roll.KeptIndex, &throws, &details, &roll.CreatedAt); err != nil {
 			return nil, err
 		}
 		roll.Throws = throws
+		if details != nil {
+			roll.SheetDetails = &room.SheetDetails{}
+			if err := json.Unmarshal(details, roll.SheetDetails); err != nil {
+				return nil, err
+			}
+		}
 		roll.Dice = make([]int, len(faces))
 		for i, face := range faces {
 			roll.Dice[i] = int(face)
