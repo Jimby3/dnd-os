@@ -443,13 +443,19 @@
 			<DiceOverlay roll={room.lastRoll} onDone={(id) => (shownRoll = id)} />
 		{/snippet}
 		{#snippet topLeft()}
-			<HeaderChip
-				campaign={data.campaign}
-				{scene}
-				connected={table.connected}
-				started={seenChat !== undefined}
-				sheetId={data.mySheetId}
-			/>
+			<div class="header-actions">
+				<HeaderChip
+					campaign={data.campaign}
+					{scene}
+					connected={table.connected}
+					started={seenChat !== undefined}
+				/>
+				{#if data.mySheetId}
+					<a class="start" href="/characters/{data.mySheetId}" target="_blank"
+						>My sheet<span class="sr-only"> (opens in a new tab)</span></a
+					>
+				{/if}
+			</div>
 		{/snippet}
 		{#snippet topCenter()}
 			<ToolOptions
@@ -504,7 +510,7 @@
 			</div>
 		{/snippet}
 		{#snippet topRight()}
-			{#if phone.current}{@render turnStrip()}{:else}<div class="top-right">
+			{#if phone.current}{@render turnStrip()}{:else}<div class="header-actions">
 					{#if isDM && !fighting}<button
 							type="button"
 							class="start"
@@ -689,12 +695,12 @@
 		margin: 10vh auto 0;
 		padding: 0 var(--space-4);
 	}
-	.top-right {
+	.header-actions {
 		display: flex;
 		gap: var(--space-2);
 		pointer-events: none;
 	}
-	.top-right > :global(*) {
+	.header-actions > :global(*) {
 		pointer-events: auto;
 	}
 	.start,
