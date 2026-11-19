@@ -83,6 +83,9 @@ func (s *Store) CreateSheet(ctx context.Context, actorID, ownerID string, campai
 	if err := data.Validate(); err != nil {
 		return CharacterSheet{}, err
 	}
+	if err := data.CheckDiceLimits(nil); err != nil {
+		return CharacterSheet{}, err
+	}
 	if ownerID == "" {
 		ownerID = actorID
 	}
@@ -137,6 +140,12 @@ func (s *Store) UpdateSheet(ctx context.Context, id, actorID string, revision, r
 	}
 	if err = data.Validate(); err != nil {
 		return item, err
+	}
+	if err = data.CheckDiceLimits(&item.Data); err != nil {
+		return item, err
+	}
+	if item.Data.HitPoints == 0 && data.HitPoints > 0 {
+		data.DeathSaveSuccesses, data.DeathSaveFailures = 0, 0
 	}
 	raw, _ := json.Marshal(data)
 	updated, err := scanSheet(s.pool.QueryRow(ctx, `UPDATE character_sheets SET data=$1,rules_version=$2,revision=revision+1,updated_at=now()
