@@ -27,6 +27,8 @@
 		enhanceAction,
 		position,
 		total,
+		first,
+		last,
 		onmove,
 		ondrop
 	}: {
@@ -36,6 +38,8 @@
 		enhanceAction: SubmitFunction;
 		position: number;
 		total: number;
+		first: boolean;
+		last: boolean;
 		onmove: (direction: -1 | 1) => void;
 		ondrop: (index: number) => void;
 	} = $props();
@@ -60,8 +64,8 @@
 		}
 	}));
 	const questItems = $derived<MenuItem[]>([
-		{ label: 'Move up', disabled: position === 0, onselect: () => onmove(-1) },
-		{ label: 'Move down', disabled: position === total - 1, onselect: () => onmove(1) },
+		{ label: 'Move up', disabled: first, onselect: () => onmove(-1) },
+		{ label: 'Move down', disabled: last, onselect: () => onmove(1) },
 		{
 			label: 'Delete quest',
 			separated: true,
@@ -69,6 +73,7 @@
 			onselect: () => deleteDialog?.showModal()
 		}
 	]);
+	const focus = (node: HTMLElement) => node.focus();
 	function startDrag(event: PointerEvent) {
 		if (event.button !== 0) return;
 		event.preventDefault();
@@ -148,6 +153,7 @@
 							aria-label="Quest title"
 							required
 							bind:value={titleValue}
+							{@attach focus}
 							onchange={(event) => event.currentTarget.form?.requestSubmit()}
 							onkeydown={cancelEdit}
 						/>
@@ -179,15 +185,21 @@
 						<GripVertical size={18} aria-hidden="true" />
 					</button>
 				{/if}
-				<span class="status" data-status={quest.status}>
-					{#if quest.status === 'completed'}
-						<Check size={16} aria-hidden="true" />
-					{:else if quest.status === 'failed'}
-						<X size={16} aria-hidden="true" />
-					{/if}
-					{statusLabel(quest.status)}
-				</span>
-				{#if canUpdateStatus}<Menu label="Change quest status" items={statusItems} />{/if}
+				{#snippet chip()}
+					<span class="status" data-status={quest.status}>
+						{#if quest.status === 'completed'}
+							<Check size={16} aria-hidden="true" />
+						{:else if quest.status === 'failed'}
+							<X size={16} aria-hidden="true" />
+						{/if}
+						{statusLabel(quest.status)}
+					</span>
+				{/snippet}
+				{#if canUpdateStatus}
+					<Menu label="{statusLabel(quest.status)}, change quest status" items={statusItems} face={chip} />
+				{:else}
+					{@render chip()}
+				{/if}
 				{#if isDM}
 					<form method="POST" action="?/update" use:enhance={enhanceAction}>
 						<input type="hidden" name="id" value={quest.id} />
@@ -224,6 +236,7 @@
 					aria-label="Quest description"
 					rows="2"
 					bind:value={descriptionValue}
+					{@attach focus}
 					onchange={(event) => event.currentTarget.form?.requestSubmit()}
 					onkeydown={cancelEdit}></textarea>
 			</form>

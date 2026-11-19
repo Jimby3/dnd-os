@@ -20,12 +20,18 @@
 	const finishedQuests = $derived(quests.filter((quest) => quest.status !== 'active'));
 	let saveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
 	let retryForm: HTMLFormElement | null = null;
+	// The failed submit's data. Retry resends it, because the reverted form holds the old value.
+	let retryData: FormData | null = null;
+	let pendingRetry: FormData | null = null;
 	let creatingQuest = $state(false);
 	let newTitle = $state('');
 	let titleInput = $state<HTMLInputElement>();
 	let questOrderForm = $state<HTMLFormElement>();
 	let questOrderInput = $state<HTMLInputElement>();
-	const retry = () => retryForm?.requestSubmit();
+	function retry() {
+		pendingRetry = retryData;
+		retryForm?.requestSubmit();
+	}
 
 	async function beginNewQuest() {
 		creatingQuest = true;
@@ -37,8 +43,12 @@
 		await invalidateAll();
 		quests = data.quests as Quest[];
 	}
+	// Moves past the next quest in the same visible group, not a neighbour in the other group.
 	function moveQuest(id: string, direction: -1 | 1) {
-		moveQuestTo(id, quests.findIndex((quest) => quest.id === id) + direction);
+		const quest = quests.find((item) => item.id === id)!;
+		const group = quest.status === 'active' ? activeQuests : finishedQuests;
+		const neighbour = group[group.indexOf(quest) + direction];
+		if (neighbour) moveQuestTo(id, quests.indexOf(neighbour));
 	}
 	function moveQuestTo(id: string, to: number) {
 		const from = quests.findIndex((quest) => quest.id === id);
@@ -50,6 +60,11 @@
 	}
 
 	const enhanceAction: SubmitFunction = ({ formData, formElement }) => {
+		if (pendingRetry) {
+			for (const key of [...formData.keys()]) formData.delete(key);
+			for (const [key, value] of pendingRetry) formData.append(key, value);
+			pendingRetry = null;
+		}
 		const revert = snapshot(quests);
 		const questId = String(formData.get('id') ?? formData.get('quest') ?? '');
 		const field = String(formData.get('field') ?? '');
@@ -175,10 +190,12 @@
 					);
 				saveStatus = 'saved';
 				retryForm = null;
+				retryData = null;
 			} else {
 				quests = revert();
 				saveStatus = 'error';
 				retryForm = formElement;
+				retryData = formData;
 			}
 		};
 	};
@@ -243,8 +260,10 @@
 		</EmptyState>
 	{:else}
 		<div class="quests">
-			{#each activeQuests as quest (quest.id)}
+			{#each activeQuests as quest, index (quest.id)}
 				<QuestCard
+					first={index === 0}
+					last={index === activeQuests.length - 1}
 					{quest}
 					isDM={data.isDM}
 					canUpdateStatus={data.canUpdateStatus}
@@ -260,8 +279,10 @@
 			<details class="finished">
 				<summary>Finished ({finishedQuests.length})</summary>
 				<div class="quests">
-					{#each finishedQuests as quest (quest.id)}
+					{#each finishedQuests as quest, index (quest.id)}
 						<QuestCard
+							first={index === 0}
+							last={index === finishedQuests.length - 1}
 							{quest}
 							isDM={data.isDM}
 							canUpdateStatus={data.canUpdateStatus}

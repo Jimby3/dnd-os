@@ -12,11 +12,12 @@
 </script>
 
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { EllipsisVertical } from '@lucide/svelte';
 	import Button from '#lib/ui/Button.svelte';
 
-	let { label, items }: { label: string; items: MenuItem[] } = $props();
+	// face replaces the ellipsis icon, for a menu opened from a visible value such as a status chip.
+	let { label, items, face }: { label: string; items: MenuItem[]; face?: Snippet } = $props();
 	let open = $state(false);
 	let root: HTMLElement;
 	let trigger: HTMLElement | undefined = $state();
@@ -74,7 +75,8 @@
 
 <div class="menu" bind:this={root}>
 	<Button
-		variant="icon"
+		variant={face ? 'ghost' : 'icon'}
+		class={face ? 'custom-face' : undefined}
 		aria-label={label}
 		aria-haspopup="menu"
 		aria-expanded={open}
@@ -88,7 +90,7 @@
 		}}
 		{@attach (el: HTMLElement) => void (trigger = el)}
 	>
-		<EllipsisVertical size={18} aria-hidden="true" />
+		{#if face}{@render face()}{:else}<EllipsisVertical size={18} aria-hidden="true" />{/if}
 	</Button>
 	{#if open}
 		<div class="list" {id} role="menu" aria-label={label} tabindex="-1" {onkeydown}>
@@ -113,6 +115,9 @@
 <style>
 	.menu {
 		position: relative;
+	}
+	.menu :global(.custom-face) {
+		padding: 0 var(--space-1);
 	}
 	.list {
 		position: absolute;

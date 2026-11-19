@@ -152,6 +152,7 @@ test('DM and player use the quest board without page reloads', async ({ browser 
 	await dm.getByLabel('Quest description').press('Tab');
 	await expect(dm.getByText('A sealed vault rests below the old road.')).toBeVisible();
 	await dm.getByRole('button', { name: firstQuest, exact: true }).click();
+	await expect(dm.getByLabel('Quest title')).toBeFocused();
 	await dm.getByLabel('Quest title').fill(`${firstQuest} (Revised)`);
 	await dm.getByLabel('Quest title').press('Enter');
 	await expect(dm.getByRole('heading', { name: `${firstQuest} (Revised)` })).toBeVisible();
@@ -175,6 +176,10 @@ test('DM and player use the quest board without page reloads', async ({ browser 
 	await questCard.getByRole('button', { name: 'Change quest status' }).click();
 	await dm.getByRole('menuitem', { name: 'Completed' }).click();
 	await expect(dm.getByText('Finished (1)')).toBeVisible();
+	const cartCard = dm.locator('.quests article').filter({ hasText: secondQuest });
+	await cartCard.getByRole('button', { name: 'Quest actions' }).click();
+	await expect(dm.getByRole('menuitem', { name: 'Move up' })).toHaveAttribute('aria-disabled', 'true');
+	await dm.keyboard.press('Escape');
 	await dm.getByText('Finished (1)').click();
 	const completedCard = dm.locator('details.finished article').filter({ hasText: `${firstQuest} (Revised)` });
 	await completedCard.getByRole('button', { name: 'Change quest status' }).click();
@@ -195,6 +200,7 @@ test('DM and player use the quest board without page reloads', async ({ browser 
 	await dm.getByRole('menuitem', { name: 'Hide objective' }).click();
 	await expect(hiddenRow.getByText('Hidden')).toBeVisible();
 	await questCard.getByRole('button', { name: firstObjective, exact: true }).click();
+	await expect(dm.getByLabel('Objective text')).toBeFocused();
 	await dm.getByLabel('Objective text').fill(`${firstObjective} (Revised)`);
 	await dm.getByLabel('Objective text').press('Enter');
 	await expect(questCard.getByText(`${firstObjective} (Revised)`)).toBeVisible();

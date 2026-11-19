@@ -40,6 +40,7 @@
 	let dragTo = $state<number | null>(null);
 	let dragTimer: ReturnType<typeof setTimeout>;
 
+	const focus = (node: HTMLElement) => node.focus();
 	function edit(objective: Objective) {
 		editingId = objective.id;
 		editText = objective.text;
@@ -231,6 +232,7 @@
 										name="text"
 										value={editText}
 										aria-label="Objective text"
+										{@attach focus}
 										oninput={(event) => (editText = event.currentTarget.value)}
 										onchange={(event) => {
 											event.currentTarget.form?.requestSubmit();
