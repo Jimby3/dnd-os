@@ -310,7 +310,7 @@
 									<b class="total" aria-label="Total {r.total}">= {r.total}</b>
 								</p>
 							{/if}
-							{#if r.roller_account_id === accountId}
+							{#if r.roller_account_id === accountId && !r.sheet_details}
 								<Button variant="secondary" size="sm" disabled={busy} onclick={() => rollAgain(r)}
 									>Roll again<span class="sr-only">: {r.expression}</span></Button
 								>
