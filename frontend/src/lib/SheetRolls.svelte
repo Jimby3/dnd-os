@@ -32,7 +32,11 @@
 	import SheetRollResult from '#lib/SheetRollResult.svelte';
 
 	// Rolls from the saved sheet. The server resolves every modifier, so the page sends only the field and the dice faces.
-	let { catalog, dirty }: { catalog: RollCatalog; dirty: boolean } = $props();
+	let {
+		catalog,
+		dirty,
+		busy = $bindable(false)
+	}: { catalog: RollCatalog; dirty: boolean; busy?: boolean } = $props();
 
 	const groups = [
 		['ability/', 'Ability checks'],
@@ -51,7 +55,6 @@
 
 	let mode = $state<Mode>('');
 	let hidden = $state(false);
-	let busy = $state(false);
 	let error = $state('');
 	let result = $state.raw<(DiceRoll & { sheet_details: SheetDetails }) | null>(null);
 	let spend = $state<Record<string, number>>({});
@@ -69,9 +72,13 @@
 	let spendTotal = $derived(Object.values(spend).reduce((n, c) => n + (c || 0), 0));
 
 	async function roll(action: RollAction, counts?: Record<string, number>) {
+		if (busy || dirty) return;
 		busy = true;
 		error = '';
 		try {
+			const url = new URL('?/roll', window.location.href);
+			const { revision, campaign_id, private_rolls } = catalog;
+			const isHidden = hidden && private_rolls;
 			const rollMode = action.modes.includes(mode) ? mode : '';
 			const hit_dice = counts && Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0));
 			const expression = hit_dice
@@ -85,17 +92,17 @@
 			body.set(
 				'roll',
 				JSON.stringify({
-					revision: catalog.revision,
-					campaign_id: catalog.campaign_id,
+					revision,
+					campaign_id,
 					selector: action.selector,
 					hit_dice,
 					mode: rollMode,
-					hidden: hidden && catalog.private_rolls,
+					hidden: isHidden,
 					faces,
 					throws
 				})
 			);
-			const response = await fetch('?/roll', {
+			const response = await fetch(url, {
 				method: 'POST',
 				body,
 				headers: { 'x-sveltekit-action': 'true' }
@@ -110,7 +117,10 @@
 				}
 			} else if (outcome.type === 'failure') {
 				error = String(outcome.data?.rollError ?? 'The roll failed.');
-				if (outcome.status === 409) await invalidateAll();
+				if (outcome.status === 409) {
+					spend = {};
+					await invalidateAll();
+				}
 			} else error = 'The roll failed. Reload the page and try again.';
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'The roll failed.';
@@ -122,16 +132,15 @@
 
 {#snippet rollButton(action: RollAction)}
 	<li>
-		<button
-			type="button"
-			class="roll"
+		<Button
+			variant="secondary"
 			disabled={busy || dirty || !!action.unavailable}
 			aria-describedby={action.unavailable ? `why-${action.selector}` : undefined}
 			onclick={() => roll(action)}
 		>
 			<span>{action.label}</span>
 			<span class="value">{action.modes.length > 1 ? sign(sum(action)) : action.expression}</span>
-		</button>
+		</Button>
 		{#if action.unavailable}<p class="why" id="why-{action.selector}">{action.unavailable}</p>{/if}
 	</li>
 {/snippet}
@@ -201,11 +210,8 @@
 	.sheet-rolls {
 		display: grid;
 		gap: var(--space-2);
-		margin-bottom: var(--space-5);
-		padding: var(--space-4);
-		border: 1px solid var(--line);
-		border-radius: var(--radius-lg);
-		background: var(--surface);
+		margin-block: var(--space-5);
+		overflow-wrap: anywhere;
 	}
 	h2,
 	h3 {
@@ -228,7 +234,7 @@
 	}
 	ul {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
 		gap: var(--space-2);
 		margin: 0;
 		padding: 0;
@@ -238,25 +244,6 @@
 		display: grid;
 		gap: var(--space-1);
 		align-content: start;
-	}
-	.roll {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-		width: 100%;
-		min-height: var(--tap);
-		padding: 0 var(--space-3);
-		border: 0;
-		border-radius: var(--radius-md);
-		background: var(--control);
-		color: var(--ink);
-		font: var(--weight-medium) var(--text-sm) / 1.2 var(--font);
-		text-align: start;
-	}
-	.roll:disabled {
-		color: var(--ink-muted);
-		cursor: not-allowed;
 	}
 	.value {
 		flex: none;
@@ -287,15 +274,5 @@
 	}
 	.hit-dice input {
 		width: 6rem;
-	}
-	@media (hover: hover) {
-		.roll:hover:not(:disabled) {
-			background: var(--control-active);
-		}
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		.roll:active:not(:disabled) {
-			scale: 0.96;
-		}
 	}
 </style>
