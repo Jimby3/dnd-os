@@ -47,6 +47,9 @@
 	{#if roll.mode}<p class="note">
 			{roll.mode === 'adv' ? 'Advantage' : 'Disadvantage'}: kept {roll.dice[roll.kept_index ?? 0]}.
 		</p>{/if}
+	{#if health?.contributions}<p class="note">
+			Healing per die: {health.contributions.join(' + ')} = {roll.total} HP.
+		</p>{/if}
 	{#if outcome}<p class={['health', health?.outcome]}>{outcome}</p>{/if}
 </div>
 
