@@ -1547,3 +1547,59 @@ func TestMapSetLoadsAssetWallsForDMOnly(t *testing.T) {
 		r.Leave(c)
 	}
 }
+
+func TestSheetRollBroadcastPublishesCommittedRollsOnce(t *testing.T) {
+	store := &diceMemoryStore{}
+	r := New("campaign-a", Empty(), store)
+	go r.Run(context.Background())
+	dm := newDiceClient(r, DM, "dm", "Dee")
+	player := newDiceClient(r, Player, "p", "Pia")
+	details := &SheetDetails{SheetID: "s1", CharacterName: "Hero", Selector: "skill/stealth", Label: "Stealth", Modifiers: []SheetModifier{{Label: "Dexterity", Value: 3}}}
+	commit := func(hidden bool) (DiceRoll, error) {
+		return r.CommitRoll(context.Background(), func(ctx context.Context) (DiceRoll, error) {
+			return store.SaveDiceRoll(ctx, "campaign-a", DiceRoll{RollerAccountID: "p", RollerName: "Pia", Expression: "1d20+3", Dice: []int{11}, Modifier: 3, Total: 14, Hidden: hidden, SheetDetails: details})
+		})
+	}
+	public, err := commit(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*Client{dm, player} {
+		m := recv(t, c)
+		var roll DiceRoll
+		json.Unmarshal(m["roll"], &roll)
+		if string(m["type"]) != `"dice.roll"` || roll.ID != public.ID || roll.SheetDetails == nil || roll.SheetDetails.Label != "Stealth" {
+			t.Fatalf("public sheet roll: %v", m)
+		}
+	}
+	if _, err = commit(true); err != nil {
+		t.Fatal(err)
+	}
+	if m := recv(t, dm); string(m["type"]) != `"dice.roll"` {
+		t.Fatalf("DM hidden: %v", m)
+	}
+	if m := recv(t, player); string(m["type"]) != `"dice.secret"` || m["roll"] != nil {
+		t.Fatalf("player hidden: %v", m)
+	}
+	// A failed commit publishes nothing.
+	if _, err = r.CommitRoll(context.Background(), func(context.Context) (DiceRoll, error) { return DiceRoll{}, errors.New("stale") }); err == nil {
+		t.Fatal("failed commit returned no error")
+	}
+	for _, c := range []*Client{dm, player} {
+		select {
+		case b := <-c.Send:
+			t.Fatalf("failed commit sent %s", b)
+		case <-time.After(40 * time.Millisecond):
+		}
+	}
+	// A reconnecting client gets the cached sheet roll in its snapshot. Players do not get the hidden one.
+	for role, want := range map[Role]int{Player: 1, DM: 2} {
+		c := &Client{Role: role, Account: "again", Send: make(chan []byte, 8), Done: make(chan struct{})}
+		r.Join(c)
+		var snap struct{ Rolls []DiceRoll }
+		json.Unmarshal(<-c.Send, &snap)
+		if len(snap.Rolls) != want || snap.Rolls[0].SheetDetails == nil || snap.Rolls[0].ID != public.ID {
+			t.Fatalf("%s snapshot: %+v", role, snap.Rolls)
+		}
+	}
+}

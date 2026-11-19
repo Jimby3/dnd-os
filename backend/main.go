@@ -112,6 +112,8 @@ func main() {
 	mux.HandleFunc("POST /api/characters/{id}/assign", a.assignSheet)
 	mux.HandleFunc("POST /api/characters/{id}/archive", a.archiveSheet)
 	mux.HandleFunc("POST /api/characters/{id}/restore", a.restoreSheet)
+	mux.HandleFunc("GET /api/characters/{id}/rolls", a.sheetRolls)
+	mux.HandleFunc("POST /api/characters/{id}/rolls", a.rollSheet)
 	mux.HandleFunc("GET /api/campaigns", a.campaigns)
 	mux.HandleFunc("POST /api/campaigns", a.createCampaign)
 	mux.HandleFunc("GET /api/campaigns/{id}", a.campaign)

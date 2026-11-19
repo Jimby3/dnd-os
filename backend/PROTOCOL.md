@@ -222,6 +222,8 @@ The server computes `total` (the kept die plus the modifier, or the sum plus the
 
 A DM may set `hidden:true`. Other roles get the error `only the DM can roll privately`. A hidden roll goes only to DM clients. Players receive `{type:"dice.secret",roller_name}`. Hidden rolls are saved with `hidden=true`. Snapshots and history pages leave them out for players.
 
+Sheet rolls come from `POST /api/characters/{id}/rolls` (see `CHARACTERS.md`), not from the socket. The room commits an assigned sheet roll and broadcasts it once with the same `dice.roll` and `dice.secret` rules. The roll also has `sheet_details` `{sheet_id,character_name,selector,label,modifiers,health?}`. Snapshots and history pages include `sheet_details`. Rolls from the socket have none. A failed sheet roll sends no room event. Unassigned sheet rolls never reach a room.
+
 `dice.history {before}` returns `{type:"dice.history",rolls,more}` to the requester. `rolls` holds up to 50 rolls older than the roll `before`, oldest first. `more` is true when older rolls remain.
 
 
