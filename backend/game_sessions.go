@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -147,7 +148,12 @@ func (a *app) gameSessions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 201, session)
 }
 
+var gameSessionTimePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$`)
+
 func parseGameSessionTime(value string) (time.Time, error) {
+	if !gameSessionTimePattern.MatchString(value) {
+		return time.Time{}, errors.New("time must be RFC 3339")
+	}
 	t, err := time.Parse(time.RFC3339, value)
 	if err != nil {
 		return time.Time{}, err

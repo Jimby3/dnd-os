@@ -148,6 +148,10 @@ func TestGameSessionAPI(t *testing.T) {
 	for _, body := range []string{
 		`{"title":"  ","starts_at":"2026-12-05T02:00:00Z"}`,
 		`{"title":"X","starts_at":"tomorrow"}`,
+		`{"title":"X","starts_at":"2026-12-05T2:00:00Z"}`,
+		`{"title":"X","starts_at":"2026-12-05T02:00:00,1Z"}`,
+		`{"title":"X","starts_at":"2026-12-05T02:00:00+24:00"}`,
+		`{"title":"X","starts_at":"2026-12-05T02:00:00-01:60"}`,
 		`{"title":"X","starts_at":"9999-12-31T23:00:00-02:00"}`,
 		`{"title":"X","starts_at":"2026-12-05T02:00:00Z","ends_at":"2026-12-05T01:00:00Z"}`,
 	} {
