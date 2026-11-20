@@ -14,11 +14,12 @@ const CloseRevoked websocket.StatusCode = 4001
 // writeTimeout bounds one frame write. A client that reads slower is closed.
 var writeTimeout = 10 * time.Second
 
-func ServeClient(ctx context.Context, conn *websocket.Conn, r *Room, role Role, account, displayName string, join func(*Client) (bool, string)) {
+func ServeClient(ctx context.Context, conn *websocket.Conn, role Role, account, displayName string, join func(*Client) (*Room, bool, string)) {
 	clientCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c := &Client{Role: role, Account: account, DisplayName: displayName, Send: make(chan []byte, 32), Done: make(chan struct{})}
-	if ok, reason := join(c); !ok {
+	r, ok, reason := join(c)
+	if !ok {
 		if reason != "" {
 			conn.Close(CloseRevoked, reason)
 		} else {

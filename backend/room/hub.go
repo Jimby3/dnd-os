@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -55,7 +56,7 @@ func (h *Hub) Shutdown() {
 func (h *Hub) Get(ctx context.Context, id string) (*Room, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if r := h.rooms[id]; r != nil {
+	if r := h.rooms[id]; r != nil && !r.closed() {
 		return r, nil
 	}
 	state, err := h.store.LoadRoom(ctx, id)
@@ -140,6 +141,38 @@ func (h *Hub) Join(id, account string, generation uint64, r *Room, c *Client) (b
 	return r.Join(c), ""
 }
 
+// liveTries bounds the retries when a room closes under a caller. One retry is enough unless the hub is shutting down.
+const liveTries = 3
+
+// JoinLive joins c to the live room. If the room closes before the join, it gets a fresh room and tries again.
+func (h *Hub) JoinLive(ctx context.Context, id, account string, generation uint64, c *Client) (*Room, bool, string) {
+	for range liveTries {
+		r, err := h.Get(ctx, id)
+		if err != nil {
+			return nil, false, ""
+		}
+		if ok, reason := h.Join(id, account, generation, r, c); ok || reason != "" {
+			return r, ok, reason
+		}
+	}
+	return nil, false, ""
+}
+
+// Do runs fn on the live room. If the room closes before fn's request runs, it gets a fresh room and tries again.
+func (h *Hub) Do(ctx context.Context, id string, fn func(*Room) error) error {
+	var err error
+	for range liveTries {
+		var r *Room
+		if r, err = h.Get(ctx, id); err != nil {
+			return err
+		}
+		if err = fn(r); !errors.Is(err, ErrRoomClosed) {
+			return err
+		}
+	}
+	return err
+}
+
 // Online lists the accounts with a live socket in a loaded room.
 func (h *Hub) Online(id string) []string {
 	h.mu.Lock()
@@ -149,4 +182,13 @@ func (h *Hub) Online(id string) []string {
 		return nil
 	}
 	return r.Online()
+}
+
+func (r *Room) closed() bool {
+	select {
+	case <-r.done:
+		return true
+	default:
+		return false
+	}
 }

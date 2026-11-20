@@ -433,6 +433,9 @@ func (r *Room) Run(ctx context.Context) {
 	}
 }
 
+// ErrRoomClosed means the room loop stopped before it handled the request. The caller can get a fresh room and retry.
+var ErrRoomClosed = errors.New("room is closed")
+
 // Scene runs a scene action inside the room loop. Actions: "create" (blank scene, then switch) and "switch".
 func (r *Room) Scene(ctx context.Context, action, id, name string) (any, error) {
 	req := &sceneRequest{action: action, id: id, name: name, result: make(chan sceneResult, 1)}
@@ -441,7 +444,7 @@ func (r *Room) Scene(ctx context.Context, action, id, name string) (any, error) 
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-r.done:
-		return nil, errors.New("room is closed")
+		return nil, ErrRoomClosed
 	}
 	select {
 	case result := <-req.result:
@@ -449,7 +452,13 @@ func (r *Room) Scene(ctx context.Context, action, id, name string) (any, error) 
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-r.done:
-		return nil, errors.New("room is closed")
+		// The room can close after sending the result.
+		select {
+		case result := <-req.result:
+			return result.value, result.err
+		default:
+			return nil, ErrRoomClosed
+		}
 	}
 }
 
@@ -462,7 +471,7 @@ func (r *Room) CommitRoll(ctx context.Context, fn func(context.Context) (DiceRol
 	case <-ctx.Done():
 		return DiceRoll{}, ctx.Err()
 	case <-r.done:
-		return DiceRoll{}, errors.New("room is closed")
+		return DiceRoll{}, ErrRoomClosed
 	}
 	select {
 	case result := <-req.result:
@@ -473,7 +482,7 @@ func (r *Room) CommitRoll(ctx context.Context, fn func(context.Context) (DiceRol
 		case result := <-req.result:
 			return result.roll, result.err
 		default:
-			return DiceRoll{}, errors.New("room is closed")
+			return DiceRoll{}, ErrRoomClosed
 		}
 	}
 }
