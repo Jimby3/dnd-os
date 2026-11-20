@@ -4,12 +4,19 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 	const token = cookies.get('session');
-	const [campaign, quests] = await Promise.all([
+	const [campaign, quests, permissions] = await Promise.all([
 		api(`/api/campaigns/${params.id}`, token),
-		api(`/api/campaigns/${params.id}/quests`, token)
+		api(`/api/campaigns/${params.id}/quests`, token),
+		api(`/api/campaigns/${params.id}/permissions`, token)
 	]);
 	if (!campaign.response.ok)
-		return { quests: [], isDM: false, error: campaign.data.error ?? 'Could not load campaign' };
+		return {
+			campaignId: params.id,
+			quests: [],
+			isDM: false,
+			canUpdateStatus: false,
+			error: campaign.data.error ?? 'Could not load campaign'
+		};
 	const isDM = campaign.data.members.some(
 		(member: { account_id: string; role: string }) =>
 			member.account_id === locals.user?.id && member.role === 'dm'
@@ -18,6 +25,8 @@ export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 		campaignId: params.id,
 		quests: quests.response.ok ? quests.data.quests : [],
 		isDM,
+		canUpdateStatus:
+			isDM || (permissions.response.ok && permissions.data.effective?.['quest.status'] === true),
 		error: quests.response.ok ? null : (quests.data.error ?? 'Could not load quests')
 	};
 };
@@ -27,9 +36,11 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const { response, data } = await api(`/api/campaigns/${params.id}/quests`, cookies.get('session'), {
 			title: form.get('title'),
-			description: form.get('description')
+			description: form.get('description'),
+			hidden: form.get('hidden') === 'true',
+			sort_order: Number(form.get('sort_order'))
 		});
-		return response.ok ? { saved: true } : fail(response.status, { error: data.error });
+		return response.ok ? { quest: data } : fail(response.status, { error: data.error });
 	},
 	update: async ({ request, params, cookies }) => {
 		const form = await request.formData();
@@ -49,7 +60,7 @@ export const actions: Actions = {
 			undefined,
 			'PATCH'
 		);
-		return response.ok ? { saved: true } : fail(response.status, { error: data.error });
+		return response.ok ? { quest: data } : fail(response.status, { error: data.error });
 	},
 	delete: async ({ request, params, cookies }) => {
 		const form = await request.formData();
@@ -60,7 +71,9 @@ export const actions: Actions = {
 			undefined,
 			'DELETE'
 		);
-		return response.ok ? { saved: true } : fail(response.status, { error: data.error });
+		return response.ok
+			? { deletedQuestId: String(form.get('id')) }
+			: fail(response.status, { error: data.error });
 	},
 	objective: async ({ request, params, cookies }) => {
 		const form = await request.formData();
@@ -70,9 +83,9 @@ export const actions: Actions = {
 			const { response, data } = await api(
 				`/api/campaigns/${params.id}/quests/${quest}/objectives`,
 				cookies.get('session'),
-				{ text: form.get('text') }
+				{ text: form.get('text'), sort_order: Number(form.get('sort_order')) }
 			);
-			return response.ok ? { saved: true } : fail(response.status, { error: data.error });
+			return response.ok ? { questId: quest, objective: data } : fail(response.status, { error: data.error });
 		}
 		const objective = String(form.get('objective'));
 		if (mode === 'delete') {
@@ -83,7 +96,9 @@ export const actions: Actions = {
 				undefined,
 				'DELETE'
 			);
-			return response.ok ? { saved: true } : fail(response.status, { error: data.error });
+			return response.ok
+				? { questId: quest, deletedObjectiveId: objective }
+				: fail(response.status, { error: data.error });
 		}
 		if (mode === 'text') {
 			const { response, data } = await api(
@@ -93,7 +108,7 @@ export const actions: Actions = {
 				undefined,
 				'PATCH'
 			);
-			return response.ok ? { saved: true } : fail(response.status, { error: data.error });
+			return response.ok ? { questId: quest, objective: data } : fail(response.status, { error: data.error });
 		}
 		const { response, data } = await api(
 			`/api/campaigns/${params.id}/quests/${quest}/objectives/${objective}`,
@@ -102,7 +117,7 @@ export const actions: Actions = {
 			undefined,
 			'PATCH'
 		);
-		return response.ok ? { saved: true } : fail(response.status, { error: data.error });
+		return response.ok ? { questId: quest, objective: data } : fail(response.status, { error: data.error });
 	},
 	order: async ({ request, params, cookies }) => {
 		const form = await request.formData();
@@ -114,7 +129,7 @@ export const actions: Actions = {
 			undefined,
 			'PUT'
 		);
-		return response.ok ? { saved: true } : fail(response.status, { error: data.error });
+		return response.ok ? { questOrder: ids } : fail(response.status, { error: data.error });
 	},
 	objectiveOrder: async ({ request, params, cookies }) => {
 		const form = await request.formData();
@@ -127,6 +142,8 @@ export const actions: Actions = {
 			undefined,
 			'PUT'
 		);
-		return response.ok ? { saved: true } : fail(response.status, { error: data.error });
+		return response.ok
+			? { questId: quest, objectiveOrder: ids }
+			: fail(response.status, { error: data.error });
 	}
 };

@@ -2,11 +2,13 @@
 	import { onMount } from 'svelte';
 	import type * as Pixi from 'pixi.js';
 	import { lines } from './gridAlign';
+	import type { LibraryAsset } from './assets';
 	import {
 		addWaypoint,
 		drawingAt,
 		maxMeasurePoints,
 		measureLabel,
+		radiusLabel,
 		ownerColor,
 		ownerColors,
 		pathFeet,
@@ -15,11 +17,14 @@
 		pushTrail,
 		drawingBox,
 		dropCell,
+		freeCell,
 		newId,
 		noteSize,
 		newToken,
 		rowRuns,
+		maxRadius,
 		snapPoint,
+		squaresToFeet,
 		topFogAt,
 		wallAt,
 		type Drawing,
@@ -59,7 +64,9 @@
 		selectWall,
 		account = '',
 		selectedDrawingId = null,
-		selectDrawing = () => {}
+		selectDrawing = () => {},
+		radiusEdit = null,
+		radiusDone = () => {}
 	}: {
 		pen: Pen;
 		room: State;
@@ -99,6 +106,10 @@
 		account?: string;
 		selectedDrawingId?: string | null;
 		selectDrawing?: (id: string | null) => void;
+		/** The token whose light or vision radius the DM drags on the canvas. */
+		radiusEdit?: { id: string; kind: 'light' | 'vision' } | null;
+		/** The radius edit ended: sent, cancelled, or the token left the selection. */
+		radiusDone?: () => void;
 	} = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
@@ -117,6 +128,9 @@
 	let labels: Pixi.Container;
 	let tokens: Pixi.Container;
 	let assetLayer: Pixi.Container;
+	// Spell effects draw translucent, above props and under tokens.
+	let effectLayer: Pixi.Container;
+	const effectAlpha: Record<string, number> = { '/effects/darkness.svg': 0.85 };
 	// Pixi object caches, not reactive state.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const assetViews = new Map<string, Pixi.Sprite>();
@@ -159,6 +173,8 @@
 	let handle: Pixi.Graphics;
 	let handleLabel: Pixi.Text;
 	let handleKey = '';
+	// The radius handle: a ring and a round handle on one token. Squares snap to whole numbers.
+	let radius: { id: string; kind: 'light' | 'vision'; squares: number; dragging: boolean } | null = null;
 	// A wall chain: each click adds a segment from the last point.
 	let wallStart: [number, number] | null = null;
 	let wallNew = false;
@@ -182,12 +198,16 @@
 		highlight = '',
 		activeColor = '',
 		revealColor = '',
+		lightColor = '',
+		visionColor = '',
 		hideColor = '',
 		tokenFill = '',
 		font = '';
 	let tokenDrag: EventListener;
 	let tokenDrop: EventListener;
 	let tokenAdd: EventListener;
+	let assetDrop: EventListener;
+	let assetAdd: EventListener;
 	let ready = $state(false);
 	let renderedMap = $state('');
 	let fogStart: number[] | null = null;
@@ -288,6 +308,16 @@
 			width: 3,
 			alpha: 0.95
 		});
+	}
+	// A dashed ring around the origin of `graphics`.
+	function dashedRing(graphics: Pixi.Graphics, r: number, color: string) {
+		const count = Math.max(12, Math.round((2 * Math.PI * r) / 24)),
+			step = (2 * Math.PI) / count;
+		for (let i = 0; i < count; i++) {
+			const from = i * step;
+			graphics.moveTo(r * Math.cos(from), r * Math.sin(from)).arc(0, 0, r, from, from + step * 0.6);
+		}
+		graphics.stroke({ color, width: 2, alpha: 0.9 });
 	}
 	function drawFog() {
 		if (!fog || !room.map) return;
@@ -803,7 +833,52 @@
 			from: size
 		};
 	}
+	// Keeps `radius` in step with the radiusEdit prop. The edit ends when its token leaves the selection.
+	function syncRadius() {
+		const edit = radiusEdit,
+			token = edit ? room.tokens[edit.id] : undefined;
+		if (!edit || !token || !selection.includes(edit.id)) {
+			radius = null;
+			if (edit) radiusDone();
+			return;
+		}
+		if (radius?.id === edit.id && radius.kind === edit.kind) return;
+		const now = (edit.kind === 'light' ? token.lightRadius : token.visionRadius) ?? 0;
+		radius = {
+			...edit,
+			squares: now > 0 ? Math.min(maxRadius, Math.max(1, Math.round(now))) : edit.kind === 'light' ? 4 : 12,
+			dragging: false
+		};
+	}
+	function drawRadius(r: NonNullable<typeof radius>) {
+		const g = room.map?.grid || 70,
+			view = views.get(r.id),
+			key = JSON.stringify(['radius', r.id, r.kind, r.squares, zoom, g, view?.x, view?.y]);
+		if (key === handleKey) return;
+		handleKey = key;
+		handle.clear();
+		handle.hitArea = null;
+		handle.cursor = 'ew-resize';
+		handleLabel.visible = !!view;
+		if (!view) return;
+		const color = r.kind === 'light' ? lightColor : visionColor,
+			reach = r.squares * g,
+			grip = 7 / zoom;
+		handle.circle(view.x, view.y, reach).stroke({ color, width: 2 / zoom });
+		handle
+			.circle(view.x + reach, view.y, grip)
+			.fill(color)
+			.stroke({ color: tagSurface, width: 2 / zoom });
+		// A 44 px touch area around the handle.
+		handle.hitArea = new PIXI.Circle(view.x + reach, view.y, 22 / zoom);
+		handleLabel.text = `${squaresToFeet(room.map ?? { feetPerGrid: 5 }, r.squares)} ft`;
+		handleLabel.scale.set(1 / zoom);
+		handleLabel.position.set(view.x + reach + 2 * grip, view.y + 2 * grip);
+	}
 	function drawHandle() {
+		syncRadius();
+		if (radius) return drawRadius(radius);
+		handle.cursor = 'nwse-resize';
 		const g = room.map?.grid || 70,
 			t = sizeTarget(),
 			key = JSON.stringify([t, zoom, g]);
@@ -825,7 +900,10 @@
 			.stroke({ color: tagSurface, width: 2 / zoom });
 		// A 44 px touch area around the handle.
 		handle.hitArea = new PIXI.Circle(cx, cy, 22 / zoom);
-		handleLabel.text = `${t.size}×${t.size}`;
+		handleLabel.text =
+			t.kind === 'asset' && room.assets[t.id]?.kind === 'effect'
+				? radiusLabel(t.size, room.map?.feetPerGrid || 5)
+				: `${t.size}×${t.size}`;
 		handleLabel.scale.set(1 / zoom);
 		handleLabel.position.set(cx + 2 * r, cy + 2 * r);
 	}
@@ -951,18 +1029,23 @@
 			const rings = view.children.find((child) => child.label === 'aura-rings') as Pixi.Graphics | undefined;
 			if (rings) {
 				rings.clear();
-				const grid = room.map?.grid ?? 70;
+				const grid = room.map?.grid ?? 70,
+					lightRadius = token.lightRadius ?? 0;
+				// Light spreads from the token centre. Auras measure from its edge (the 5e rule).
+				if (lightRadius > 0) {
+					rings.circle(0, 0, lightRadius * grid).fill({ color: lightColor, alpha: 0.1 });
+					rings.circle(0, 0, lightRadius * grid).stroke({ color: lightColor, width: 2, alpha: 0.55 });
+				}
 				for (const aura of token.auras ?? []) {
 					const color = Number.parseInt(aura.color.replace('#', ''), 16);
 					rings
-						.circle(0, 0, aura.radius * grid)
+						.circle(0, 0, (aura.radius + (token.size || 1) / 2) * grid)
 						.stroke({ color: Number.isNaN(color) ? highlight : color, width: 3, alpha: 0.8 });
 				}
-				const lightRadius = token.lightRadius ?? 0;
-				if (lightRadius > 0) {
-					rings.circle(0, 0, lightRadius * grid).fill({ color: 0xffec99, alpha: 0.08 });
-					rings.circle(0, 0, lightRadius * grid).stroke({ color: 0xffec99, width: 2, alpha: 0.55 });
-				}
+				// Vision shows to the DM and the owner, on a selected token.
+				const vision = token.visionRadius ?? 0;
+				if (vision > 0 && selection.includes(token.id) && (role === 'dm' || token.ownerAccountId === account))
+					dashedRing(rings, vision * grid, visionColor);
 			}
 		}
 	}
@@ -972,7 +1055,7 @@
 		const g = room.map?.grid ?? 70;
 		for (const [id, view] of assetViews)
 			if (!room.assets[id]) {
-				assetLayer.removeChild(view);
+				view.removeFromParent();
 				view.destroy();
 				assetViews.delete(id);
 			}
@@ -988,14 +1071,17 @@
 					if (!room.assets[asset.id] || assetViews.has(asset.id)) return;
 					const sprite = new PIXI.Sprite(texture);
 					sprite.anchor.set(0.5);
-					sprite.eventMode = 'static';
+					const effect = asset.kind === 'effect';
+					if (effect) sprite.alpha = effectAlpha[asset.image] ?? 0.6;
+					// A player click on an effect goes to the token or map under it.
+					sprite.eventMode = effect && role !== 'dm' ? 'none' : 'static';
 					sprite.cursor = role === 'dm' ? 'grab' : 'default';
 					sprite.on('pointerdown', (e) => {
 						if (e.button !== 0 || role !== 'dm' || tool.mode !== 'move' || panTool || spaceDown) return;
 						e.stopPropagation();
 						grabAsset(asset.id, world.toLocal(e.global));
 					});
-					assetLayer.addChild(sprite);
+					(effect ? effectLayer : assetLayer).addChild(sprite);
 					assetViews.set(asset.id, sprite);
 					redrawAssets();
 				})
@@ -1050,6 +1136,8 @@
 			tagMuted = token('--table-ink-muted');
 			ownerInk = Array.from({ length: ownerColors }, (_, i) => token(`--owner-${i + 1}`));
 			revealColor = token('--table-success');
+			lightColor = token('--table-light');
+			visionColor = token('--table-vision');
 			hideColor = token('--table-danger');
 			tokenFill = token('--table-control');
 			font = token('--font');
@@ -1072,6 +1160,7 @@
 			mapLayer = new PIXI.Container();
 			previewLayer = new PIXI.Container();
 			assetLayer = new PIXI.Container();
+			effectLayer = new PIXI.Container();
 			world.addChild(mapLayer, previewLayer);
 			fog = new PIXI.Graphics();
 			fogPreview = new PIXI.Graphics();
@@ -1102,6 +1191,7 @@
 			});
 			world.addChild(
 				assetLayer,
+				effectLayer,
 				dropHighlight,
 				tokens,
 				labels,
@@ -1123,6 +1213,11 @@
 			handle.eventMode = 'static';
 			handle.cursor = 'nwse-resize';
 			handle.on('pointerdown', (e) => {
+				if (radius && e.button === 0 && !spaceDown) {
+					e.stopPropagation();
+					radius.dragging = true;
+					return;
+				}
 				const t = sizeTarget();
 				if (e.button !== 0 || !t || spaceDown) return;
 				e.stopPropagation();
@@ -1137,6 +1232,8 @@
 					last = { x: e.global.x, y: e.global.y };
 					return;
 				}
+				// A press outside the handle ends the radius edit.
+				if (radius && !radius.dragging) radiusDone();
 				const p = world.toLocal(e.global);
 				if (e.button === 0 && pingTool() && !itemAt(p)) {
 					const shift = e.shiftKey;
@@ -1278,6 +1375,16 @@
 					inkDrag.dy = p.y - inkDrag.sy;
 					inkViews.get(inkDrag.id)?.position.set(...offsetFor(inkDrag.id, inkDrag.dx, inkDrag.dy));
 					drawInkMarks();
+					return;
+				}
+				if (radius?.dragging) {
+					const p = world.toLocal(e.global),
+						view = views.get(radius.id);
+					if (view)
+						radius.squares = Math.max(
+							1,
+							Math.min(maxRadius, Math.round(Math.hypot(p.x - view.x, p.y - view.y) / (room.map?.grid || 70)))
+						);
 					return;
 				}
 				if (resizing) {
@@ -1430,6 +1537,16 @@
 						// A rejected move gets no echo. Put the drawing back.
 						setTimeout(drawInk, 1500);
 					}
+					return;
+				}
+				if (radius?.dragging) {
+					const r = radius;
+					radius = null;
+					send('token.update', {
+						id: r.id,
+						[r.kind === 'light' ? 'lightRadius' : 'visionRadius']: r.squares
+					});
+					radiusDone();
 					return;
 				}
 				const free = role === 'dm' && e.altKey ? { free: true } : {};
@@ -1630,22 +1747,22 @@
 			window.addEventListener('table-wall-done', wallDone);
 			// Token tiles in the Tokens panel ask the canvas to place a token.
 			// The canvas calls preventDefault when it sends token.add.
-			const dropPoint = (detail: { x: number; y: number }) => {
+			const dropPoint = (detail: { x: number; y: number; size?: number }) => {
 				if (!host.contains(document.elementFromPoint(detail.x, detail.y))) return null;
 				const r = instance.canvas.getBoundingClientRect(),
 					p = world.toLocal({ x: detail.x - r.left, y: detail.y - r.top });
 				if (!room.map) return { x: p.x, y: p.y };
 				if (p.x < 0 || p.y < 0 || p.x > room.map.width || p.y > room.map.height) return null;
-				return dropCell(room.map, p.x, p.y);
+				return dropCell(room.map, p.x, p.y, detail.size);
 			};
 			tokenDrag = (e: Event) => {
-				const detail = (e as CustomEvent<{ x: number; y: number } | null>).detail,
+				const detail = (e as CustomEvent<{ x: number; y: number; size?: number } | null>).detail,
 					cell = role === 'dm' && detail ? dropPoint(detail) : null,
-					g = room.map?.grid || 70;
+					side = (room.map?.grid || 70) * (detail?.size ?? 1);
 				dropHighlight.clear();
 				if (cell)
 					dropHighlight
-						.rect(cell.x - g / 2, cell.y - g / 2, g, g)
+						.rect(cell.x - side / 2, cell.y - side / 2, side, side)
 						.fill({ color: highlight, alpha: 0.22 })
 						.stroke({ color: highlight, width: 3 });
 			};
@@ -1667,9 +1784,34 @@
 				send('token.add', newToken((e as CustomEvent<TokenRequest>).detail, x, y, true));
 				e.preventDefault();
 			};
+			// Prop and effect tiles in the Props panel ask the canvas to place an asset, as token tiles do.
+			assetDrop = (e: Event) => {
+				const detail = (e as CustomEvent<{ asset: LibraryAsset; x: number; y: number; size: number }>).detail,
+					cell = role === 'dm' ? dropPoint(detail) : null;
+				dropHighlight.clear();
+				if (!cell) return;
+				send('asset.add', { id: newId(), asset_id: detail.asset.id, ...cell, size: detail.size });
+				e.preventDefault();
+			};
+			assetAdd = (e: Event) => {
+				if (role !== 'dm') return;
+				let { x, y } = world.toLocal({ x: app.screen.width / 2, y: app.screen.height / 2 });
+				if (room.map) {
+					x = Math.max(0, Math.min(room.map.width, x));
+					y = Math.max(0, Math.min(room.map.height, y));
+					({ x, y } = freeCell(room.map, x, y, Object.values(room.assets)));
+				}
+				const { asset, size } = (e as CustomEvent<{ asset: LibraryAsset; size: number }>).detail;
+				send('asset.add', { id: newId(), asset_id: asset.id, x, y, size });
+				e.preventDefault();
+			};
 			window.addEventListener('table-token-drag', tokenDrag);
 			window.addEventListener('table-token-drop', tokenDrop);
 			window.addEventListener('table-token-add', tokenAdd);
+			// The asset drag outlines the same one-cell footprint as a token drag.
+			window.addEventListener('table-asset-drag', tokenDrag);
+			window.addEventListener('table-asset-drop', assetDrop);
+			window.addEventListener('table-asset-add', assetAdd);
 			// Name tags follow their token every frame and keep their screen size on every zoom change.
 			instance.ticker.add(() => {
 				drawHandle();
@@ -1726,6 +1868,7 @@
 				const typing = !!target?.closest('input, textarea, select, [contenteditable]');
 				if (k.code === 'Space' && !typing) spaceDown = true;
 				if (k.key === 'Escape') {
+					if (radius) radiusDone();
 					// Escape ends a measurement in progress, and in the Measure tool clears the kept one.
 					if (measurePoints || measureMode !== 'none') clearMeasure();
 					fogStart = null;
@@ -1745,6 +1888,16 @@
 				// The table page deletes selected tokens.
 				if ((k.key === 'Delete' || k.key === 'Backspace') && selectedFogId && !typing)
 					send('fog.remove', { id: selectedFogId });
+				// shortcut: the item menu does not cover props yet. Delete is the only way to remove one.
+				if (
+					(k.key === 'Delete' || k.key === 'Backspace') &&
+					selectedAssetId &&
+					tool.mode === 'move' &&
+					!typing
+				) {
+					send('asset.remove', { id: selectedAssetId });
+					selectedAssetId = null;
+				}
 				if (
 					(k.key === 'Delete' || k.key === 'Backspace') &&
 					selectedWallId &&
@@ -1837,6 +1990,9 @@
 			window.removeEventListener('table-token-drag', tokenDrag);
 			window.removeEventListener('table-token-drop', tokenDrop);
 			window.removeEventListener('table-token-add', tokenAdd);
+			window.removeEventListener('table-asset-drag', tokenDrag);
+			window.removeEventListener('table-asset-drop', assetDrop);
+			window.removeEventListener('table-asset-add', assetAdd);
 			window.removeEventListener('table-measure-clear', measureClear);
 			document.removeEventListener('visibilitychange', onVisibility);
 			if (app) app.canvas.removeEventListener('pointerleave', onPointerLeave);

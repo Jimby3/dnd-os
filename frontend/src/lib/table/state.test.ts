@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	addWaypoint,
 	measureLabel,
+	radiusLabel,
 	ownerColor,
 	pathFeet,
 	drawingAt,
@@ -13,7 +14,12 @@ import {
 	clearPointer,
 	emptyState,
 	fitView,
+	feetToSquares,
 	fogLabel,
+	lightPresets,
+	matchPreset,
+	squaresToFeet,
+	visionPresets,
 	moveToken,
 	newId,
 	receiveChatHistory,
@@ -534,6 +540,10 @@ describe('measurement labels and waypoints', () => {
 		expect(measureLabel(17.32, 5)).toBe('17.3 ft · 3.5 sq');
 		expect(measureLabel(20, 10)).toBe('20 ft · 2 sq');
 	});
+	it('labels an effect radius in feet', () => {
+		expect(radiusLabel(8, 5)).toBe('20 ft radius');
+		expect(radiusLabel(3, 5)).toBe('7.5 ft radius');
+	});
 	it('sums path segments by the server rule', () => {
 		expect(
 			pathFeet(map, [
@@ -558,5 +568,22 @@ describe('measurement labels and waypoints', () => {
 	it('gives one owner one stable color token', () => {
 		expect(ownerColor('Ada')).toBe(ownerColor('Ada'));
 		expect(ownerColor('Ada')).toMatch(/^--owner-[1-6]$/);
+	});
+});
+
+describe('light and vision presets', () => {
+	it('converts feet and squares at 5 ft and 10 ft per square', () => {
+		expect(feetToSquares({ feetPerGrid: 5 }, 20)).toBe(4);
+		expect(feetToSquares({ feetPerGrid: 10 }, 20)).toBe(2);
+		expect(squaresToFeet({ feetPerGrid: 5 }, 5)).toBe(25);
+		expect(squaresToFeet({ feetPerGrid: 10 }, 5)).toBe(50);
+		expect(feetToSquares({ feetPerGrid: 0 }, 10)).toBe(2);
+	});
+	it('matches a size to a preset for the checked state', () => {
+		expect(matchPreset({ feetPerGrid: 5 }, lightPresets, 4)?.label).toBe('Torch');
+		expect(matchPreset({ feetPerGrid: 10 }, lightPresets, 2)?.label).toBe('Torch');
+		expect(matchPreset({ feetPerGrid: 5 }, lightPresets, 5)).toBeUndefined();
+		expect(matchPreset({ feetPerGrid: 5 }, visionPresets, 0)?.label).toBe('Normal');
+		expect(matchPreset({ feetPerGrid: 5 }, visionPresets, 12)?.feet).toBe(60);
 	});
 });

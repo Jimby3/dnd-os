@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"dnd-os/backend/room"
 )
 
 var ErrInvalidSheet = errors.New("invalid sheet")
@@ -128,6 +130,33 @@ func (d SheetData) Validate() error {
 	for k, v := range d.Currency {
 		if len(k) > 20 || v < 0 || v > 100000000 {
 			return ErrInvalidSheet
+		}
+	}
+	return nil
+}
+
+// CheckDiceLimits applies the board limits to new and changed entry formulas.
+// Each list keeps up to its previous count of each formula outside the limits.
+func (d SheetData) CheckDiceLimits(previous *SheetData) error {
+	for _, name := range rollLists {
+		allowed := map[string]int{}
+		if previous != nil {
+			for _, e := range previous.list(name) {
+				if _, err := room.ParseExpression(e.Dice); e.Dice != "" && err != nil {
+					allowed[e.Dice]++
+				}
+			}
+		}
+		for _, e := range d.list(name) {
+			if e.Dice == "" {
+				continue
+			}
+			if _, err := room.ParseExpression(e.Dice); err != nil {
+				if allowed[e.Dice] == 0 {
+					return fmt.Errorf("%w: %s dice %q: %v", ErrInvalidSheet, e.Name, e.Dice, err)
+				}
+				allowed[e.Dice]--
+			}
 		}
 	}
 	return nil

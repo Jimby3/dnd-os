@@ -64,3 +64,20 @@ func TestValidateRollRejectsInvalidInput(t *testing.T) {
 		t.Error("oversize throws accepted")
 	}
 }
+
+func TestValidateRollParseExpressionLimits(t *testing.T) {
+	for _, ok := range []string{"20d6", "1d100+100", "1d2-100", "2d20kh1+5", "d6+d8"} {
+		if _, err := ParseExpression(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"0d6", "21d6", "1d6+101", "10d6+11d4", "1d1", "1d101", "2d6kh1", "x"} {
+		if _, err := ParseExpression(bad); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	parsed, _ := ParseExpression("2d8+1d10-3")
+	if len(parsed.Terms) != 2 || parsed.Terms[1] != (DiceTerm{1, 10}) || parsed.Modifier != -3 || parsed.Keep != "" {
+		t.Fatalf("parsed %+v", parsed)
+	}
+}

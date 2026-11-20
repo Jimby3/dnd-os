@@ -71,7 +71,7 @@ Clients send JSON objects with `type` and `payload` fields:
 | --- | --- | --- |
 | `token.add` | `{id,name,x,y,size?,free?,hidden,image,asset_id?,ownerAccountId,currentHp,maxHp,lightRadius,visionRadius,auras}` | DM; with `asset_id`, the server checks the asset and sets `image`; see "Free placement" |
 | `token.move` | `{id,x,y,free?}` | DM or player with `token.move`, visible token only |
-| `token.update` | `{id,name?,x?,y?,size?,hidden?,locked?,conditions?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM; owner with `token.edit` for `name`, `size`, and `conditions` only |
+| `token.update` | `{id,name?,x?,y?,size?,hidden?,locked?,conditions?,image?,ownerAccountId?,currentHp?,maxHp?,lightRadius?,visionRadius?,auras?}` | DM; owner with `token.edit` for `name`, `size`, `conditions`, `lightRadius`, and `auras` only |
 | `token.remove` | `{id}` | DM; owner with `token.create` |
 | `tokens.move` | `{moves:[{id,x,y}],free?}` | DM or player with `token.move`, visible tokens only; see "Token batches" |
 | `tokens.update` | `{updates:[<token.update payload>]}` | As `token.update`, for each item |
@@ -109,6 +109,8 @@ Clients send JSON objects with `type` and `payload` fields:
 | `combat.clear` | `{}` | DM |
 | `sync` | `{}` | DM or player |
 
+Clients draw a placement with `kind` `effect` translucent, above props and under tokens. Players cannot select it, so a click goes to the token under it. The built-in effects (`/effects/*.svg`) are DM only in version 1.
+
 Accepted changes use `{type:"event",rev,change:{type,payload}}`. Combat changes use `combat.set` with a role-specific view. `next` ticks conditions on the ending entry. `prev` does not restore them.
 
 Invalid or forbidden messages return `{type:"error",for:<message type>,error}`. Denied capabilities return `permission denied: <capability>`.
@@ -137,7 +139,7 @@ DM reveal shapes add visible cells. DM hide shapes mask visible and explored cel
 
 Visibility and exploration cells each cover 20 map pixels. Room state stores exploration by account. A map change clears walls and exploration. Legacy tokens load with zero numeric properties and empty auras.
 
-The API requires non-negative radii and max HP. Current HP must be between zero and max HP. Aura radius must be non-negative. Aura color must use `#RRGGBB`. Wall segments require distinct finite endpoints.
+The API requires radii from 0 to 60 squares (a larger radius returns `radius too large`), at most 4 auras per token, and non-negative max HP. Current HP must be between zero and max HP. Aura radius must be non-negative. Aura color must use `#RRGGBB`. Wall segments require distinct finite endpoints.
 
 ## Token batches
 
@@ -149,7 +151,7 @@ The API requires non-negative radii and max HP. Current HP must be between zero 
 
 `conditions` is a list of 5e SRD condition names: `blinded`, `charmed`, `deafened`, `exhaustion`, `frightened`, `grappled`, `incapacitated`, `invisible`, `paralyzed`, `petrified`, `poisoned`, `prone`, `restrained`, `stunned`, `unconscious`. Unknown or repeated names return an error. Old tokens load with `locked:false` and `conditions:[]`. Token conditions have no duration. Combat entries keep their own timed conditions (`combat.conditions`).
 
-A player may change `name` (1 to 100 characters after trimming), `size`, and `conditions` on a visible token they own, with `token.edit`. With `token.create`, they may duplicate or remove it. Any other field, or a token they do not own, returns an error.
+A player may change `name` (1 to 100 characters after trimming), `size`, `conditions`, `lightRadius`, and `auras` on a visible token they own, with `token.edit`. With `token.create`, they may duplicate or remove it. Any other field, or a token they do not own, returns an error.
 
 ## Free placement
 
@@ -197,7 +199,7 @@ Player overrides take precedence over campaign defaults. DMs bypass these checks
 With `combat` allowed, players may change their own entries and conditions. They may use `combat.turn` `next` on their own active turn.
 Players cannot use `combat.move`, `combat.clear`, `combat.start`, or `combat.turn` `start`, `prev`, or `end`.
 
-DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. The `map.measure` capability allows players to use `measure.set`. Players can always clear their own measurement. The `map.pointer` capability allows players to use `pointer.set`. Players can always clear their own pointer. Both capabilities are allowed by default. DMs bypass player permissions.
+DM members can read or replace all permissions with `GET` and `PUT /api/campaigns/{id}/permissions`. Player members can `GET` it and receive only `{effective:{capability:boolean}}` for their own account, with no defaults and no other accounts' overrides. The `map.measure` capability allows players to use `measure.set`. Players can always clear their own measurement. The `map.pointer` capability allows players to use `pointer.set`. Players can always clear their own pointer. Both capabilities are allowed by default. DMs bypass player permissions.
 PUT accepts `{defaults:{capability:boolean},overrides:{accountId:{capability:boolean}}}`.
 It returns 400 for unknown capabilities or overrides for non-player accounts. It returns 403 for non-DMs.
 After a change, the server sends each player `{type:"perms",perms:{...}}`.
@@ -243,6 +245,8 @@ Notation is one or more `NdS` terms joined by `+`, then one optional signed modi
 The server computes `total` (the kept die plus the modifier, or the sum plus the modifier), saves the roll, and broadcasts `{type:"dice.roll",roll:{id,roller_account_id,roller_name,expression,dice,modifier,total,mode,kept_index,hidden,throws,created_at}}`. `kept_index` is the kept die for `adv` and `dis`, else 0. Dice broadcasts do not include or change a map revision. A failed save sends an error to the roller and sends no roll to the room.
 
 A DM may set `hidden:true`. Other roles get the error `only the DM can roll privately`. A hidden roll goes only to DM clients. Players receive `{type:"dice.secret",roller_name}`. Hidden rolls are saved with `hidden=true`. Snapshots and history pages leave them out for players.
+
+Sheet rolls come from `POST /api/characters/{id}/rolls` (see `CHARACTERS.md`), not from the socket. The room commits an assigned sheet roll and broadcasts it once with the same `dice.roll` and `dice.secret` rules. The roll also has `sheet_details` `{sheet_id,character_name,selector,label,modifiers,health?}`. Snapshots and history pages include `sheet_details`. Rolls from the socket have none. A failed sheet roll sends no room event. Unassigned sheet rolls never reach a room.
 
 `dice.history {before}` returns `{type:"dice.history",rolls,more}` to the requester. `rolls` holds up to 50 rolls older than the roll `before`, oldest first. `more` is true when older rolls remain.
 

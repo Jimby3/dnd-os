@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel, mapURL } from './panels';
+import { openPanel, mapURL, uploadProp } from './panels';
 
 const email = `task331-${randomUUID()}@example.invalid`;
 const playerEmail = `task331-player-${randomUUID()}@example.invalid`;
@@ -190,15 +190,19 @@ test('DM sizes by handle, snaps fog and walls, and chains and deletes walls', as
 	await dm.getByRole('button', { name: 'Hero', exact: true }).click();
 	await dm.getByRole('button', { name: 'Edit Hero' }).click();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 331 player' });
-	await dm.getByLabel('Vision radius (squares)').fill('10');
-	await dm.getByLabel('Vision radius (squares)').press('Tab');
-	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at');
 	await dm.keyboard.press('Escape');
 	await dm.keyboard.press('Escape');
 	await dm.getByRole('button', { name: 'Fit map' }).click();
 
-	// Select Hero and drag the corner handle one square out: 2x2, top-left corner kept.
+	// Give Hero darkvision from the item menu, so the player sees the token.
 	const hero = await at(dm, 'Visible tokens', 'Hero');
+	const heroPoint = await screen(dm, hero.x, hero.y);
+	await dm.mouse.click(heroPoint.x, heroPoint.y, { button: 'right' });
+	await dm.getByRole('menuitem', { name: 'Vision' }).click();
+	await dm.getByRole('menuitemradio', { name: 'Darkvision 60 ft' }).click();
+	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at');
+
+	// Select Hero and drag the corner handle one square out: 2x2, top-left corner kept.
 	await click(dm, hero.x, hero.y);
 	await expect(dm.getByRole('toolbar', { name: 'Selected tokens' })).toBeVisible();
 	await shoot(dm, 'token-handle', true);
@@ -219,18 +223,8 @@ test('DM sizes by handle, snaps fog and walls, and chains and deletes walls', as
 	expect(Math.abs(free.y - (hero.y + 47))).toBeLessThanOrEqual(2);
 
 	// A prop resizes by its handle too.
-	await openPanel(dm, 'Asset library');
-	const png = Buffer.from(
-		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=',
-		'base64'
-	);
-	await dm.getByLabel('Name', { exact: true }).fill(propName);
-	await dm.locator('section[aria-label="Asset library"] select').last().selectOption('prop');
-	await dm
-		.locator('input[type=file]')
-		.setInputFiles({ name: 'prop.png', mimeType: 'image/png', buffer: png });
-	await dm.getByRole('button', { name: 'Upload' }).click();
-	await dm.locator('.asset').filter({ hasText: propName }).getByRole('button', { name: 'Place' }).click();
+	await uploadProp(dm, propName);
+	await dm.getByRole('button', { name: `Place ${propName}` }).click();
 	await expect(dm.getByLabel('Selected placement size (squares)')).toHaveCount(0);
 	await expect(player.getByLabel('Placed assets')).toContainText('prop asset at', { timeout: 15000 });
 	await dm.keyboard.press('Escape');

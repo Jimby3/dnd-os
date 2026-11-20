@@ -94,6 +94,35 @@ func TestSearchAssetsReturnsBuiltinGridAndHidesRetiredRows(t *testing.T) {
 	}
 }
 
+func TestSearchAssetsReturnsBuiltinEffects(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	dm, campaign, err := store.CreateOwner(ctx, fmt.Sprintf("assets-effects-%d@example.invalid", time.Now().UnixNano()), "DM", "password123", "Effects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	effects, err := store.SearchAssets(ctx, dm.ID, campaign.ID, "", "effect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, a := range effects {
+		if a.Visibility == "builtin" && a.ImageURL == "/effects/"+strings.ToLower(a.Name)+".svg" {
+			names = append(names, a.Name)
+		}
+	}
+	if strings.Join(names, ",") != "Acid,Cold,Darkness,Fire,Lightning,Necrotic,Radiant" {
+		t.Fatalf("builtin effects=%v", names)
+	}
+}
+
 func TestMapLibrarySortAndRename(t *testing.T) {
 	if os.Getenv("PGHOST") == "" {
 		t.Skip("set PGHOST and related PG* variables to a migrated test database")
@@ -209,5 +238,74 @@ func TestUploadUVTTStoresGridAndWalls(t *testing.T) {
 	// Builtin walls come from scripts/uvtt-walls.py.
 	if counts["Two rooms"] != 2 || counts["Dwarven Forge Cavern"] == 0 || counts["Lich's Tomb"] == 0 || counts["Roadside Inn"] == 0 || counts["Forest Road Ambush"] != 0 {
 		t.Fatalf("wall counts %v", counts)
+	}
+}
+
+func TestAssetVisibilityOwnerOnlyAndPrivateHidden(t *testing.T) {
+	if os.Getenv("PGHOST") == "" {
+		t.Skip("set PGHOST and related PG* variables to a migrated test database")
+	}
+	ctx := context.Background()
+	store, err := NewStore(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	dm, campaign, err := store.CreateOwner(ctx, "propvis-"+suffix+"@example.invalid", "DM", "password123", "Props")
+	if err != nil {
+		t.Fatal(err)
+	}
+	player, err := store.CreateAccount(ctx, "propvis-player-"+suffix+"@example.invalid", "Player")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.AddMembership(ctx, campaign.ID, player.ID, RolePlayer); err != nil {
+		t.Fatal(err)
+	}
+	var propID string
+	if err = store.pool.QueryRow(ctx, `INSERT INTO assets (name,kind,owner_account_id,upload_campaign_id,visibility,image_path,mime_type) VALUES ('Barrel','prop',$1,$2,'shared','x','image/png') RETURNING id::text`, dm.ID, campaign.ID).Scan(&propID); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{store: store}
+	patch := func(account Account, body string) int {
+		session, err := store.CreateSession(ctx, account.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPatch, "/api/assets/"+propID, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+session)
+		req.SetPathValue("asset", propID)
+		rec := httptest.NewRecorder()
+		a.renameAsset(rec, req)
+		return rec.Code
+	}
+	if got := patch(player, `{"visibility":"private"}`); got != http.StatusForbidden {
+		t.Fatalf("non-owner visibility status=%d, want 403", got)
+	}
+	if got := patch(dm, `{"visibility":"builtin"}`); got != http.StatusBadRequest {
+		t.Fatalf("builtin visibility status=%d, want 400", got)
+	}
+	if got := patch(dm, `{"visibility":"private"}`); got != http.StatusNoContent {
+		t.Fatalf("owner visibility status=%d, want 204", got)
+	}
+	var name, visibility string
+	if err = store.pool.QueryRow(ctx, `SELECT name,visibility FROM assets WHERE id=$1`, propID).Scan(&name, &visibility); err != nil || name != "Barrel" || visibility != "private" {
+		t.Fatalf("name=%q visibility=%q err=%v", name, visibility, err)
+	}
+	seen := func(account Account) bool {
+		props, err := store.SearchAssets(ctx, account.ID, campaign.ID, "Barrel", "prop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range props {
+			if p.ID == propID {
+				return true
+			}
+		}
+		return false
+	}
+	if !seen(dm) || seen(player) {
+		t.Fatalf("private prop: owner sees=%v, other member sees=%v; want true, false", seen(dm), seen(player))
 	}
 }

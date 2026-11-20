@@ -138,7 +138,7 @@ test('the DM finds, stars, applies, renames, and deletes a map in the Map panel'
 	await dm.getByRole('menuitem', { name: 'Rename…' }).click();
 	await dm.getByRole('dialog', { name: 'Rename Cellar' }).getByLabel('Name').fill('Wine cellar');
 	await dm.getByRole('button', { name: 'Save' }).click();
-	await expect(dm.getByText('Map renamed')).toBeVisible();
+	await expect(dm.getByText('Wine cellar renamed')).toBeVisible();
 	await expect(tiles.getByRole('button', { name: 'Choose Wine cellar' })).toBeVisible();
 
 	// Delete waits for the Undo toast.
@@ -163,10 +163,9 @@ test('the DM finds, stars, applies, renames, and deletes a map in the Map panel'
 	expect(names).toContain('Wine cellar');
 	expect(names).not.toContain('Crypt');
 
-	// The asset library no longer lists maps.
-	await openPanel(dm, 'Asset library');
-	await expect(dm.locator('section[aria-label="Asset library"] option[value="map"]')).toHaveCount(0);
-	await expect(dm.locator('.asset').filter({ hasText: 'Wine cellar' })).toHaveCount(0);
+	// The Props panel does not list maps.
+	await openPanel(dm, 'Props');
+	await expect(dm.getByRole('button', { name: 'Place Wine cellar' })).toHaveCount(0);
 	expect(errors).toEqual([]);
 
 	if (shots) {

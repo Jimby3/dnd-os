@@ -5,15 +5,20 @@
 
 	// A searchable tile grid of library assets. A tile menu opens on right-click,
 	// Shift+F10, a long press, or the "..." button. It follows the ItemMenu pattern.
+	// With `place`, a mouse or pen drags a tile onto the map, and a press adds it near
+	// the view center. The drag follows the TokenPresets pattern.
 	let {
 		assets,
 		label,
 		selected = null,
 		query = $bindable(''),
+		place = false,
+		defaultSize = 1,
 		pick,
 		favorite,
 		rename,
 		remove,
+		setVisibility,
 		pickWithoutWalls,
 		first
 	}: {
@@ -22,10 +27,16 @@
 		label: string;
 		selected?: string | null;
 		query?: string;
-		pick: (asset: LibraryAsset) => void;
+		/** Tiles place the asset on the map through `table-asset-*` window events. */
+		place?: boolean;
+		/** The size in squares of a placed asset. */
+		defaultSize?: number;
+		pick?: (asset: LibraryAsset) => void;
 		favorite: (asset: LibraryAsset) => void;
 		rename: (asset: LibraryAsset, name: string) => void;
 		remove: (asset: LibraryAsset) => void;
+		/** Shown in the tile menu of an asset the viewer owns. */
+		setVisibility?: (asset: LibraryAsset, visibility: 'shared' | 'private') => void;
 		/** Shown in the tile menu of an asset with walls. */
 		pickWithoutWalls?: (asset: LibraryAsset) => void;
 		/** A tile before the assets, for example "Upload". */
@@ -47,6 +58,27 @@
 	// A touch held still for 500 ms opens the menu. The click after it does not pick.
 	let press: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
 	let skipClick = false;
+	// Pointer state of one mouse or pen press on a placeable tile. Only `ghost` drives the template.
+	let drag: { id: number; x: number; y: number; asset: LibraryAsset } | null = null;
+	let ghost = $state<{ x: number; y: number; image: string } | null>(null);
+	let status = $state('');
+	// The canvas calls preventDefault when it places the asset.
+	function ask(
+		type: 'table-asset-add' | 'table-asset-drop',
+		detail: { asset: LibraryAsset; x?: number; y?: number }
+	) {
+		const event = new CustomEvent(type, { detail: { ...detail, size: defaultSize }, cancelable: true });
+		if (!window.dispatchEvent(event)) status = `${detail.asset.name} placed`;
+	}
+	function endDrag(drop: boolean) {
+		if (ghost && drag && drop) ask('table-asset-drop', { asset: drag.asset, x: ghost.x, y: ghost.y });
+		if (ghost) {
+			window.dispatchEvent(new CustomEvent('table-asset-drag', { detail: null }));
+			skipClick = true;
+		}
+		drag = null;
+		ghost = null;
+	}
 
 	function open(asset: LibraryAsset, x: number, y: number, opener: HTMLElement) {
 		view = 'main';
@@ -103,14 +135,14 @@
 		placeholder="Search {label}"
 	/></label
 >
-<ul class="tiles" aria-label={label[0].toUpperCase() + label.slice(1)}>
+<ul class={['tiles', place && 'place']} aria-label={label[0].toUpperCase() + label.slice(1)}>
 	{#if first}<li>{@render first()}</li>{/if}
 	{#each shown as asset (asset.id)}<li class="tile">
 			<button
 				type="button"
 				class="pick"
-				aria-label="Choose {asset.name}"
-				aria-pressed={selected === asset.id}
+				aria-label="{place ? 'Place' : 'Choose'} {asset.name}"
+				aria-pressed={place ? undefined : selected === asset.id}
 				oncontextmenu={(e) => {
 					e.preventDefault();
 					cancelPress();
@@ -120,7 +152,12 @@
 					open(asset, keyboard ? r.left : e.clientX, keyboard ? r.bottom : e.clientY, e.currentTarget);
 				}}
 				onpointerdown={(e) => {
-					if (e.pointerType !== 'touch') return;
+					if (e.pointerType !== 'touch') {
+						if (!place || e.button !== 0) return;
+						e.currentTarget.setPointerCapture(e.pointerId);
+						drag = { id: e.pointerId, x: e.clientX, y: e.clientY, asset };
+						return;
+					}
 					const opener = e.currentTarget;
 					const { clientX: x, clientY: y } = e;
 					press = {
@@ -135,12 +172,28 @@
 				}}
 				onpointermove={(e) => {
 					if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancelPress();
+					if (!drag || drag.id !== e.pointerId) return;
+					if (!ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+					ghost = { x: e.clientX, y: e.clientY, image: asset.thumb_url };
+					window.dispatchEvent(
+						new CustomEvent('table-asset-drag', {
+							detail: { x: e.clientX, y: e.clientY, size: defaultSize }
+						})
+					);
 				}}
-				onpointerup={cancelPress}
-				onpointercancel={cancelPress}
+				onpointerup={(e) => {
+					cancelPress();
+					if (drag?.id === e.pointerId) endDrag(true);
+				}}
+				onpointercancel={() => {
+					cancelPress();
+					endDrag(false);
+				}}
+				ondragstart={(e) => e.preventDefault()}
 				onclick={() => {
 					if (skipClick) skipClick = false;
-					else pick(asset);
+					else if (place) ask('table-asset-add', { asset });
+					else pick?.(asset);
 				}}
 				><img src={asset.thumb_url} alt="" draggable="false" /><span>{asset.name}</span
 				>{#if asset.walls}<small>{asset.walls} walls</small>{/if}</button
@@ -210,6 +263,14 @@
 						view = 'rename';
 					}}>Rename…</button
 				>{/if}
+			{#if setVisibility && asset.can_rename && asset.visibility !== 'builtin'}<button
+					type="button"
+					role="menuitem"
+					onclick={() => {
+						close(true);
+						setVisibility(asset, asset.visibility === 'private' ? 'shared' : 'private');
+					}}>{asset.visibility === 'private' ? 'Make shared' : 'Make private'}</button
+				>{/if}
 			{#if asset.can_delete}<hr />
 				<button
 					type="button"
@@ -237,7 +298,18 @@
 		{/if}
 	</div>
 {/if}
-<svelte:window onresize={() => menu && close(false)} />
+{#if place}<p class="sr-only" role="status">{status}</p>{/if}
+{#if ghost}<img
+		class="ghost"
+		src={ghost.image}
+		alt=""
+		style:translate="calc({ghost.x}px - 50%) calc({ghost.y}px - 50%)"
+		{@attach toBody}
+	/>{/if}
+<svelte:window
+	onresize={() => menu && close(false)}
+	onkeydown={(e) => e.key === 'Escape' && ghost && endDrag(false)}
+/>
 <svelte:document
 	onpointerdown={(e) => {
 		if (menu && !box?.contains(e.target as Node)) close(false);
@@ -262,6 +334,30 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	/* Props and effects are square art with a transparent ground. */
+	.place {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.place .pick {
+		cursor: grab;
+	}
+	.place .pick:active {
+		cursor: grabbing;
+	}
+	.place .pick img {
+		aspect-ratio: 1;
+		object-fit: contain;
+	}
+	.ghost {
+		position: fixed;
+		inset: 0 auto auto 0;
+		z-index: var(--z-chrome);
+		inline-size: 3.5rem;
+		block-size: 3.5rem;
+		pointer-events: none;
+		opacity: 0.85;
+		filter: drop-shadow(var(--space-1) var(--space-1) var(--space-1) var(--table-on-accent));
 	}
 	.tiles > li {
 		display: grid;

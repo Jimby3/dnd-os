@@ -125,8 +125,10 @@ test('DM assigns token vision to one player and server filters the other player'
 	await dm.getByRole('button', { name: 'Edit Warden' }).click();
 	await expect(dm.getByLabel('Owner')).toBeVisible();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 367 Player One' });
-	await dm.getByLabel('Vision radius (squares)').fill('10');
-	await dm.getByLabel('Vision radius (squares)').dispatchEvent('change');
+	// Vision is set from the item menu. The panel has no vision input.
+	await dm.mouse.click(originX + 735 * scale, originY + 455 * scale, { button: 'right' });
+	await dm.getByRole('menuitem', { name: 'Vision' }).click();
+	await dm.getByRole('menuitemradio', { name: 'Darkvision 60 ft' }).click();
 	await expect(first.getByLabel('Visible tokens').getByText(/Warden at/)).toBeVisible();
 	await expect(second.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
 	await openPanel(dm, 'Tokens');
@@ -134,9 +136,9 @@ test('DM assigns token vision to one player and server filters the other player'
 	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Fighter' }).click();
 	await expect(first.getByLabel('Visible tokens').getByText(/Goblin at/)).toBeVisible();
 	await expect(second.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
-	await dm.mouse.click(originX + 735 * scale, originY + 455 * scale);
-	await dm.getByLabel('Vision radius (squares)').fill('0');
-	await dm.getByLabel('Vision radius (squares)').dispatchEvent('change');
+	await dm.mouse.click(originX + 735 * scale, originY + 455 * scale, { button: 'right' });
+	await dm.getByRole('menuitem', { name: 'Vision' }).click();
+	await dm.getByRole('menuitemradio', { name: 'Normal' }).click();
 	await expect(first.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
 	await expect(second.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
 	await dmContext.close();

@@ -112,7 +112,7 @@ func TestPermissionRESTRejectsPlayerAndUnknownCapability(t *testing.T) {
 		handler(rec, req)
 		return rec
 	}
-	if got := request("/api/campaigns/"+campaign.ID+"/permissions", http.MethodGet, playerSession, "", a.getPermissions); got.Code != http.StatusForbidden {
+	if got := request("/api/campaigns/"+campaign.ID+"/permissions", http.MethodGet, playerSession, "", a.getPermissions); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"effective"`) || strings.Contains(got.Body.String(), `"overrides"`) {
 		t.Fatalf("player GET status=%d body=%s", got.Code, got.Body.String())
 	}
 	if got := request("/api/campaigns/"+campaign.ID+"/permissions", http.MethodPut, playerSession, `{"defaults":{}}`, a.putPermissions); got.Code != http.StatusForbidden {

@@ -201,3 +201,39 @@ func TestTokenEditAndCreateCapabilities(t *testing.T) {
 		t.Fatalf("player view: %+v", got)
 	}
 }
+
+func TestTokenLightLimitsAndOwnerRule(t *testing.T) {
+	s := tokenState()
+	if _, err := apply(&s, DM, "dm", "token.update", `{"id":"orc","lightRadius":61}`); err == nil || err.Error() != "radius too large" {
+		t.Fatalf("radius 61: %v", err)
+	}
+	if _, err := apply(&s, DM, "dm", "token.update", `{"id":"orc","auras":[{"radius":61,"color":"#ffffff"}]}`); err == nil || err.Error() != "radius too large" {
+		t.Fatalf("aura radius 61: %v", err)
+	}
+	five := `[{"radius":1,"color":"#ffffff"},{"radius":1,"color":"#ffffff"},{"radius":1,"color":"#ffffff"},{"radius":1,"color":"#ffffff"},{"radius":1,"color":"#ffffff"}]`
+	if _, err := apply(&s, DM, "dm", "token.update", `{"id":"orc","auras":`+five+`}`); err == nil {
+		t.Fatal("5 auras accepted")
+	}
+	if _, err := apply(&s, DM, "dm", "token.update", `{"id":"orc","lightRadius":60}`); err != nil {
+		t.Fatal(err)
+	}
+	// The owner sets light and auras. The owner may not set vision.
+	s = tokenState()
+	hero := s.Tokens["mine"]
+	hero.VisionRadius = 1 // without vision the owner cannot see the token after the light goes off
+	s.Tokens["mine"] = hero
+	if _, err := apply(&s, Player, "p1", "token.update", `{"id":"mine","lightRadius":0}`); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := s.visibleCells("p2")
+	if _, err := apply(&s, Player, "p1", "token.update", `{"id":"mine","lightRadius":4,"auras":[{"radius":2,"color":"#ffcc66"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	lit, _ := s.visibleCells("p2")
+	if len(lit) <= len(other) {
+		t.Fatalf("a torch did not light cells for another player: %d then %d", len(other), len(lit))
+	}
+	if _, err := apply(&s, Player, "p1", "token.update", `{"id":"mine","visionRadius":3}`); err == nil {
+		t.Fatal("player set vision")
+	}
+}

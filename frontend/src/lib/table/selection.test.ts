@@ -41,6 +41,19 @@ describe('tokenActions', () => {
 		});
 		expect(tokenActions([tok('b')], 'player', 'p1', {}).targets).toEqual([]);
 	});
+	it('gives an owner light and auras, and gives vision to the DM only', () => {
+		const owned = tok('a', { ownerAccountId: 'p1' });
+		expect(tokenActions([owned], 'player', 'p1', {})).toMatchObject({
+			light: true,
+			aura: true,
+			vision: false
+		});
+		expect(tokenActions([owned], 'dm', 'dm1', {})).toMatchObject({ light: true, aura: true, vision: true });
+		expect(tokenActions([owned], 'player', 'p1', { 'token.edit': false })).toMatchObject({
+			light: false,
+			aura: false
+		});
+	});
 	it('follows the token.edit and token.create permissions', () => {
 		const a = tokenActions([tok('a', { ownerAccountId: 'p1' })], 'player', 'p1', {
 			'token.edit': false,

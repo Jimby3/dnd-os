@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { openPanel, mapURL } from './panels';
+import { openPanel, mapURL, uploadProp } from './panels';
 
 const suffix = randomUUID();
 const dmEmail = `task463-dm-${suffix}@example.invalid`;
@@ -124,23 +124,14 @@ test('player WebSocket frames hold no walls, fog shapes, or dark props', async (
 	await dm.getByRole('button', { name: 'Edit Warden' }).click();
 	await expect(dm.getByLabel('Owner')).toBeVisible();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 463 Player' });
-	await dm.getByLabel('Vision radius (squares)').fill('2');
-	await dm.getByLabel('Vision radius (squares)').dispatchEvent('change');
+	// Vision is set from the item menu. The panel has no vision input.
+	await dm.mouse.click(originX + 735 * scale, originY + 455 * scale, { button: 'right' });
+	await dm.getByRole('menuitem', { name: 'Vision' }).click();
+	await dm.getByRole('menuitemradio', { name: 'Darkvision 60 ft' }).click();
 	await expect(player.getByLabel('Visible tokens').getByText(/Warden at/)).toBeVisible();
 
-	await openPanel(dm, 'Asset library');
 	const propName = `Task 463 prop ${suffix}`;
-	await dm.getByLabel('Name', { exact: true }).fill(propName);
-	await dm.locator('section[aria-label="Asset library"] select').last().selectOption('prop');
-	const png = Buffer.from(
-		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=',
-		'base64'
-	);
-	await dm
-		.locator('input[type=file]')
-		.setInputFiles({ name: 'prop.png', mimeType: 'image/png', buffer: png });
-	await dm.getByRole('button', { name: 'Upload' }).click();
-	await expect(dm.locator('.asset').filter({ hasText: propName })).toBeVisible();
+	await uploadProp(dm, propName);
 	const asset = await dm.evaluate(
 		async ([campaign, name]) => {
 			const res = await fetch(`/api/campaigns/${campaign}/assets?kind=prop`);

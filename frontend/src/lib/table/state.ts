@@ -101,6 +101,28 @@ export type DiceRoll = {
 	hidden?: boolean;
 	throws?: { steps: number; seed?: number; bodies: Body[] };
 	created_at: string;
+	/** Set when the roll came from a saved character sheet field. */
+	sheet_details?: SheetDetails;
+};
+export type SheetModifier = { label: string; value: number };
+export type SheetDetails = {
+	sheet_id: string;
+	character_name: string;
+	selector: string;
+	label: string;
+	modifiers: SheetModifier[];
+	health?: {
+		kind: 'hit_dice' | 'death_save';
+		contributions?: number[];
+		healing_rolled?: number;
+		hp_before: number;
+		hp_after: number;
+		hp_gained: number;
+		hit_dice?: string;
+		death_save_successes: number;
+		death_save_failures: number;
+		outcome?: 'success' | 'failure' | 'revived' | 'stable' | 'dead';
+	};
 };
 export type ChatMessage = {
 	id: string;
@@ -414,6 +436,10 @@ export function measureLabel(feet: number, feetPerGrid: number) {
 	const n = (v: number) => String(Math.round(v * 10) / 10);
 	return `${n(feet)} ft · ${n(feet / (feetPerGrid || 5))} sq`;
 }
+// The resize label of a spell effect, such as "20 ft radius" for 8 squares at 5 ft.
+export function radiusLabel(size: number, feetPerGrid: number) {
+	return `${Math.round(((size * (feetPerGrid || 5)) / 2) * 10) / 10} ft radius`;
+}
 // Feet along a path of map points, by the server rule: centre cells, diagonals cost 1, 2, 1, 2 squares.
 export function pathFeet(map: MapData, points: number[][]) {
 	const cell = (v: number, offset = 0) => Math.floor((v - offset) / map.grid);
@@ -424,6 +450,42 @@ export function pathFeet(map: MapData, points: number[][]) {
 		squares += Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2);
 	}
 	return squares * (map.feetPerGrid || 5);
+}
+/** Light, vision, and aura sizes in feet. The server stores squares. */
+export const lightPresets = [
+	{ label: 'Off', feet: 0 },
+	{ label: 'Candle', feet: 5 },
+	{ label: 'Torch', feet: 20 },
+	{ label: 'Lantern', feet: 30 }
+];
+export const visionPresets = [
+	{ label: 'Normal', feet: 0 },
+	{ label: 'Darkvision', feet: 60 },
+	{ label: 'Darkvision', feet: 120 }
+];
+export const auraPresets = [10, 15, 30];
+export const auraColors = [
+	{ name: 'Gold', color: '#ffcc66' },
+	{ name: 'Red', color: '#e5484d' },
+	{ name: 'Green', color: '#30a46c' },
+	{ name: 'Blue', color: '#3e63dd' },
+	{ name: 'Violet', color: '#8e4ec6' },
+	{ name: 'White', color: '#f5f5f5' }
+];
+/** The server limits (backend/room/state.go). */
+export const maxRadius = 60;
+export const maxAuras = 4;
+export const feetToSquares = (map: Pick<MapData, 'feetPerGrid'>, feet: number) =>
+	feet / (map.feetPerGrid || 5);
+export const squaresToFeet = (map: Pick<MapData, 'feetPerGrid'>, squares: number) =>
+	squares * (map.feetPerGrid || 5);
+/** The preset whose size equals `squares` on this map, or undefined for a custom size. */
+export function matchPreset<T extends { feet: number }>(
+	map: Pick<MapData, 'feetPerGrid'>,
+	presets: T[],
+	squares: number
+) {
+	return presets.find((p) => feetToSquares(map, p.feet) === squares);
 }
 // Adds a waypoint unless it is within `gap` of the last one or the line is full. Returns the same list then.
 export function addWaypoint(points: number[][], p: number[], gap: number) {
@@ -460,15 +522,42 @@ export function uniqueName(base: string, tokens: Pick<Token, 'name'>[]) {
 	while (taken.has(`${base} ${n}`)) n++;
 	return `${base} ${n}`;
 }
-/** Returns the center of the one-square cell under a map point, or the point when snap is off. */
-export function dropCell(map: MapData, x: number, y: number) {
+/** Returns the center of the size × size cell footprint nearest a map point, or the point when snap is off. The server's place() snaps the same way. */
+export function dropCell(map: MapData, x: number, y: number, size = 1) {
 	if (map.snap === false) return { x, y };
 	const g = map.grid > 0 ? map.grid : 70,
+		half = (size * g) / 2,
 		axis = (v: number, bound: number, offset: number) => {
-			const last = Math.floor((bound - offset - g) / g);
-			return offset + Math.max(0, Math.min(Math.floor((v - offset) / g), last)) * g + g / 2;
+			const last = Math.floor((bound - offset - size * g) / g);
+			return offset + Math.max(0, Math.min(Math.floor((v - offset - half) / g + 0.5), last)) * g + half;
 		};
 	return { x: axis(x, map.width, map.gridOffsetX ?? 0), y: axis(y, map.height, map.gridOffsetY ?? 0) };
+}
+/** Returns the cell nearest a map point that no placed prop or effect covers, searched ring by ring. */
+export function freeCell(
+	map: MapData,
+	x: number,
+	y: number,
+	placed: { x: number; y: number; size: number }[]
+) {
+	const g = map.grid > 0 ? map.grid : 70,
+		start = dropCell(map, x, y),
+		rings = Math.ceil(Math.max(map.width, map.height) / g),
+		free = (c: { x: number; y: number }) =>
+			placed.every(
+				(p) => Math.max(Math.abs(c.x - p.x), Math.abs(c.y - p.y)) >= ((p.size + 1) * g) / 2 - 1e-6
+			);
+	let best = start,
+		distance = Infinity;
+	for (let r = 0; r <= rings && r * g < distance; r++)
+		for (let i = -r; i <= r; i++)
+			for (let j = -r; j <= r; j++) {
+				if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+				const c = dropCell(map, start.x + i * g, start.y + j * g),
+					d = Math.hypot(c.x - start.x, c.y - start.y);
+				if (d < distance && free(c)) [best, distance] = [c, d];
+			}
+	return best;
 }
 /** Returns the grid corner or cell edge midpoint nearest a map point, clamped to the map. */
 export function snapPoint(map: MapData, x: number, y: number): [number, number] {

@@ -15,13 +15,14 @@ export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 			wsURL,
 			wsPort,
 			accountId: locals.user?.id ?? '',
-			sheets: []
+			sheets: [],
+			mySheetId: null
 		};
 	const member = data.members.find((item: { account_id: string }) => item.account_id === locals.user?.id);
 	const role = member?.role === 'dm' ? ('dm' as const) : ('player' as const);
-	// The DM rolls initiative with each player's sheet modifier.
-	const sheets =
-		role === 'dm' ? await api(`/api/characters?campaign=${params.id}`, cookies.get('session')) : null;
+	// The DM rolls initiative with each player's sheet modifier. Everyone gets a link to their own sheet.
+	const sheets = await api(`/api/characters?campaign=${params.id}`, cookies.get('session'));
+	const list = (sheets.response.ok ? sheets.data : []) as (Sheet & { id: string })[];
 	return {
 		error: null,
 		campaign: data.campaign,
@@ -30,6 +31,7 @@ export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 		wsURL,
 		wsPort,
 		accountId: locals.user?.id ?? '',
-		sheets: (sheets?.response.ok ? sheets.data : []) as Sheet[]
+		sheets: role === 'dm' ? list : [],
+		mySheetId: list.find((sheet) => sheet.owner_account_id === locals.user?.id)?.id ?? null
 	};
 };

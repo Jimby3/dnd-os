@@ -937,8 +937,18 @@ func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 func invalidNull(value map[string]json.RawMessage, key string) bool {
 	return string(value[key]) == "null"
 }
-func validRadius(v float64) bool { return finite(v) && v >= 0 }
+
+// maxRadius is the largest light, vision, or aura radius in squares.
+const maxRadius = 60
+
+// maxAuras is the most auras one token may have.
+const maxAuras = 4
+
+func validRadius(v float64) bool { return finite(v) && v >= 0 && v <= maxRadius }
 func validAuras(auras []Aura) bool {
+	if len(auras) > maxAuras {
+		return false
+	}
 	for _, a := range auras {
 		if !validRadius(a.Radius) || len(a.Color) != 7 || a.Color[0] != '#' {
 			return false

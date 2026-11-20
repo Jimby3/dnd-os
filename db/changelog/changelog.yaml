@@ -30,4 +30,8 @@ databaseChangeLog:
   - include:
       file: 014_member_activity.sql
   - include:
+      file: 015_sheet_roll_details.sql
+  - include:
+      file: 016_builtin_effects.sql
+  - include:
       file: 015_game_sessions.sql
