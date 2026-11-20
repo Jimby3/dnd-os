@@ -74,7 +74,9 @@
 		const rollMode = action.modes.includes(want) ? want : '';
 		const hit_dice = counts && Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0));
 		const expression = hit_dice ? hitDiceExpression(hit_dice) : action.expression;
+		// Read the sheet before the dice settle: the DM may pick another sheet meanwhile.
 		const id = selected;
+		const { revision, campaign_id, private_rolls } = catalog;
 		busy = true;
 		try {
 			const { faces, throws } = await rollPayload(expression, rollMode, false);
@@ -82,12 +84,12 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					revision: catalog.revision,
-					campaign_id: catalog.campaign_id,
+					revision,
+					campaign_id,
 					selector: action.selector,
 					hit_dice,
 					mode: rollMode,
-					hidden: hidden && catalog.private_rolls,
+					hidden: hidden && private_rolls,
 					faces,
 					throws
 				})
