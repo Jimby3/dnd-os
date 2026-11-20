@@ -286,9 +286,28 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 	// Mixed Hit Dice heal once and spend the dice.
 	await sheet.getByLabel(/^d8/).fill('1');
 	await sheet.getByLabel(/^d10/).fill('1');
-	const heal = await roll('Spend Hit Dice', [5, 7], () =>
-		sheet.getByRole('button', { name: 'Spend Hit Dice' }).click()
+	const pendingRoll = Promise.withResolvers<void>();
+	await sheet.route(
+		(url) => url.search === '?/roll',
+		async (route) => {
+			await pendingRoll.promise;
+			await route.fallback();
+		},
+		{ times: 1 }
 	);
+	const addAttack = sheet.getByRole('button', { name: 'Add attack' });
+	const heal = await roll('Spend Hit Dice', [5, 7], async () => {
+		try {
+			await sheet.getByRole('button', { name: 'Spend Hit Dice' }).click();
+			await expect(result(sheet)).toContainText('Rolling…');
+			await sheet.getByRole('tab', { name: 'Actions' }).click();
+			await expect(addAttack).toHaveCount(0);
+		} finally {
+			pendingRoll.resolve();
+		}
+		await expect(addAttack).toBeVisible();
+		await sheet.getByRole('tab', { name: 'Rolls' }).click();
+	});
 	expect(heal.total).toBe(16);
 	await expect(result(sheet)).toContainText('Healing per die: 7 + 9 = 16 HP.');
 	await expect(result(sheet)).toContainText('Healed 10 HP, 10 to 20. Hit Dice left: none.');
@@ -360,6 +379,12 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 	await expect(board.getByRole('link', { name: /My sheet/ })).toBeVisible();
 	await shoot(sheet, 'sheet-phone');
 	await shoot(board, 'board-phone');
+
+	await sheet.getByRole('button', { name: 'Character actions' }).click();
+	await sheet.getByRole('menuitem', { name: 'Archive character' }).click();
+	await expect(sheet.getByRole('tab', { name: 'Rolls' })).toHaveCount(0);
+	await expect(sheet.getByRole('tab', { name: 'Core', selected: true })).toBeVisible();
+
 	await playerContext.close();
 	await dmContext.close();
 });

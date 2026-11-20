@@ -21,7 +21,7 @@
 
 <script lang="ts">
 	import { deserialize } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidate } from '$app/navigation';
 	import { rollPayload } from '#lib/dice/roller.ts';
 	import type { Mode } from '#lib/dice/parse.ts';
 	import type { DiceRoll, SheetDetails } from '#lib/table/state.ts';
@@ -35,8 +35,9 @@
 	let {
 		catalog,
 		dirty,
+		incompleteEntries,
 		busy = $bindable(false)
-	}: { catalog: RollCatalog; dirty: boolean; busy?: boolean } = $props();
+	}: { catalog: RollCatalog; dirty: boolean; incompleteEntries: boolean; busy?: boolean } = $props();
 
 	const groups = [
 		['ability/', 'Ability checks'],
@@ -113,13 +114,13 @@
 					.roll;
 				if (result.sheet_details.health) {
 					spend = {};
-					await invalidateAll();
+					await invalidate(`app:${url.pathname}`);
 				}
 			} else if (outcome.type === 'failure') {
 				error = String(outcome.data?.rollError ?? 'The roll failed.');
 				if (outcome.status === 409) {
 					spend = {};
-					await invalidateAll();
+					await invalidate(`app:${url.pathname}`);
 				}
 			} else error = 'The roll failed. Reload the page and try again.';
 		} catch (e) {
@@ -165,7 +166,11 @@
 			>
 		{/if}
 	</div>
-	{#if dirty}<p class="why">Rolls wait until the sheet is saved.</p>{/if}
+	{#if incompleteEntries}
+		<p class="why">Name or remove incomplete rows before rolling.</p>
+	{:else if dirty}
+		<p class="why">Rolls wait until the sheet is saved.</p>
+	{/if}
 	{#if !catalog.campaign_id}<p class="why">This sheet has no campaign. Only you see its rolls.</p>{/if}
 	<div class="status" role="status">
 		{#if busy}<p class="why">Rolling…</p>{:else if result}<SheetRollResult roll={result} />{/if}
