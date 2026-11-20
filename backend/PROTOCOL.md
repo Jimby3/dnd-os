@@ -228,7 +228,7 @@ A game session is a scheduled play date. It is not a login session. All routes n
 
 `starts_at` and `ends_at` are RFC 3339. `status` is `scheduled` or `cancelled`. `response` is `yes`, `no`, or `maybe`. The list is sorted by `starts_at`, then `id`.
 
-The DM writes sessions. Every member writes only their own RSVP. An RSVP on a cancelled session returns 409. RSVPs of removed members are not listed. Every accepted write sends `{type:"game_sessions.changed"}` with no data, so clients refetch the REST list.
+The DM writes sessions. Every member writes only their own RSVP. Setting an RSVP on a cancelled session returns 409. Members can still clear their RSVP. The list excludes RSVPs of removed members. Every accepted write sends `{type:"game_sessions.changed"}` with no data. Clients refetch the REST list.
 
 ## Dice
 

@@ -52,6 +52,7 @@ func TestGameSessionAPI(t *testing.T) {
 		}
 	}
 	a := &app{store: store, hub: room.NewHub(store)}
+	defer a.hub.Shutdown()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ws", a.ws)
 	mux.HandleFunc("POST /api/campaigns/{id}/game-sessions", a.gameSessions)
@@ -130,6 +131,8 @@ func TestGameSessionAPI(t *testing.T) {
 		return nil
 	}
 
+	expect(call(a.gameSessions, tokens["dm"], http.MethodHead, `{"title":"Read only","starts_at":"2026-12-05T02:00:00Z"}`, ""), 200, "head")
+
 	// 2. DM creates a session.
 	rec := call(a.gameSessions, tokens["dm"], http.MethodPost, `{"title":"Session 1","starts_at":"2026-12-05T02:00:00Z","ends_at":"2026-12-05T06:00:00Z","notes":"Bring dice"}`, "")
 	expect(rec, 201, "create")
@@ -145,6 +148,7 @@ func TestGameSessionAPI(t *testing.T) {
 	for _, body := range []string{
 		`{"title":"  ","starts_at":"2026-12-05T02:00:00Z"}`,
 		`{"title":"X","starts_at":"tomorrow"}`,
+		`{"title":"X","starts_at":"9999-12-31T23:00:00-02:00"}`,
 		`{"title":"X","starts_at":"2026-12-05T02:00:00Z","ends_at":"2026-12-05T01:00:00Z"}`,
 	} {
 		expect(call(a.gameSessions, tokens["dm"], http.MethodPost, body, ""), 400, "bad create "+body)
@@ -233,6 +237,50 @@ func TestGameSessionAPI(t *testing.T) {
 	if !dmKept {
 		t.Fatalf("dm rsvp lost after cancel: %+v", got)
 	}
+	expect(call(a.gameSessionRSVP, tokens["dm"], http.MethodDelete, "", s1.ID), 204, "clear after cancel")
+
+	t.Run("RSVP waits for cancellation", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		tx, err := store.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, `UPDATE game_sessions SET status='cancelled' WHERE id=$1`, items[0].ID); err != nil {
+			t.Fatal(err)
+		}
+		answer := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			answer <- call(a.gameSessionRSVP, tokens["player"], http.MethodPut, `{"response":"yes"}`, items[0].ID)
+		}()
+		for {
+			var blocked bool
+			err := store.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)))`, int32(tx.Conn().PgConn().PID())).Scan(&blocked)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if blocked {
+				break
+			}
+			select {
+			case rec := <-answer:
+				t.Fatalf("RSVP returned %d before cancellation committed", rec.Code)
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case rec := <-answer:
+			if rec.Code != http.StatusConflict {
+				t.Fatalf("RSVP after cancellation returned %d: %s", rec.Code, rec.Body)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	})
 
 	// 11. RSVP on an unknown session.
 	expect(call(a.gameSessionRSVP, tokens["player"], http.MethodDelete, "", "00000000-0000-4000-8000-000000000000"), 404, "rsvp unknown")
