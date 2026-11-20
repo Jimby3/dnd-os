@@ -1,329 +1,359 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { tick } from 'svelte';
 	import CampaignNav from '#lib/campaign/CampaignNav.svelte';
 	import Alert from '#lib/ui/Alert.svelte';
-	import Badge from '#lib/ui/Badge.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import Card from '#lib/ui/Card.svelte';
-	import Field from '#lib/ui/Field.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import SaveState from '#lib/ui/SaveState.svelte';
+	import QuestCard, { type Quest } from '#lib/quests/QuestCard.svelte';
+	import { moveToIndex } from '#lib/quests/reorder.ts';
+	import { snapshot } from '#lib/quests/state.ts';
 	import type { PageProps } from './$types';
-	let { data, form }: PageProps = $props();
+
+	let { data }: PageProps = $props();
+	// The board owns quest state after the server render.
+	// svelte-ignore state_referenced_locally
+	let quests = $state.raw(data.quests as Quest[]);
+	const activeQuests = $derived(quests.filter((quest) => quest.status === 'active'));
+	const finishedQuests = $derived(quests.filter((quest) => quest.status !== 'active'));
+	let saveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
+	let retryForm: HTMLFormElement | null = null;
+	// The failed submit's data. Retry resends it, because the reverted form holds the old value.
+	let retryData: FormData | null = null;
+	let pendingRetry: FormData | null = null;
+	let creatingQuest = $state(false);
+	let newTitle = $state('');
+	let titleInput = $state<HTMLInputElement>();
+	let questOrderForm = $state<HTMLFormElement>();
+	let questOrderInput = $state<HTMLInputElement>();
+	function retry() {
+		pendingRetry = retryData;
+		retryForm?.requestSubmit();
+	}
+
+	async function beginNewQuest() {
+		creatingQuest = true;
+		await tick();
+		titleInput?.focus();
+	}
+	async function refreshQuests() {
+		if (document.visibilityState !== 'visible') return;
+		await invalidateAll();
+		quests = data.quests as Quest[];
+	}
+	// Moves past the next quest in the same visible group, not a neighbour in the other group.
+	function moveQuest(id: string, direction: -1 | 1) {
+		const quest = quests.find((item) => item.id === id)!;
+		const group = quest.status === 'active' ? activeQuests : finishedQuests;
+		const neighbour = group[group.indexOf(quest) + direction];
+		if (neighbour) moveQuestTo(id, quests.indexOf(neighbour));
+	}
+	function moveQuestTo(id: string, to: number) {
+		const from = quests.findIndex((quest) => quest.id === id);
+		const next = moveToIndex(quests, from, to);
+		if (next === quests) return;
+		quests = next;
+		questOrderInput!.value = next.map((quest) => quest.id).join(',');
+		questOrderForm?.requestSubmit();
+	}
+
+	const enhanceAction: SubmitFunction = ({ formData, formElement }) => {
+		if (pendingRetry) {
+			for (const key of [...formData.keys()]) formData.delete(key);
+			for (const [key, value] of pendingRetry) formData.append(key, value);
+			pendingRetry = null;
+		}
+		const revert = snapshot(quests);
+		const questId = String(formData.get('id') ?? formData.get('quest') ?? '');
+		const field = String(formData.get('field') ?? '');
+		const mode = String(formData.get('mode') ?? '');
+		saveStatus = 'saving';
+		if (field === 'status') {
+			const status = String(formData.get('value')) as Quest['status'];
+			quests = quests.map((quest) => (quest.id === questId ? { ...quest, status } : quest));
+		} else if (field === 'title' || field === 'description') {
+			const value = String(formData.get('value'));
+			quests = quests.map((quest) => (quest.id === questId ? { ...quest, [field]: value } : quest));
+		} else if (field === 'hidden') {
+			const hidden = formData.get('value') === 'true';
+			quests = quests.map((quest) => (quest.id === questId ? { ...quest, hidden } : quest));
+		} else if (mode === 'done') {
+			const objectiveId = String(formData.get('objective'));
+			const done = formData.get('done') === 'on';
+			quests = quests.map((quest) =>
+				quest.id === questId
+					? {
+							...quest,
+							objectives: quest.objectives.map((objective) =>
+								objective.id === objectiveId ? { ...objective, done } : objective
+							)
+						}
+					: quest
+			);
+		} else if (mode === 'text' || mode === 'hidden') {
+			const objectiveId = String(formData.get('objective'));
+			const objectiveField = mode === 'text' ? 'text' : 'hidden';
+			const value = mode === 'text' ? String(formData.get('text')) : formData.get('hidden') === 'true';
+			quests = quests.map((quest) =>
+				quest.id === questId
+					? {
+							...quest,
+							objectives: quest.objectives.map((objective) =>
+								objective.id === objectiveId ? { ...objective, [objectiveField]: value } : objective
+							)
+						}
+					: quest
+			);
+		} else if (mode === 'delete') {
+			const objectiveId = String(formData.get('objective'));
+			quests = quests.map((quest) =>
+				quest.id === questId
+					? { ...quest, objectives: quest.objectives.filter((item) => item.id !== objectiveId) }
+					: quest
+			);
+		} else if (formData.has('ids') && formData.has('quest')) {
+			const order = String(formData.get('ids')).split(',');
+			quests = quests.map((quest) =>
+				quest.id === questId
+					? { ...quest, objectives: order.map((id) => quest.objectives.find((item) => item.id === id)!) }
+					: quest
+			);
+		} else if (formData.has('ids')) {
+			const order = String(formData.get('ids')).split(',');
+			quests = order.map((id) => quests.find((quest) => quest.id === id)!);
+		}
+		return async ({ result }) => {
+			if (result.type === 'success') {
+				const response = (result.data ?? {}) as {
+					quest?: Quest;
+					questId?: string;
+					objective?: Quest['objectives'][number];
+					deletedQuestId?: string;
+					deletedObjectiveId?: string;
+					questOrder?: string[];
+					objectiveOrder?: string[];
+				};
+				if (response.quest) {
+					const old = quests.find((quest) => quest.id === response.quest!.id);
+					const next = { ...response.quest, objectives: old?.objectives ?? [] };
+					quests = old ? quests.map((quest) => (quest.id === next.id ? next : quest)) : [next, ...quests];
+					if (!old) {
+						creatingQuest = false;
+						newTitle = '';
+						await tick();
+						document.getElementById(`new-objective-${next.id}`)?.focus();
+					}
+				}
+				if (response.objective && response.questId) {
+					quests = quests.map((quest) => {
+						if (quest.id !== response.questId) return quest;
+						const exists = quest.objectives.some((item) => item.id === response.objective!.id);
+						return {
+							...quest,
+							objectives: exists
+								? quest.objectives.map((item) =>
+										item.id === response.objective!.id ? response.objective! : item
+									)
+								: [...quest.objectives, response.objective!]
+						};
+					});
+					if (mode === 'create') {
+						const input = document.getElementById(`new-objective-${response.questId}`) as HTMLInputElement;
+						input.value = '';
+						input.focus();
+					}
+				}
+				if (response.deletedQuestId) quests = quests.filter((quest) => quest.id !== response.deletedQuestId);
+				if (response.deletedObjectiveId && response.questId)
+					quests = quests.map((quest) =>
+						quest.id === response.questId
+							? {
+									...quest,
+									objectives: quest.objectives.filter((item) => item.id !== response.deletedObjectiveId)
+								}
+							: quest
+					);
+				if (response.questOrder)
+					quests = response.questOrder.map((id) => quests.find((quest) => quest.id === id)!);
+				if (response.objectiveOrder && questId)
+					quests = quests.map((quest) =>
+						quest.id === questId
+							? {
+									...quest,
+									objectives: response.objectiveOrder!.map((id) =>
+										quest.objectives.find((objective) => objective.id === id)!
+									)
+								}
+							: quest
+					);
+				saveStatus = 'saved';
+				retryForm = null;
+				retryData = null;
+			} else {
+				quests = revert();
+				saveStatus = 'error';
+				retryForm = formElement;
+				retryData = formData;
+			}
+		};
+	};
 </script>
 
 <svelte:head><title>Quests · dnd-os</title></svelte:head>
+<svelte:window onfocus={refreshQuests} />
+<svelte:document onvisibilitychange={refreshQuests} />
 
-{#if data.campaignId}<CampaignNav campaignId={data.campaignId} current="quests" isDM={data.isDM} />{/if}
-<div class="heading">
-	<h1>Quest board</h1>
-	{#if data.campaignId}<Button href="/campaigns/{data.campaignId}" variant="secondary"
-			>Back to campaign</Button
-		>{/if}
-</div>
-{#if data.error}<div class="alert"><Alert>{data.error}</Alert></div>{/if}
-{#if form?.error}<div class="alert"><Alert>{form.error}</Alert></div>{/if}
-{#if data.isDM}
-	<div class="dm-tools">
-		<Card>
-			<h2>Add a quest</h2>
-			<form method="POST" action="?/create">
-				<Field label="Title" forId="new-quest-title"
-					><input id="new-quest-title" name="title" required /></Field
-				>
-				<Field label="Description" forId="new-quest-description"
-					><textarea id="new-quest-description" name="description"></textarea></Field
-				>
-				<Button type="submit">Create quest</Button>
-			</form>
-		</Card>
-		{#if data.quests.length > 1}
-			<details class="reorder">
-				<summary>Reorder quests</summary>
-				<form method="POST" action="?/order">
-					<Field label="Quest IDs in order, comma separated" forId="quest-order"
-						><input
-							id="quest-order"
-							name="ids"
-							value={data.quests.map((q: { id: string }) => q.id).join(',')}
-						/></Field
-					>
-					<Button type="submit" variant="secondary">Reorder quests</Button>
-				</form>
+<div class="board">
+	<CampaignNav campaignId={data.campaignId} current="quests" isDM={data.isDM} />
+	<header class="heading">
+		<h1>Quests</h1>
+		<div class="heading-actions">
+			<SaveState state={saveStatus} onretry={retry} />
+			{#if data.isDM}<Button onclick={beginNewQuest}>New quest</Button>{/if}
+		</div>
+	</header>
+	{#if data.error}
+		<Alert>Could not load quests. <a href="/campaigns/{data.campaignId}/quests">Retry</a></Alert>
+	{/if}
+	{#if data.isDM}
+		<form
+			class="sr-only"
+			method="POST"
+			action="?/order"
+			use:enhance={enhanceAction}
+			bind:this={questOrderForm}
+		>
+			<input bind:this={questOrderInput} type="hidden" name="ids" value="" />
+		</form>
+	{/if}
+	{#if data.isDM && creatingQuest}
+		<form class="new-quest" method="POST" action="?/create" use:enhance={enhanceAction}>
+			<input type="hidden" name="hidden" value="true" />
+			<input
+				type="hidden"
+				name="sort_order"
+				value={Math.min(1, ...quests.map((quest) => quest.sort_order)) - 1}
+			/>
+			<label for="new-quest-title">Quest title</label>
+			<input
+				bind:this={titleInput}
+				bind:value={newTitle}
+				id="new-quest-title"
+				name="title"
+				required
+				onkeydown={(event) => {
+					if (event.key === 'Escape' && !newTitle.trim()) creatingQuest = false;
+				}}
+			/>
+			<Button type="submit" class="sr-only">Create quest</Button>
+		</form>
+	{/if}
+	{#if !quests.length && !data.error}
+		<EmptyState>
+			{#if data.isDM}
+				<p>No quests yet. Add the party's first goal.</p>
+			{:else}
+				<p>No quests yet. Your DM will add them here.</p>
+			{/if}
+		</EmptyState>
+	{:else}
+		<div class="quests">
+			{#each activeQuests as quest, index (quest.id)}
+				<QuestCard
+					first={index === 0}
+					last={index === activeQuests.length - 1}
+					{quest}
+					isDM={data.isDM}
+					canUpdateStatus={data.canUpdateStatus}
+					position={quests.findIndex((item) => item.id === quest.id)}
+					total={quests.length}
+					onmove={(direction) => moveQuest(quest.id, direction)}
+					ondrop={(index) => moveQuestTo(quest.id, index)}
+					{enhanceAction}
+				/>
+			{/each}
+		</div>
+		{#if finishedQuests.length}
+			<details class="finished">
+				<summary>Finished ({finishedQuests.length})</summary>
+				<div class="quests">
+					{#each finishedQuests as quest, index (quest.id)}
+						<QuestCard
+							first={index === 0}
+							last={index === finishedQuests.length - 1}
+							{quest}
+							isDM={data.isDM}
+							canUpdateStatus={data.canUpdateStatus}
+							position={quests.findIndex((item) => item.id === quest.id)}
+							total={quests.length}
+							onmove={(direction) => moveQuest(quest.id, direction)}
+							ondrop={(index) => moveQuestTo(quest.id, index)}
+							{enhanceAction}
+						/>
+					{/each}
+				</div>
 			</details>
 		{/if}
-	</div>
-{/if}
-{#if !data.quests.length && !data.error}
-	<p class="muted empty">
-		{data.isDM
-			? 'Quests you add appear here. Use the form above to add the first one.'
-			: 'The DM has not shared any quests yet.'}
-	</p>
-{/if}
-<div class="quests">
-	{#each data.quests as quest (quest.id)}
-		<Card>
-			<div class="quest-title">
-				<h2>{quest.title}</h2>
-				<Badge>{quest.status}</Badge>
-				{#if quest.hidden}<Badge>Hidden from players</Badge>{/if}
-			</div>
-			{#if quest.description}<p>{quest.description}</p>{/if}
-			<form class="inline" method="POST" action="?/update">
-				<input type="hidden" name="id" value={quest.id} />
-				<input type="hidden" name="field" value="status" />
-				<Field label="Status" forId="status-{quest.id}"
-					><select id="status-{quest.id}" name="value" value={quest.status}
-						><option value="active">active</option><option value="completed">completed</option><option
-							value="failed">failed</option
-						></select
-					></Field
-				>
-				<Button type="submit" variant="secondary">Update status</Button>
-			</form>
-			<h3>Objectives</h3>
-			{#if quest.objectives.length}
-				<ul class="rows">
-					{#each quest.objectives as objective (objective.id)}<li>
-							<form method="POST" action="?/objective">
-								<input type="hidden" name="mode" value="done" />
-								<input type="hidden" name="quest" value={quest.id} />
-								<input type="hidden" name="objective" value={objective.id} />
-								<label class="check"
-									><input
-										type="checkbox"
-										name="done"
-										checked={objective.done}
-										onchange={(event) => event.currentTarget.form?.requestSubmit()}
-									/>
-									<span>{objective.text}</span>
-									{#if objective.hidden}<Badge>Hidden</Badge>{/if}</label
-								>
-							</form>
-							{#if data.isDM}
-								<details class="edit">
-									<summary>Edit objective</summary>
-									<form class="inline" method="POST" action="?/objective">
-										<input type="hidden" name="mode" value="text" />
-										<input type="hidden" name="quest" value={quest.id} />
-										<input type="hidden" name="objective" value={objective.id} />
-										<Field label="Edit objective" forId="objective-{objective.id}"
-											><input
-												id="objective-{objective.id}"
-												name="text"
-												value={objective.text}
-												required
-											/></Field
-										>
-										<Button type="submit" variant="secondary">Save objective</Button>
-									</form>
-									<div class="button-row">
-										<form method="POST" action="?/objective">
-											<input type="hidden" name="quest" value={quest.id} />
-											<input type="hidden" name="objective" value={objective.id} />
-											<input type="hidden" name="mode" value="hidden" />
-											<input type="hidden" name="hidden" value={objective.hidden ? 'false' : 'true'} />
-											<Button type="submit" variant="secondary"
-												>{objective.hidden ? 'Reveal objective' : 'Hide objective'}</Button
-											>
-										</form>
-										<form method="POST" action="?/objective">
-											<input type="hidden" name="mode" value="delete" />
-											<input type="hidden" name="quest" value={quest.id} />
-											<input type="hidden" name="objective" value={objective.id} />
-											<Button type="submit" variant="danger">Delete objective</Button>
-										</form>
-									</div>
-								</details>
-							{/if}
-						</li>{/each}
-				</ul>
-			{:else}
-				<p class="muted small">No objectives yet.</p>
-			{/if}
-			{#if data.isDM}
-				<form class="inline" method="POST" action="?/objective">
-					<input type="hidden" name="mode" value="create" />
-					<input type="hidden" name="quest" value={quest.id} />
-					<Field label="New objective" forId="new-objective-{quest.id}"
-						><input id="new-objective-{quest.id}" name="text" required /></Field
-					>
-					<Button type="submit" variant="secondary">Add objective</Button>
-				</form>
-				<details class="edit">
-					<summary>Reorder objectives</summary>
-					<form class="inline" method="POST" action="?/objectiveOrder">
-						<input type="hidden" name="quest" value={quest.id} />
-						<Field label="Objective IDs in order, comma separated" forId="objective-order-{quest.id}"
-							><input
-								id="objective-order-{quest.id}"
-								name="ids"
-								value={quest.objectives.map((o: { id: string }) => o.id).join(',')}
-							/></Field
-						>
-						<Button type="submit" variant="secondary">Reorder objectives</Button>
-					</form>
-				</details>
-				<details class="edit">
-					<summary>Edit quest</summary>
-					<form class="inline" method="POST" action="?/update">
-						<input type="hidden" name="id" value={quest.id} />
-						<input type="hidden" name="field" value="title" />
-						<Field label="Title" forId="title-{quest.id}"
-							><input id="title-{quest.id}" name="value" value={quest.title} required /></Field
-						>
-						<Button type="submit" variant="secondary">Rename</Button>
-					</form>
-					<form method="POST" action="?/update">
-						<input type="hidden" name="id" value={quest.id} />
-						<input type="hidden" name="field" value="description" />
-						<Field label="Description" forId="description-{quest.id}"
-							><textarea id="description-{quest.id}" name="value">{quest.description}</textarea></Field
-						>
-						<Button type="submit" variant="secondary">Save description</Button>
-					</form>
-					<div class="button-row">
-						<form method="POST" action="?/update">
-							<input type="hidden" name="id" value={quest.id} />
-							<input type="hidden" name="field" value="hidden" />
-							<input type="hidden" name="value" value={quest.hidden ? 'false' : 'true'} />
-							<Button type="submit" variant="secondary">{quest.hidden ? 'Reveal quest' : 'Hide quest'}</Button
-							>
-						</form>
-						<form
-							method="POST"
-							action="?/delete"
-							onsubmit={(event) =>
-								!confirm('Delete this quest and its objectives?') && event.preventDefault()}
-						>
-							<input type="hidden" name="id" value={quest.id} />
-							<Button type="submit" variant="danger">Delete quest</Button>
-						</form>
-					</div>
-				</details>
-			{/if}
-		</Card>
-	{/each}
+	{/if}
 </div>
 
 <style>
+	.board {
+		max-width: 48rem;
+		margin-inline: auto;
+	}
 	.heading {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-3);
 		margin-bottom: var(--space-4);
 	}
-	.heading h1 {
+	h1 {
 		margin: 0;
 	}
-	.alert {
-		margin-bottom: var(--space-3);
+	.heading-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
 	}
-	.dm-tools,
-	.quests {
-		display: grid;
-		gap: var(--space-4);
+	.new-quest {
 		margin-bottom: var(--space-4);
 	}
-	.quests {
-		max-inline-size: 44rem;
-	}
-	.dm-tools {
-		max-inline-size: 44rem;
-	}
-	h2 {
-		margin: 0;
-		font-size: var(--text-lg);
-	}
-	.dm-tools h2 {
-		margin-bottom: var(--space-3);
-	}
-	h3 {
-		margin: var(--space-4) 0 var(--space-2);
-		font-size: var(--text-base);
-	}
-	.quest-title {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-		margin-bottom: var(--space-2);
-	}
-	.quest-title h2 {
-		margin-inline-end: var(--space-1);
-	}
-	.small {
-		font-size: var(--text-sm);
-	}
-	.empty {
-		margin-top: var(--space-4);
-		border-top: 1px solid var(--line);
-		padding-top: var(--space-3);
-	}
-	form > :global(.button) {
-		justify-self: start;
-	}
-	form + form,
-	form + details,
-	.rows + form,
-	.small + form,
-	details + details {
-		margin-top: var(--space-3);
-	}
-	.inline {
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: end;
-	}
-	.rows {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.rows li {
-		border-bottom: 1px solid var(--line);
-		padding: var(--space-2) 0;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-height: var(--control-height);
-		font-weight: normal;
-		font-size: var(--text-base);
-	}
-	.check input {
-		flex: none;
-	}
-	details {
-		margin-top: var(--space-1);
-	}
-	.rows details {
-		margin-top: 0;
-	}
-	summary {
-		display: list-item;
-		list-style-position: inside;
-		padding-block: var(--space-2);
-		color: var(--ink-muted);
+	.new-quest label {
 		font-size: var(--text-sm);
 		font-weight: var(--weight-medium);
-		cursor: pointer;
 	}
-	.edit > :global(form),
-	.edit > .button-row,
-	.reorder > :global(form) {
-		margin-top: var(--space-2);
+	.quests {
+		display: grid;
+		gap: var(--space-3);
 	}
-	.button-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
+	.finished {
+		margin-top: var(--space-5);
+	}
+	.finished summary {
+		width: fit-content;
+		min-height: var(--tap);
+		padding: var(--space-2) 0;
+		color: var(--ink-muted);
+		font-weight: var(--weight-medium);
+	}
+	.finished .quests {
 		margin-top: var(--space-3);
 	}
 	@media (max-width: 600px) {
-		.inline {
-			grid-template-columns: 1fr;
+		.heading {
 			align-items: stretch;
+			flex-direction: column;
+		}
+		.heading-actions {
+			align-items: stretch;
+			flex-direction: column-reverse;
+		}
+		.heading-actions :global(.button) {
+			width: 100%;
 		}
 	}
 </style>
