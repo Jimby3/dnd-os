@@ -193,6 +193,7 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 	]);
 	await sheet.waitForLoadState('networkidle');
 	expect(new URL(sheet.url()).pathname).toBe(`/characters/${sheetId}`);
+	await sheet.getByRole('tab', { name: 'Rolls' }).click();
 	const roll = await sheetRoller(sheet);
 
 	// One real physics roll. The sheet and both boards show the same roll ID.
@@ -234,7 +235,7 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 
 	// A DM private roll reaches only DMs. The player gets the secret notice.
 	const dmSheet = await dmContext.newPage();
-	await dmSheet.goto(`/characters/${sheetId}`);
+	await dmSheet.goto(`/characters/${sheetId}#rolls`);
 	await dmSheet.waitForLoadState('networkidle');
 	const dmRoll = await sheetRoller(dmSheet);
 	await dmSheet.getByRole('switch', { name: 'Private roll' }).click();
@@ -258,10 +259,29 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 	await expect(playerHistory).not.toContainText('Wisdom check');
 	await expect(playerHistory.getByRole('button', { name: /Roll again/ })).toHaveCount(0);
 
-	// Removing a row also makes the sheet dirty.
+	// Autosave moves the revision. The page loads the new catalog, so the next roll succeeds without a 409.
+	await sheet.getByRole('tab', { name: 'Actions' }).click();
 	await sheet.getByRole('button', { name: 'Remove Longsword' }).click();
-	await expect(sheet.getByRole('button', { name: /^Longsword attack/ })).toBeDisabled();
-	await sheet.reload();
+	await expect(sheet.getByText('Saved', { exact: true })).toBeVisible();
+	await sheet.getByRole('tab', { name: 'Rolls' }).click();
+	await expect(sheet.getByRole('button', { name: /^Longsword attack/ })).toHaveCount(0);
+	const afterSave = await roll('Strength check', [11]);
+	expect(afterSave.total).toBe(11);
+
+	// An unsaved edit blocks rolls. Bad damage dice keep the edit unsaved.
+	const spells = sheet.getByRole('region', { name: 'Spells' });
+	await sheet.getByRole('tab', { name: 'Actions' }).click();
+	await spells.getByRole('button', { name: /^Fire bolt/ }).click();
+	await spells.getByLabel('Damage').fill('1d7');
+	await sheet.getByRole('tab', { name: 'Rolls' }).click();
+	await expect(sheet.getByText('Rolls wait until the sheet is saved.')).toBeVisible();
+	await expect(sheet.getByRole('button', { name: /^Strength check/ })).toBeDisabled();
+	await sheet.getByRole('tab', { name: 'Actions' }).click();
+	await spells.getByRole('button', { name: /^Fire bolt/ }).click();
+	await spells.getByLabel('Damage').fill('2d10');
+	await expect(sheet.getByText('Saved', { exact: true })).toBeVisible();
+	await sheet.getByRole('tab', { name: 'Rolls' }).click();
+	await expect(sheet.getByRole('button', { name: /^Strength check/ })).toBeEnabled();
 
 	// Mixed Hit Dice heal once and spend the dice.
 	await sheet.getByLabel(/^d8/).fill('1');
@@ -272,7 +292,7 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 	expect(heal.total).toBe(16);
 	await expect(result(sheet)).toContainText('Healing per die: 7 + 9 = 16 HP.');
 	await expect(result(sheet)).toContainText('Healed 10 HP, 10 to 20. Hit Dice left: none.');
-	await expect(sheet.getByLabel('Current hit points')).toHaveValue('20');
+	await expect(sheet.getByRole('button', { name: '20 / 20 hit points. Edit' })).toBeVisible();
 	await expect(sheet.getByText('No Hit Dice remain.')).toBeVisible();
 
 	const healLine = playerHistory.getByText('Healing per die: 7 + 9 = 16 HP.');
@@ -300,12 +320,12 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 	await expect(dmSheet.getByText('No Hit Dice remain.')).toBeVisible();
 	expect(dmFrames.at(-1)?.roll?.id).toBe(heal.id);
 
-	// Unsaved edits block rolls. At 0 HP, death saves run until Dead.
-	await sheet.getByLabel('Current hit points').fill('0');
-	await expect(sheet.getByText('Save the sheet to roll from it.')).toBeVisible();
-	await expect(sheet.getByRole('button', { name: /^Strength check/ })).toBeDisabled();
-	await sheet.getByRole('button', { name: 'Save sheet' }).click();
-	await expect(sheet.getByText('Sheet saved.')).toBeVisible();
+	// At 0 HP, death saves run until Dead.
+	await sheet.getByRole('button', { name: /hit points\. Edit$/ }).click();
+	await sheet.getByLabel('Current hit points', { exact: true }).fill('0');
+	await sheet.keyboard.press('Escape');
+	await expect(sheet.getByText('Saved', { exact: true })).toBeVisible();
+	await expect(sheet.getByRole('button', { name: /^Death save/ })).toBeEnabled();
 	await roll('Death save', [12]);
 	await expect(result(sheet)).toContainText('Success. 1 success, 0 failures.');
 	await roll('Death save', [1]);
@@ -314,12 +334,14 @@ test('players and DMs roll from saved sheets and see results on the board', asyn
 	expect(dead.sheet_details!.health!.outcome).toBe('dead');
 	await expect(sheet.getByRole('button', { name: /^Death save/ })).toBeDisabled();
 	await expect(sheet.getByText('The character is dead.').first()).toBeVisible();
-	await expect(sheet.getByLabel('Death save failures')).toHaveValue('3');
+	await sheet.getByRole('button', { name: /hit points\. Edit$/ }).click();
+	await expect(sheet.getByLabel('Death saves failed', { exact: true })).toHaveValue('3');
+	await sheet.keyboard.press('Escape');
 
 	// An unassigned sheet rolls privately: no room event and no campaign history.
 	const before = dmFrames.length;
 	const localId = await createSheet(playerContext, null, 'Wanderer');
-	await sheet.goto(`/characters/${localId}`);
+	await sheet.goto(`/characters/${localId}#rolls`);
 	await sheet.waitForLoadState('networkidle');
 	await expect(sheet.getByText('This sheet has no campaign. Only you see its rolls.')).toBeVisible();
 	await expect(sheet.getByRole('switch', { name: 'Private roll' })).toHaveCount(0);
