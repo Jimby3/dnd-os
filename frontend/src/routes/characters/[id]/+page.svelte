@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { getAbortSignal, untrack } from 'svelte';
 	import Alert from '#lib/ui/Alert.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
@@ -10,7 +9,6 @@
 	import NotesTab from '#lib/sheet/NotesTab.svelte';
 	import SheetHeader from '#lib/sheet/SheetHeader.svelte';
 	import SheetMenu from '#lib/sheet/SheetMenu.svelte';
-	import SheetRolls, { type RollCatalog } from '#lib/SheetRolls.svelte';
 	import { SheetStore } from '#lib/sheet/sheet.svelte.ts';
 	import type { PageProps } from './$types';
 	let { data, form }: PageProps = $props();
@@ -18,39 +16,19 @@
 	// A new store each time the server sends the sheet again (after archive, restore, or assign).
 	let store = $derived(data.sheet ? new SheetStore(data.sheet) : null);
 	let archived = $derived(Boolean(data.sheet?.archived_at));
-	// A roll can change hit points and reload the sheet, so edits wait until it ends.
-	let rolling = $state(false);
-	let readonly = $derived(!data.canEdit || archived || rolling);
+	let readonly = $derived(!data.canEdit || archived);
 	let campaignName = $derived(
 		data.campaigns.find((item: { campaign: { id: string } }) => item.campaign.id === data.sheet?.campaign_id)
 			?.campaign.name
 	);
-	// The roll catalog from the load. An autosave moves the sheet revision, so the page loads the catalog again.
-	let catalog = $derived(data.rolls);
-	$effect(() => {
-		const current = untrack(() => catalog);
-		if (!store || !current || store.dirty || current.revision >= store.revision) return;
-		const signal = getAbortSignal();
-		fetch(`/api/characters/${store.id}/rolls`, { signal })
-			.then((response) => (response.ok ? response.json() : null))
-			.then((next: RollCatalog | null) => {
-				if (next && !signal.aborted) catalog = next;
-			})
-			.catch(() => {});
-	});
 	let tab = $state('core');
-	let tabs = $derived([
+	const tabs = [
 		{ id: 'core', label: 'Core' },
 		{ id: 'actions', label: 'Actions' },
 		{ id: 'inventory', label: 'Inventory' },
 		{ id: 'features', label: 'Features' },
-		{ id: 'notes', label: 'Notes' },
-		// Task 365 replaces this tab with the real roll UI.
-		...(catalog && !archived ? [{ id: 'rolls', label: 'Rolls' }] : [])
-	]);
-	$effect(() => {
-		if (!tabs.some(({ id }) => id === tab)) tab = 'core';
-	});
+		{ id: 'notes', label: 'Notes' }
+	];
 </script>
 
 <svelte:head><title>{data.sheet?.data.name ?? 'Character'} · dnd-os</title></svelte:head>
@@ -79,25 +57,13 @@
 		{#snippet header()}
 			<SheetHeader {store} {readonly} {campaignName}>
 				{#snippet actions()}
-					{#if data.isOwner && !archived && !rolling}
+					{#if data.isOwner && !archived}
 						<SheetMenu {store} campaigns={data.campaigns} campaignId={data.sheet?.campaign_id ?? null} />
 					{/if}
 				{/snippet}
 			</SheetHeader>
 		{/snippet}
 		{#snippet panel(active)}
-			{#if catalog && !archived}
-				<div hidden={active !== 'rolls'}>
-					{#key store.id}
-						<SheetRolls
-							{catalog}
-							dirty={store.dirty || catalog.revision < store.revision}
-							incompleteEntries={store.incompleteEntries}
-							bind:busy={rolling}
-						/>
-					{/key}
-				</div>
-			{/if}
 			{#if active === 'actions'}
 				<ActionsTab {store} {readonly} />
 			{:else if active === 'inventory'}
@@ -106,7 +72,7 @@
 				<FeaturesTab {store} {readonly} />
 			{:else if active === 'notes'}
 				<NotesTab {store} {readonly} />
-			{:else if active !== 'rolls'}
+			{:else}
 				<CoreTab {store} {readonly} />
 			{/if}
 		{/snippet}

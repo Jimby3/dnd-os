@@ -169,8 +169,8 @@ Both are anchored popovers: `position: fixed` with `left` and `top` set from JS,
 | `topLeft` | `HeaderChip`: back link, campaign and scene, connection dot, More menu (Send feedback) |
 | `topCenter` | `ToolOptions` for the active tool, the drawings list (`DrawPanel`) when its toggle is on, then `Toasts` |
 | `rail` | `ToolBar` for every role, then the open DM panel (`Rail`: Tokens, Props, Map, Scenes, Shapes) beside it. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
-| `topRight` | "Start combat" (DM, no combat), then `PanelButtons`: Chat (unread badge) and Edit token (DM, when a token is selected) |
-| `side` | `TurnStrip` in combat, then the open right panel: Initiative, Chat, or `TokenMenu` |
+| `topRight` | "Start combat" (DM, no combat), then `PanelButtons`: Chat (unread badge), Character (viewer with a sheet to roll), and Edit token (DM, when a token is selected) |
+| `side` | `TurnStrip` in combat, then the open right panel: Initiative, Chat, Character (`CharacterPanel`), or `TokenMenu` |
 | `bottomLeft` | `DiceDock`. The dice tray and flyouts are popovers beside the dice button. On phones the tray is a sheet and the bar opens it. |
 | `bottomRight` | Zoom controls |
 | `bottomBar` | `PhoneBar`, phones only. Hidden on desktop. |
@@ -179,7 +179,7 @@ Both are anchored popovers: `position: fixed` with `left` and `top` set from JS,
 
 - One panel per side. The left side holds one DM panel or the dice tray. The right side holds Initiative, Chat, or the token menu. Opening a panel closes the other panel on the same side.
 - Escape closes the open panel and returns focus to the button that opened it. A pointer down on the map closes both sides. The token menu closes when the selection clears.
-- Keys: `I` toggles Initiative, `C` toggles Chat. Tool keys are in `tools.ts`.
+- Keys: `I` toggles Initiative, `C` toggles Chat, `S` toggles Character. Tool keys are in `tools.ts`.
 - Chat (`Chat.svelte`): a "To" chip opens an inline recipient menu (`menuitemcheckbox` per member, "DM only"). The chip keeps its recipients between messages. A private message shows a lock and its recipients, and a Reply button sets the chip to the sender. `/w name message` whispers to the member whose name starts with `name`; helpers are in `chat.ts`.
 - Every table panel uses `TablePanel.svelte`: the shared box, a scrolling body, and a close button. The first `h2` in the body is the title.
 - Confirmations and server errors are toasts (`toast()` in `toast.svelte.ts`). A panel does not keep its own status line. Errors stay longer and have a dismiss button.
@@ -190,9 +190,9 @@ Both are anchored popovers: `position: fixed` with `left` and `top` set from JS,
 - `--gutter` sets the outer padding and the gap between regions: 18px on desktop, 8px on phones.
 - On desktop, `topCenter` spans the first two rows and `rail` spans the left and center columns. Tall tool options do not move the tool bar, and an open DM panel does not widen the left column. On a short screen the tool bar uses `--table-control-compact`.
 - On phones (600px and less) the header has the top row. In combat the turn strip sits below it. Tool options and toasts get the next row. The map fills the screen.
-- A phone has one bottom bar (`PhoneBar.svelte`, `--table-bar-height` plus `--safe-bottom`) and no other panel buttons. It is a `toolbar` with arrow-key focus. Left to right: Tools (current tool icon), Dice, Chat (unread badge), Initiative (DM) or Turn (player) in combat, "Start combat" (DM, outside combat), and DM.
+- A phone has one bottom bar (`PhoneBar.svelte`, `--table-bar-height` plus `--safe-bottom`) and no other panel buttons. It is a `toolbar` with arrow-key focus. Left to right: Tools (current tool icon), Dice, Chat (unread badge), Character (viewer with a sheet to roll), Initiative (DM) or Turn (player) in combat, "Start combat" (DM, outside combat), and DM.
 - Each bar button opens one sheet (`--table-sheet-height`) above the bar. Another button replaces it. A second tap, the close button, Escape, a tap on the map, or a swipe down on the sheet handle closes it.
-- Sheets: Tools is the tool grid (`ToolBar layout="grid"`). Picking a tool closes it. Dice is the dice tray in a `TablePanel`; Roll closes it. DM is the open DM panel with a tab row (Tokens, Props, Map, Scenes, Shapes) at the top. It remembers the last tab.
+- Sheets: Tools is the tool grid (`ToolBar layout="grid"`). Picking a tool closes it. Dice is the dice tray in a `TablePanel`; Roll closes it. Character is `CharacterPanel` in a `TablePanel`. DM is the open DM panel with a tab row (Tokens, Props, Map, Scenes, Shapes) at the top. It remembers the last tab.
 - A panel title (the first `h2`) sticks to the top while the body scrolls. The close button sits on it and never covers content.
 - A new table panel goes into a region snippet in the table page. Add a region to `TableLayout` only when no region fits.
 

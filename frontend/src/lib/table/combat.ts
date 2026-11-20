@@ -3,7 +3,7 @@ import type { Combat, CombatEntry } from './state';
 /** The part of a character sheet that sets initiative. */
 export type Sheet = {
 	owner_account_id: string;
-	data: { initiative_bonus?: number; abilities?: Record<string, number> };
+	data: { name?: string; initiative_bonus?: number; abilities?: Record<string, number> };
 };
 
 /** The initiative modifier: the sheet's bonus when set, else the Dexterity modifier. No sheet gives 0. */

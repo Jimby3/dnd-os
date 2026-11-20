@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import type { DiceRoll } from './state';
+	import { healthOutcome, sign as signed } from '../sheet/rollView';
 	// Replays each live roll in a full-screen canvas. `onDone` fires when the dice rest, or at once when nothing is drawn.
 	let { roll, onDone }: { roll: DiceRoll | null; onDone: (id: string) => void } = $props();
 	let canvas: HTMLCanvasElement;
@@ -19,7 +20,8 @@
 	const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	function say(r: DiceRoll) {
 		const kept = r.mode && r.kept_index !== undefined ? ` Kept ${r.dice[r.kept_index]}.` : '';
-		announce = `${r.roller_name} rolled ${r.expression}. Results: ${r.dice.join(', ')}.${kept} Total ${r.total}.`;
+		const what = r.sheet_details?.label ?? r.expression;
+		announce = `${r.roller_name} rolled ${what}. Results: ${r.dice.join(', ')}.${kept} Total ${r.total}.`;
 		banner = r;
 		clearTimeout(hide);
 		hide = setTimeout(() => (banner = null), 7000);
@@ -80,6 +82,7 @@
 <span class="sr-only" role="status" aria-live="polite">{announce}</span>
 {#if banner}
 	{@const nat = natural(banner)}
+	{@const details = banner.sheet_details}
 	{#key banner.id}
 		<button
 			class="banner"
@@ -90,12 +93,23 @@
 			onclick={() => (banner = null)}
 		>
 			<span class="who">{banner.roller_name}{banner.hidden ? ' (private)' : ''}</span>
-			<span class="expr">{banner.expression}</span>
+			{#if details}
+				<span class="expr">{details.label} · {details.character_name}</span>
+			{:else}
+				<span class="expr">{banner.expression}</span>
+			{/if}
 			<span class="faces"
 				>{#each banner.dice as face, i (i)}<span
 						class={['face', { dropped: !!banner.mode && banner.kept_index !== i }]}>{face}</span
-					>{/each}{#if banner.modifier}<span class="mod">{sign(banner.modifier)}</span>{/if}</span
+					>{/each}{#if banner.modifier && !details}<span class="mod">{sign(banner.modifier)}</span>{/if}</span
 			>
+			{#if details?.modifiers.length}
+				<span class="mods"
+					>{#each details.modifiers as m (m.label)}<span class="mod">{signed(m.value)} {m.label}</span
+						>{/each}</span
+				>
+			{/if}
+			{#if details?.health}<span class="health">{healthOutcome(details)}</span>{/if}
 			<span class="total">{banner.total}</span>
 			{#if nat === 20}<span class="tag">Natural 20</span>{:else if nat === 1}<span class="tag">Natural 1</span
 				>{/if}
@@ -126,6 +140,8 @@
 			'who total'
 			'expr total'
 			'faces total'
+			'mods total'
+			'health total'
 			'tag total';
 		align-items: center;
 		column-gap: var(--space-4);
@@ -180,6 +196,18 @@
 	}
 	.mod {
 		color: var(--ink-muted);
+	}
+	.mods {
+		grid-area: mods;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--space-2);
+		font-size: var(--text-sm);
+	}
+	.health {
+		grid-area: health;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-medium);
 	}
 	.total {
 		grid-area: total;
