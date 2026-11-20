@@ -190,15 +190,19 @@ test('DM sizes by handle, snaps fog and walls, and chains and deletes walls', as
 	await dm.getByRole('button', { name: 'Hero', exact: true }).click();
 	await dm.getByRole('button', { name: 'Edit Hero' }).click();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 331 player' });
-	await dm.getByLabel('Vision radius (squares)').fill('10');
-	await dm.getByLabel('Vision radius (squares)').press('Tab');
-	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at');
 	await dm.keyboard.press('Escape');
 	await dm.keyboard.press('Escape');
 	await dm.getByRole('button', { name: 'Fit map' }).click();
 
-	// Select Hero and drag the corner handle one square out: 2x2, top-left corner kept.
+	// Give Hero darkvision from the item menu, so the player sees the token.
 	const hero = await at(dm, 'Visible tokens', 'Hero');
+	const heroPoint = await screen(dm, hero.x, hero.y);
+	await dm.mouse.click(heroPoint.x, heroPoint.y, { button: 'right' });
+	await dm.getByRole('menuitem', { name: 'Vision' }).click();
+	await dm.getByRole('menuitemradio', { name: 'Darkvision 60 ft' }).click();
+	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at');
+
+	// Select Hero and drag the corner handle one square out: 2x2, top-left corner kept.
 	await click(dm, hero.x, hero.y);
 	await expect(dm.getByRole('toolbar', { name: 'Selected tokens' })).toBeVisible();
 	await shoot(dm, 'token-handle', true);

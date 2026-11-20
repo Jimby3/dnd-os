@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { X } from '@lucide/svelte';
 	import { builtin, loadBuiltin } from './builtin.svelte';
 	import type { State } from './state';
 
@@ -25,8 +24,6 @@
 	// Edits stay local until sent. A server update resets them.
 	let hp = $derived(token.currentHp ?? 0);
 	let maxHp = $derived(token.maxHp ?? 0);
-	let lightRadius = $derived(token.lightRadius ?? 0);
-	let visionRadius = $derived(token.visionRadius ?? 0);
 </script>
 
 <div class="token-menu">
@@ -72,66 +69,6 @@
 			/></label
 		>
 	</div>
-	<label
-		>Light radius (squares)<input
-			type="number"
-			min="0"
-			step="0.5"
-			bind:value={lightRadius}
-			onchange={() => send('token.update', { id: token.id, lightRadius: Number(lightRadius) })}
-		/></label
-	><label
-		>Vision radius (squares)<input
-			type="number"
-			min="0"
-			step="0.5"
-			bind:value={visionRadius}
-			onchange={() => send('token.update', { id: token.id, visionRadius: Number(visionRadius) })}
-		/></label
-	>
-	<h3>Auras</h3>
-	{#each token.auras ?? [] as aura, index (index)}<div class="pair">
-			<label
-				>Radius<input
-					type="number"
-					min="0"
-					step="0.5"
-					value={aura.radius}
-					onchange={(e) =>
-						send('token.update', {
-							id: token.id,
-							auras: (token.auras ?? []).map((item, i) =>
-								i === index ? { ...item, radius: e.currentTarget.valueAsNumber } : item
-							)
-						})}
-				/></label
-			><label
-				>Color<input
-					type="color"
-					value={aura.color}
-					onchange={(e) =>
-						send('token.update', {
-							id: token.id,
-							auras: (token.auras ?? []).map((item, i) =>
-								i === index ? { ...item, color: e.currentTarget.value } : item
-							)
-						})}
-				/></label
-			><button
-				aria-label="Remove aura"
-				onclick={() =>
-					send('token.update', {
-						id: token.id,
-						auras: (token.auras ?? []).filter((_, i) => i !== index)
-					})}><X aria-hidden="true" /></button
-			>
-		</div>{/each}<button
-		onclick={() =>
-			send('token.update', {
-				id: token.id,
-				auras: [...(token.auras ?? []), { radius: 5, color: '#ffcc66' }]
-			})}>Add aura</button
-	>
 	<button aria-expanded={picking} onclick={() => (picking = !picking)}>Change image</button>
 	{#if picking}<ul class="images" aria-label="Token images">
 			{#each builtin.tokens as item (item.id)}<li>
@@ -160,9 +97,6 @@
 		display: grid;
 		gap: var(--space-2);
 	}
-	h3 {
-		margin: var(--space-1) 0 0;
-	}
 	.token-menu input,
 	.token-menu select,
 	.token-menu button {
@@ -174,9 +108,6 @@
 		background: var(--table-control);
 		color: var(--table-ink);
 		font-size: var(--text-sm);
-	}
-	.token-menu input[type='color'] {
-		padding: var(--space-1);
 	}
 	.token-menu label {
 		display: grid;

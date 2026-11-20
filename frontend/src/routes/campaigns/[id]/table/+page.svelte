@@ -27,7 +27,7 @@
 	import { createRoom } from '#lib/table/room.svelte.ts';
 	import { History } from '#lib/table/history.svelte.ts';
 	import { defaultChoice, keyToMode, keyToTool, toolEnabled, tools, type ToolId } from '#lib/table/tools.ts';
-	import { newId, type Pen } from '#lib/table/state.ts';
+	import { auraColors, newId, type Pen } from '#lib/table/state.ts';
 	import { initiativeMod } from '#lib/table/combat.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
@@ -173,6 +173,9 @@
 	const selectToken = (id: string | null) => select(id ? [id] : []);
 	// The selection bar sits over the selected tokens. The item menu opens at a point.
 	let bounds = $state<{ left: number; top: number; right: number; bottom: number } | null>(null);
+	// The token whose radius the DM drags on the canvas, and the colour of the next aura.
+	let radiusEdit = $state<{ id: string; kind: 'light' | 'vision' } | null>(null);
+	let auraColor = $state(auraColors[0].color);
 	let menu = $state<{ x: number; y: number; view: MenuView; from: HTMLElement | null } | null>(null);
 	let actions = $derived(
 		tokenActions(
@@ -429,6 +432,8 @@
 				account={data.accountId ?? ''}
 				selectedDrawingId={table.selectedDrawingId}
 				selectDrawing={(id) => (table.selectedDrawingId = id)}
+				{radiusEdit}
+				radiusDone={() => (radiusEdit = null)}
 			/>
 			{#if room.map}<span class="sr-only">Map loaded</span>{:else if !previewing && table.connected}
 				<div class="empty">
@@ -679,6 +684,12 @@
 					{run}
 					close={closeMenu}
 					combat={combatAction}
+					map={room.map}
+					bind:auraColor
+					custom={(kind) => {
+						const target = actions.targets[0];
+						if (target) radiusEdit = { id: target.id, kind };
+					}}
 				/>
 			{/if}
 		{/snippet}

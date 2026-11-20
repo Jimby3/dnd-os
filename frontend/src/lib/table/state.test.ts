@@ -14,7 +14,12 @@ import {
 	clearPointer,
 	emptyState,
 	fitView,
+	feetToSquares,
 	fogLabel,
+	lightPresets,
+	matchPreset,
+	squaresToFeet,
+	visionPresets,
 	moveToken,
 	newId,
 	receiveChatHistory,
@@ -563,5 +568,22 @@ describe('measurement labels and waypoints', () => {
 	it('gives one owner one stable color token', () => {
 		expect(ownerColor('Ada')).toBe(ownerColor('Ada'));
 		expect(ownerColor('Ada')).toMatch(/^--owner-[1-6]$/);
+	});
+});
+
+describe('light and vision presets', () => {
+	it('converts feet and squares at 5 ft and 10 ft per square', () => {
+		expect(feetToSquares({ feetPerGrid: 5 }, 20)).toBe(4);
+		expect(feetToSquares({ feetPerGrid: 10 }, 20)).toBe(2);
+		expect(squaresToFeet({ feetPerGrid: 5 }, 5)).toBe(25);
+		expect(squaresToFeet({ feetPerGrid: 10 }, 5)).toBe(50);
+		expect(feetToSquares({ feetPerGrid: 0 }, 10)).toBe(2);
+	});
+	it('matches a size to a preset for the checked state', () => {
+		expect(matchPreset({ feetPerGrid: 5 }, lightPresets, 4)?.label).toBe('Torch');
+		expect(matchPreset({ feetPerGrid: 10 }, lightPresets, 2)?.label).toBe('Torch');
+		expect(matchPreset({ feetPerGrid: 5 }, lightPresets, 5)).toBeUndefined();
+		expect(matchPreset({ feetPerGrid: 5 }, visionPresets, 0)?.label).toBe('Normal');
+		expect(matchPreset({ feetPerGrid: 5 }, visionPresets, 12)?.feet).toBe(60);
 	});
 });

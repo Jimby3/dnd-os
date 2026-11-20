@@ -22,7 +22,9 @@
 		noteSize,
 		newToken,
 		rowRuns,
+		maxRadius,
 		snapPoint,
+		squaresToFeet,
 		topFogAt,
 		wallAt,
 		type Drawing,
@@ -62,7 +64,9 @@
 		selectWall,
 		account = '',
 		selectedDrawingId = null,
-		selectDrawing = () => {}
+		selectDrawing = () => {},
+		radiusEdit = null,
+		radiusDone = () => {}
 	}: {
 		pen: Pen;
 		room: State;
@@ -102,6 +106,10 @@
 		account?: string;
 		selectedDrawingId?: string | null;
 		selectDrawing?: (id: string | null) => void;
+		/** The token whose light or vision radius the DM drags on the canvas. */
+		radiusEdit?: { id: string; kind: 'light' | 'vision' } | null;
+		/** The radius edit ended: sent, cancelled, or the token left the selection. */
+		radiusDone?: () => void;
 	} = $props();
 	let host: HTMLDivElement;
 	let PIXI: typeof Pixi;
@@ -165,6 +173,8 @@
 	let handle: Pixi.Graphics;
 	let handleLabel: Pixi.Text;
 	let handleKey = '';
+	// The radius handle: a ring and a round handle on one token. Squares snap to whole numbers.
+	let radius: { id: string; kind: 'light' | 'vision'; squares: number; dragging: boolean } | null = null;
 	// A wall chain: each click adds a segment from the last point.
 	let wallStart: [number, number] | null = null;
 	let wallNew = false;
@@ -188,6 +198,8 @@
 		highlight = '',
 		activeColor = '',
 		revealColor = '',
+		lightColor = '',
+		visionColor = '',
 		hideColor = '',
 		tokenFill = '',
 		font = '';
@@ -296,6 +308,16 @@
 			width: 3,
 			alpha: 0.95
 		});
+	}
+	// A dashed ring around the origin of `graphics`.
+	function dashedRing(graphics: Pixi.Graphics, r: number, color: string) {
+		const count = Math.max(12, Math.round((2 * Math.PI * r) / 24)),
+			step = (2 * Math.PI) / count;
+		for (let i = 0; i < count; i++) {
+			const from = i * step;
+			graphics.moveTo(r * Math.cos(from), r * Math.sin(from)).arc(0, 0, r, from, from + step * 0.6);
+		}
+		graphics.stroke({ color, width: 2, alpha: 0.9 });
 	}
 	function drawFog() {
 		if (!fog || !room.map) return;
@@ -811,7 +833,52 @@
 			from: size
 		};
 	}
+	// Keeps `radius` in step with the radiusEdit prop. The edit ends when its token leaves the selection.
+	function syncRadius() {
+		const edit = radiusEdit,
+			token = edit ? room.tokens[edit.id] : undefined;
+		if (!edit || !token || !selection.includes(edit.id)) {
+			radius = null;
+			if (edit) radiusDone();
+			return;
+		}
+		if (radius?.id === edit.id && radius.kind === edit.kind) return;
+		const now = (edit.kind === 'light' ? token.lightRadius : token.visionRadius) ?? 0;
+		radius = {
+			...edit,
+			squares: now > 0 ? Math.min(maxRadius, Math.max(1, Math.round(now))) : edit.kind === 'light' ? 4 : 12,
+			dragging: false
+		};
+	}
+	function drawRadius(r: NonNullable<typeof radius>) {
+		const g = room.map?.grid || 70,
+			view = views.get(r.id),
+			key = JSON.stringify(['radius', r.id, r.kind, r.squares, zoom, g, view?.x, view?.y]);
+		if (key === handleKey) return;
+		handleKey = key;
+		handle.clear();
+		handle.hitArea = null;
+		handle.cursor = 'ew-resize';
+		handleLabel.visible = !!view;
+		if (!view) return;
+		const color = r.kind === 'light' ? lightColor : visionColor,
+			reach = r.squares * g,
+			grip = 7 / zoom;
+		handle.circle(view.x, view.y, reach).stroke({ color, width: 2 / zoom });
+		handle
+			.circle(view.x + reach, view.y, grip)
+			.fill(color)
+			.stroke({ color: tagSurface, width: 2 / zoom });
+		// A 44 px touch area around the handle.
+		handle.hitArea = new PIXI.Circle(view.x + reach, view.y, 22 / zoom);
+		handleLabel.text = `${squaresToFeet(room.map ?? { feetPerGrid: 5 }, r.squares)} ft`;
+		handleLabel.scale.set(1 / zoom);
+		handleLabel.position.set(view.x + reach + 2 * grip, view.y + 2 * grip);
+	}
 	function drawHandle() {
+		syncRadius();
+		if (radius) return drawRadius(radius);
+		handle.cursor = 'nwse-resize';
 		const g = room.map?.grid || 70,
 			t = sizeTarget(),
 			key = JSON.stringify([t, zoom, g]);
@@ -962,18 +1029,23 @@
 			const rings = view.children.find((child) => child.label === 'aura-rings') as Pixi.Graphics | undefined;
 			if (rings) {
 				rings.clear();
-				const grid = room.map?.grid ?? 70;
+				const grid = room.map?.grid ?? 70,
+					lightRadius = token.lightRadius ?? 0;
+				// Light spreads from the token centre. Auras measure from its edge (the 5e rule).
+				if (lightRadius > 0) {
+					rings.circle(0, 0, lightRadius * grid).fill({ color: lightColor, alpha: 0.1 });
+					rings.circle(0, 0, lightRadius * grid).stroke({ color: lightColor, width: 2, alpha: 0.55 });
+				}
 				for (const aura of token.auras ?? []) {
 					const color = Number.parseInt(aura.color.replace('#', ''), 16);
 					rings
-						.circle(0, 0, aura.radius * grid)
+						.circle(0, 0, (aura.radius + (token.size || 1) / 2) * grid)
 						.stroke({ color: Number.isNaN(color) ? highlight : color, width: 3, alpha: 0.8 });
 				}
-				const lightRadius = token.lightRadius ?? 0;
-				if (lightRadius > 0) {
-					rings.circle(0, 0, lightRadius * grid).fill({ color: 0xffec99, alpha: 0.08 });
-					rings.circle(0, 0, lightRadius * grid).stroke({ color: 0xffec99, width: 2, alpha: 0.55 });
-				}
+				// Vision shows to the DM and the owner, on a selected token.
+				const vision = token.visionRadius ?? 0;
+				if (vision > 0 && selection.includes(token.id) && (role === 'dm' || token.ownerAccountId === account))
+					dashedRing(rings, vision * grid, visionColor);
 			}
 		}
 	}
@@ -1064,6 +1136,8 @@
 			tagMuted = token('--table-ink-muted');
 			ownerInk = Array.from({ length: ownerColors }, (_, i) => token(`--owner-${i + 1}`));
 			revealColor = token('--table-success');
+			lightColor = token('--table-light');
+			visionColor = token('--table-vision');
 			hideColor = token('--table-danger');
 			tokenFill = token('--table-control');
 			font = token('--font');
@@ -1139,6 +1213,11 @@
 			handle.eventMode = 'static';
 			handle.cursor = 'nwse-resize';
 			handle.on('pointerdown', (e) => {
+				if (radius && e.button === 0 && !spaceDown) {
+					e.stopPropagation();
+					radius.dragging = true;
+					return;
+				}
 				const t = sizeTarget();
 				if (e.button !== 0 || !t || spaceDown) return;
 				e.stopPropagation();
@@ -1153,6 +1232,8 @@
 					last = { x: e.global.x, y: e.global.y };
 					return;
 				}
+				// A press outside the handle ends the radius edit.
+				if (radius && !radius.dragging) radiusDone();
 				const p = world.toLocal(e.global);
 				if (e.button === 0 && pingTool() && !itemAt(p)) {
 					const shift = e.shiftKey;
@@ -1294,6 +1375,16 @@
 					inkDrag.dy = p.y - inkDrag.sy;
 					inkViews.get(inkDrag.id)?.position.set(...offsetFor(inkDrag.id, inkDrag.dx, inkDrag.dy));
 					drawInkMarks();
+					return;
+				}
+				if (radius?.dragging) {
+					const p = world.toLocal(e.global),
+						view = views.get(radius.id);
+					if (view)
+						radius.squares = Math.max(
+							1,
+							Math.min(maxRadius, Math.round(Math.hypot(p.x - view.x, p.y - view.y) / (room.map?.grid || 70)))
+						);
 					return;
 				}
 				if (resizing) {
@@ -1446,6 +1537,16 @@
 						// A rejected move gets no echo. Put the drawing back.
 						setTimeout(drawInk, 1500);
 					}
+					return;
+				}
+				if (radius?.dragging) {
+					const r = radius;
+					radius = null;
+					send('token.update', {
+						id: r.id,
+						[r.kind === 'light' ? 'lightRadius' : 'visionRadius']: r.squares
+					});
+					radiusDone();
 					return;
 				}
 				const free = role === 'dm' && e.altKey ? { free: true } : {};
@@ -1767,6 +1868,7 @@
 				const typing = !!target?.closest('input, textarea, select, [contenteditable]');
 				if (k.code === 'Space' && !typing) spaceDown = true;
 				if (k.key === 'Escape') {
+					if (radius) radiusDone();
 					// Escape ends a measurement in progress, and in the Measure tool clears the kept one.
 					if (measurePoints || measureMode !== 'none') clearMeasure();
 					fogStart = null;

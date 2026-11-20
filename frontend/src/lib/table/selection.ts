@@ -1,7 +1,8 @@
 import type { Token } from './state';
 
-/** Views of the item menu: the main list, two submenus, and three small editors. */
-export type MenuView = 'main' | 'size' | 'conditions' | 'name' | 'hp' | 'delete';
+/** Views of the item menu: the main list, five submenus, and three small editors. */
+export type MenuView =
+	'main' | 'size' | 'conditions' | 'light' | 'vision' | 'aura' | 'name' | 'hp' | 'delete';
 /** Actions the selection bar and the item menu share. The table page runs them. */
 export type BarAction = 'hide' | 'lock' | 'duplicate' | 'remove' | 'details';
 
@@ -52,6 +53,10 @@ export function tokenActions(
 		rename: edit && one,
 		size: edit,
 		conditions: edit,
+		// An owner sets light and auras on their token. Vision is for the DM.
+		light: edit,
+		aura: edit,
+		vision: dm && targets.length > 0,
 		hp: dm && one,
 		hide: dm && targets.length > 0,
 		lock: dm && targets.length > 0,

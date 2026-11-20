@@ -17,7 +17,7 @@ import (
 var playerTypes = map[string]bool{"token.move": true, "token.update": true, "token.remove": true, "tokens.move": true, "tokens.update": true, "tokens.remove": true, "tokens.duplicate": true}
 
 // playerFields are the token.update fields an owner may change.
-var playerFields = map[string]bool{"id": true, "name": true, "size": true, "conditions": true}
+var playerFields = map[string]bool{"id": true, "name": true, "size": true, "conditions": true, "lightRadius": true, "auras": true}
 
 // canSee reports whether the sender can see a token. It computes player vision once.
 func (s State) canSee(role Role, account string) func(Token) bool {
@@ -104,7 +104,7 @@ func updateToken(s *State, role Role, account string, sees func(Token) bool, raw
 		}
 		for key := range value {
 			if !playerFields[key] {
-				return nil, errors.New("players may change only name, size, and conditions")
+				return nil, errors.New("players may change only name, size, conditions, light, and auras")
 			}
 		}
 	}
@@ -175,6 +175,9 @@ func updateToken(s *State, role Role, account string, sees func(Token) bool, raw
 	if t.Conditions == nil {
 		t.Conditions = []string{}
 	}
+	if tooLarge(t) {
+		return nil, errors.New("radius too large")
+	}
 	if t.MaxHP < 0 || t.CurrentHP < 0 || t.CurrentHP > t.MaxHP || !validRadius(t.LightRadius) || !validRadius(t.VisionRadius) || !validAuras(t.Auras) {
 		return nil, errors.New("invalid token properties")
 	}
@@ -244,4 +247,15 @@ func copyName(name string, tokens map[string]Token) string {
 		n++
 	}
 	return name + " " + strconv.Itoa(n)
+}
+
+// tooLarge reports whether any radius on t is finite and over maxRadius.
+func tooLarge(t Token) bool {
+	over := func(v float64) bool { return finite(v) && v > maxRadius }
+	for _, a := range t.Auras {
+		if over(a.Radius) {
+			return true
+		}
+	}
+	return over(t.LightRadius) || over(t.VisionRadius)
 }
