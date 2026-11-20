@@ -23,7 +23,8 @@ export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 		error: null,
 		status: 200,
 		isOwner: data.campaign.owner_account_id === locals.user?.id,
-		isDM
+		isDM,
+		viewerId: locals.user?.id
 	};
 };
 const memberAction = async (
