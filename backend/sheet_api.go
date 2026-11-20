@@ -206,16 +206,14 @@ func (a *app) rollSheet(w http.ResponseWriter, r *http.Request) {
 		sheetRollError(w, ErrConflict)
 		return
 	}
-	rm, err := a.hub.Get(r.Context(), *in.CampaignID)
-	if err != nil {
-		sheetRollError(w, err)
-		return
-	}
 	var result SheetRollResult
-	_, err = rm.CommitRoll(r.Context(), func(ctx context.Context) (room.DiceRoll, error) {
-		var err error
-		result, err = a.store.RollSheet(ctx, u, id, in)
-		return result.Roll, err
+	err = a.hub.Do(r.Context(), *in.CampaignID, func(rm *room.Room) error {
+		_, err := rm.CommitRoll(r.Context(), func(ctx context.Context) (room.DiceRoll, error) {
+			var err error
+			result, err = a.store.RollSheet(ctx, u, id, in)
+			return result.Roll, err
+		})
+		return err
 	})
 	if err != nil {
 		sheetRollError(w, err)

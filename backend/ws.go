@@ -50,8 +50,7 @@ func wsHandler(session func(context.Context, string) (Account, error), campaignR
 			conn.Close(websocket.StatusPolicyViolation, "invalid campaign role")
 			return
 		}
-		live, err := hub.Get(r.Context(), campaignID)
-		if err != nil {
+		if _, err := hub.Get(r.Context(), campaignID); err != nil {
 			conn.Close(websocket.StatusInternalError, "room load failed")
 			return
 		}
@@ -64,8 +63,8 @@ func wsHandler(session func(context.Context, string) (Account, error), campaignR
 		}
 		lastSeen()
 		defer lastSeen()
-		room.ServeClient(r.Context(), conn, live, wsRole, account.ID, account.DisplayName, func(c *room.Client) (bool, string) {
-			return hub.Join(campaignID, account.ID, generation, live, c)
+		room.ServeClient(r.Context(), conn, wsRole, account.ID, account.DisplayName, func(c *room.Client) (*room.Room, bool, string) {
+			return hub.JoinLive(r.Context(), campaignID, account.ID, generation, c)
 		})
 	}
 }

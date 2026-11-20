@@ -211,14 +211,19 @@ func (a *app) scenes(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "invalid request"})
 		return
 	}
-	rm, err := a.hub.Get(r.Context(), campaignID)
+	var value any
+	err := a.hub.Do(r.Context(), campaignID, func(rm *room.Room) (err error) {
+		value, err = rm.Scene(r.Context(), "create", "", in.Name)
+		return err
+	})
 	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": "could not load live room"})
-		return
-	}
-	value, err := rm.Scene(r.Context(), "create", "", in.Name)
-	if err != nil {
-		writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
+		status := sceneStatus(err)
+		message := err.Error()
+		if status == http.StatusInternalServerError {
+			log.Printf("create scene: %v", err)
+			message = "could not create scene"
+		}
+		writeJSON(w, status, map[string]string{"error": message})
 		return
 	}
 	a.hub.Notify(campaignID, "scenes.changed")
@@ -252,10 +257,10 @@ func (a *app) scene(w http.ResponseWriter, r *http.Request) {
 		a.hub.Notify(campaignID, "scenes.changed")
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	case http.MethodPost:
-		rm, err := a.hub.Get(r.Context(), campaignID)
-		if err == nil {
-			_, err = rm.Scene(r.Context(), "switch", id, "")
-		}
+		err := a.hub.Do(r.Context(), campaignID, func(rm *room.Room) error {
+			_, err := rm.Scene(r.Context(), "switch", id, "")
+			return err
+		})
 		if err != nil {
 			writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
 			return
