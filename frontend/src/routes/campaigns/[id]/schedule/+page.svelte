@@ -13,7 +13,9 @@
 	const toUTC: SubmitFunction = ({ formData }) => {
 		for (const key of ['starts_at', 'ends_at']) {
 			const value = formData.get(key);
-			if (typeof value === 'string' && value) formData.set(key, new Date(value).toISOString());
+			if (typeof value !== 'string' || !value) continue;
+			const date = new Date(value);
+			if (!Number.isNaN(date.getTime())) formData.set(key, date.toISOString());
 		}
 	};
 </script>
