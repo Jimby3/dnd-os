@@ -114,7 +114,7 @@
 			: right
 	);
 	// The DM panels share one phone sheet, which remembers the last tab.
-	const dmPanels = ['tokens', 'assets', 'map', 'scenes', 'shapes'];
+	const dmPanels = ['tokens', 'props', 'map', 'scenes', 'shapes'];
 	let dmTab = $state('tokens');
 	let railPanel = $derived(left && dmPanels.includes(left) ? left : null);
 	function setLeft(id: string | null) {
@@ -487,7 +487,6 @@
 						fog={room.fog}
 						drawings={room.drawings.length}
 						walls={room.walls}
-						placements={Object.values(room.assets)}
 						selectedId={table.selectedId}
 						exploration={room.exploration.length}
 						selectedFogId={table.selectedFogId}

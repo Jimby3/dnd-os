@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel, mapURL } from './panels';
+import { openPanel, mapURL, uploadProp } from './panels';
 
 const email = `task331-${randomUUID()}@example.invalid`;
 const playerEmail = `task331-player-${randomUUID()}@example.invalid`;
@@ -219,18 +219,8 @@ test('DM sizes by handle, snaps fog and walls, and chains and deletes walls', as
 	expect(Math.abs(free.y - (hero.y + 47))).toBeLessThanOrEqual(2);
 
 	// A prop resizes by its handle too.
-	await openPanel(dm, 'Asset library');
-	const png = Buffer.from(
-		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=',
-		'base64'
-	);
-	await dm.getByLabel('Name', { exact: true }).fill(propName);
-	await dm.locator('section[aria-label="Asset library"] select').last().selectOption('prop');
-	await dm
-		.locator('input[type=file]')
-		.setInputFiles({ name: 'prop.png', mimeType: 'image/png', buffer: png });
-	await dm.getByRole('button', { name: 'Upload' }).click();
-	await dm.locator('.asset').filter({ hasText: propName }).getByRole('button', { name: 'Place' }).click();
+	await uploadProp(dm, propName);
+	await dm.getByRole('button', { name: `Place ${propName}` }).click();
 	await expect(dm.getByLabel('Selected placement size (squares)')).toHaveCount(0);
 	await expect(player.getByLabel('Placed assets')).toContainText('prop asset at', { timeout: 15000 });
 	await dm.keyboard.press('Escape');

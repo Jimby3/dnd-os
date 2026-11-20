@@ -237,23 +237,35 @@ func (a *app) assetFavorite(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
-// renameAsset sets the name of an asset. Only its owner can rename it.
+// renameAsset sets the name or the visibility (shared or private) of an asset. Only its owner can change it.
 func (a *app) renameAsset(w http.ResponseWriter, r *http.Request) {
 	u, ok := a.account(w, r)
 	if !ok {
 		return
 	}
 	var body struct {
-		Name string `json:"name"`
+		Name       *string `json:"name"`
+		Visibility *string `json:"visibility"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || (body.Name == nil && body.Visibility == nil) {
 		writeJSON(w, 400, map[string]string{"error": "invalid JSON body"})
 		return
 	}
-	name := strings.TrimSpace(body.Name)
-	if name == "" || len(name) > 120 {
-		writeJSON(w, 400, map[string]string{"error": "name must be 1 to 120 characters"})
-		return
+	name := ""
+	if body.Name != nil {
+		name = strings.TrimSpace(*body.Name)
+		if name == "" || len(name) > 120 {
+			writeJSON(w, 400, map[string]string{"error": "name must be 1 to 120 characters"})
+			return
+		}
+	}
+	visibility := ""
+	if body.Visibility != nil {
+		visibility = *body.Visibility
+		if visibility != "shared" && visibility != "private" {
+			writeJSON(w, 400, map[string]string{"error": "visibility must be shared or private"})
+			return
+		}
 	}
 	var owner string
 	err := a.store.pool.QueryRow(r.Context(), `SELECT COALESCE(owner_account_id::text,'') FROM assets WHERE id=$1 AND deleted_at IS NULL`, r.PathValue("asset")).Scan(&owner)
@@ -266,11 +278,11 @@ func (a *app) renameAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if owner != u.ID {
-		writeJSON(w, 403, map[string]string{"error": "only the owner can rename an asset"})
+		writeJSON(w, 403, map[string]string{"error": "only the owner can change an asset"})
 		return
 	}
-	if _, err = a.store.pool.Exec(r.Context(), `UPDATE assets SET name=$1 WHERE id=$2`, name, r.PathValue("asset")); err != nil {
-		writeJSON(w, 500, map[string]string{"error": "could not rename asset"})
+	if _, err = a.store.pool.Exec(r.Context(), `UPDATE assets SET name=COALESCE(NULLIF($1,''),name),visibility=COALESCE(NULLIF($2,''),visibility) WHERE id=$3`, name, visibility, r.PathValue("asset")); err != nil {
+		writeJSON(w, 500, map[string]string{"error": "could not change asset"})
 		return
 	}
 	w.WriteHeader(204)

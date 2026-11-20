@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { filterAssets, groupTokens, sortAssets, type LibraryAsset } from './assets';
+import { dropCell, freeCell, type MapData } from './state';
 
 const extra = {
 	can_rename: false,
@@ -60,11 +61,38 @@ describe('asset library', () => {
 			id,
 			category
 		});
-		const groups = groupTokens([token('a', 'monster'), token('b', 'hero'), token('c', null)]);
+		const builtinToken = (id: string, category: string | null) => ({
+			...token(id, category),
+			visibility: 'builtin'
+		});
+		const groups = groupTokens([
+			builtinToken('a', 'monster'),
+			builtinToken('b', 'hero'),
+			builtinToken('c', null),
+			token('d', null)
+		]);
 		expect(groups.map((g) => [g.label, g.items.map((t) => t.id)])).toEqual([
 			['Heroes', ['b']],
-			['Monsters', ['a']]
+			['Monsters', ['a']],
+			['Uploads', ['d']]
 		]);
-		expect(groupTokens([token('c', null)])).toEqual([]);
+		expect(groupTokens([builtinToken('c', null)])).toEqual([]);
+	});
+});
+
+describe('prop drop cell', () => {
+	const map = { url: '', width: 700, height: 700, grid: 70, feetPerGrid: 5 } as MapData;
+	it('centres a size 1 prop on the cell under the pointer', () => {
+		expect(dropCell(map, 150, 80)).toEqual({ x: 175, y: 105 });
+		expect(dropCell(map, 699, 1)).toEqual({ x: 665, y: 35 });
+	});
+	it('centres a size 2 prop on the nearest grid corner, inside the map', () => {
+		expect(dropCell(map, 150, 80, 2)).toEqual({ x: 140, y: 70 });
+		expect(dropCell(map, 699, 1, 2)).toEqual({ x: 630, y: 70 });
+	});
+	it('moves a pressed prop to the nearest cell no prop covers', () => {
+		expect(freeCell(map, 350, 350, [])).toEqual({ x: 385, y: 385 });
+		expect(freeCell(map, 350, 350, [{ x: 385, y: 385, size: 1 }])).toEqual({ x: 315, y: 385 });
+		expect(freeCell(map, 350, 350, [{ x: 350, y: 350, size: 2 }])).not.toMatchObject({ x: 385, y: 385 });
 	});
 });

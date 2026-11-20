@@ -7,9 +7,9 @@
 		Hand,
 		Clapperboard,
 		Layers,
-		Library,
 		Map,
 		MousePointer2,
+		Package,
 		Pencil,
 		Redo2,
 		Ruler,
@@ -59,7 +59,7 @@
 	let grid = $derived(layout === 'grid');
 	const panels = [
 		{ id: 'tokens', label: 'Tokens', icon: Users },
-		{ id: 'assets', label: 'Asset library', icon: Library },
+		{ id: 'props', label: 'Props', icon: Package },
 		{ id: 'map', label: 'Map', icon: Map },
 		{ id: 'scenes', label: 'Scenes', icon: Clapperboard },
 		{ id: 'shapes', label: 'Shapes', icon: Layers }

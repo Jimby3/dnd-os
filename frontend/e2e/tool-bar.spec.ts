@@ -105,7 +105,7 @@ test('tool bar splits DM and player tools, keys switch tools, and undo restores 
 	await expect(playerTools.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
 	for (const name of ['Fog', 'Walls', 'Tokens', 'Map'])
 		await expect(dmTools.getByRole('button', { name, exact: true })).toBeVisible();
-	for (const name of ['Fog', 'Walls', 'Tokens', 'Map', 'Asset library'])
+	for (const name of ['Fog', 'Walls', 'Tokens', 'Map', 'Props'])
 		await expect(playerTools.getByRole('button', { name, exact: true })).toHaveCount(0);
 	// A player with map.measure off sees Measure disabled.
 	await expect(playerTools.getByRole('button', { name: 'Measure', exact: true })).not.toHaveAttribute(

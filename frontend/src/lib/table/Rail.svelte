@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Link, Plus, Trash2, Upload } from '@lucide/svelte';
+	import { Link, Trash2, Upload } from '@lucide/svelte';
 	import AssetTiles from './AssetTiles.svelte';
 	import Scenes from './Scenes.svelte';
 	import TablePanel from './TablePanel.svelte';
@@ -7,16 +7,8 @@
 	import GridAlign from './GridAlign.svelte';
 	import TokenPresets from './TokenPresets.svelte';
 	import type { GridFit } from './gridAlign';
-	import {
-		newId,
-		fogLabel,
-		uniqueName,
-		type AssetPlacement,
-		type Fog,
-		type MapData,
-		type Token
-	} from './state';
-	import { filterAssets, type LibraryAsset } from './assets';
+	import { fogLabel, type Fog, type MapData, type Token } from './state';
+	import type { LibraryAsset } from './assets';
 	import { builtin, loadBuiltin } from './builtin.svelte';
 	let {
 		campaign,
@@ -30,7 +22,6 @@
 		selectFog,
 		hoverFog,
 		setSelectFogMode,
-		placements = [],
 		exploration = 0,
 		centerToken,
 		selectedId,
@@ -48,7 +39,6 @@
 		selectFog: (id: string | null) => void;
 		hoverFog: (id: string | null) => void;
 		setSelectFogMode: (active: boolean) => void;
-		placements?: AssetPlacement[];
 		exploration?: number;
 		centerToken: (id: string) => void;
 		selectedId: string | null;
@@ -73,22 +63,15 @@
 		url: string;
 		promise: Promise<{ url: string; width: number; height: number } | null>;
 	} | null = null;
-	const tabs = { tokens: 'Tokens', assets: 'Assets', map: 'Map', scenes: 'Scenes', shapes: 'Shapes' };
-	const labels: Record<string, string> = {
-		tokens: 'Tokens',
-		assets: 'Asset library',
-		map: 'Map',
-		scenes: 'Scenes',
-		shapes: 'Shapes'
-	};
-	let assets = $state<LibraryAsset[]>([]),
-		search = $state(''),
-		kind = $state(''),
-		favoritesOnly = $state(false),
-		privateUpload = $state(false),
-		file = $state<File | null>(null),
-		uploadName = $state(''),
-		uploadKind = $state<LibraryAsset['kind']>('token');
+	const tabs = { tokens: 'Tokens', props: 'Props', map: 'Map', scenes: 'Scenes', shapes: 'Shapes' };
+	// Props and spell effects share the Props panel. The open tab is the upload kind.
+	let propAssets = $state.raw<LibraryAsset[]>([]),
+		propKind = $state<'prop' | 'effect'>('prop'),
+		propQuery = $state('');
+	let rail = $state<HTMLElement>();
+	let assetFile = $state<HTMLInputElement>();
+	// The kind the hidden file input uploads. Set by the Upload tile before it opens the picker.
+	let fileKind: 'token' | 'prop' | 'effect' = 'prop';
 	let maps = $state<LibraryAsset[]>([]),
 		mapQuery = $state(''),
 		linkOpen = $state(false),
@@ -152,18 +135,6 @@
 			toast('Map settings are invalid', 'error');
 		}
 	}
-	const centerCell = () => {
-		const g = Number(map?.grid ?? grid) || 70;
-		return {
-			x: (Math.floor((map?.width ?? 1000) / 2 / g) + 0.5) * g,
-			y: (Math.floor((map?.height ?? 700) / 2 / g) + 0.5) * g
-		};
-	};
-	// The canvas adds the token on the nearest free cell to the view center.
-	function addToken(name: string, image: string, asset_id: string) {
-		const detail = { name: uniqueName(name, tokens), image, asset_id };
-		window.dispatchEvent(new CustomEvent('table-token-add', { detail, cancelable: true }));
-	}
 	$effect(() => {
 		if (map && !feetDirty) feetPerGrid = map.feetPerGrid;
 	});
@@ -205,22 +176,23 @@
 	}
 	const errorText = async (r: Response, fallback: string) =>
 		(await r.json().catch(() => ({}))).error ?? fallback;
-	async function loadAssets() {
-		// A local query string, not reactive state.
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const q = new URLSearchParams();
-		if (search) q.set('name', search);
-		if (kind) q.set('kind', kind);
-		const r = await fetch(`/api/campaigns/${campaign}/assets?${q}`);
+	// shortcut: the tiles filter the full list. Add server search, as maps do, if a campaign passes 200 props.
+	async function loadProps() {
+		const kind = propKind;
+		const r = await fetch(`/api/campaigns/${campaign}/assets?kind=${kind}`);
 		if (!r.ok) {
-			toast(await errorText(r, 'Assets could not load'), 'error');
+			toast(await errorText(r, 'Props could not load'), 'error');
 			return;
 		}
-		assets = ((await r.json()).assets ?? []).filter((a: LibraryAsset) => a.kind !== 'map');
+		const list = (await r.json()).assets ?? [];
+		// A response for a tab the DM already left must not fill the open tab.
+		if (kind === propKind) propAssets = list;
 	}
 	$effect(() => {
-		if (active === 'assets') void loadAssets();
+		if (active === 'props') void loadProps();
 	});
+	const reload = (asset: LibraryAsset) =>
+		asset.kind === 'map' ? loadMaps(serverSearch ? mapQuery : '') : loadProps();
 	async function loadMaps(name = '') {
 		const r = await fetch(`/api/campaigns/${campaign}/assets?kind=map&name=${encodeURIComponent(name)}`);
 		if (!r.ok) {
@@ -230,16 +202,25 @@
 		maps = (await r.json()).assets ?? [];
 		if (!name) serverSearch = maps.length > 200;
 	}
-	async function renameMap(asset: LibraryAsset, name: string) {
+	async function patchAsset(asset: LibraryAsset, body: object, done: string, failed: string) {
 		const r = await fetch(`/api/assets/${asset.id}`, {
 			method: 'PATCH',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ name })
+			body: JSON.stringify(body)
 		});
-		if (!r.ok) toast(await errorText(r, 'Map could not be renamed'), 'error');
-		else toast('Map renamed');
-		await loadMaps(serverSearch ? mapQuery : '');
+		if (!r.ok) toast(await errorText(r, failed), 'error');
+		else toast(done);
+		await reload(asset);
 	}
+	const renameAsset = (asset: LibraryAsset, name: string) =>
+		patchAsset(asset, { name }, `${name} renamed`, 'Could not rename');
+	const setVisibility = (asset: LibraryAsset, visibility: 'shared' | 'private') =>
+		patchAsset(
+			asset,
+			{ visibility },
+			visibility === 'private' ? `${asset.name} is private` : `${asset.name} is shared`,
+			'Could not change who sees it'
+		);
 	// The delete waits for the Undo toast to expire. Leaving the page sends it at once.
 	async function sendDelete(id: string, keepalive = false) {
 		delete deleteTimers[id];
@@ -260,22 +241,29 @@
 			}
 		});
 	}
-	async function upload() {
-		if (!file || !uploadName.trim()) return;
-		const form = new FormData();
-		form.set('file', file);
-		form.set('name', uploadName.trim());
-		form.set('kind', uploadKind);
-		form.set('visibility', privateUpload ? 'private' : 'shared');
-		const r = await fetch(`/api/campaigns/${campaign}/assets`, { method: 'POST', body: form });
-		if (!r.ok) {
+	// One upload path for maps, tokens, props, and effects. The name comes from the file name.
+	async function uploadFile(picked: File, kind: LibraryAsset['kind']) {
+		uploading = true;
+		try {
+			const form = new FormData();
+			form.set('file', picked);
+			form.set('name', picked.name.replace(/\.[^.]+$/, '').slice(0, 120) || kind);
+			form.set('kind', kind);
+			form.set('visibility', 'shared');
+			const r = await fetch(`/api/campaigns/${campaign}/assets`, { method: 'POST', body: form });
+			if (r.ok) return await r.json();
 			toast(await errorText(r, 'Upload failed'), 'error');
-			return;
+			return null;
+		} finally {
+			uploading = false;
 		}
-		file = null;
-		uploadName = '';
-		toast('Asset uploaded');
-		await loadAssets();
+	}
+	async function uploadAsset(picked: File, kind: 'token' | 'prop' | 'effect') {
+		const created = await uploadFile(picked, kind);
+		if (!created) return;
+		toast(`${created.name} uploaded`);
+		if (kind === 'token') await loadBuiltin(campaign, true);
+		else await loadProps();
 	}
 	// A new map image starts with the grid at offset 0.
 	function pickMap(url: string, asset: { id: string; url: string; walls: number } | null = null) {
@@ -297,31 +285,17 @@
 		}
 	}
 	async function uploadMap(picked: File) {
-		uploading = true;
-		try {
-			const form = new FormData();
-			form.set('file', picked);
-			form.set('name', picked.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Map');
-			form.set('kind', 'map');
-			form.set('visibility', 'shared');
-			const r = await fetch(`/api/campaigns/${campaign}/assets`, { method: 'POST', body: form });
-			if (!r.ok) {
-				toast(await errorText(r, 'Map upload failed'), 'error');
-				return;
-			}
-			const created = await r.json();
-			const url = `/api/assets/${created.id}/image?campaign=${campaign}`;
-			pickMap(url, { id: created.id, url, walls: created.walls });
-			// A Universal VTT file sets its own grid, so it skips the grid alignment.
-			if (created.grid_size) grid = created.grid_size;
-			active = 'map';
-			void loadMaps();
-			if (await previewMap()) {
-				if (!created.grid_size) aligning = 'new';
-			} else toast('The uploaded image could not be read', 'error');
-		} finally {
-			uploading = false;
-		}
+		const created = await uploadFile(picked, 'map');
+		if (!created) return;
+		const url = `/api/assets/${created.id}/image?campaign=${campaign}`;
+		pickMap(url, { id: created.id, url, walls: created.walls });
+		// A Universal VTT file sets its own grid, so it skips the grid alignment.
+		if (created.grid_size) grid = created.grid_size;
+		active = 'map';
+		void loadMaps();
+		if (await previewMap()) {
+			if (!created.grid_size) aligning = 'new';
+		} else toast('The uploaded image could not be read', 'error');
 	}
 	function applyAlign(fit: GridFit) {
 		if (aligning === 'live') {
@@ -338,15 +312,10 @@
 		}
 		aligning = null;
 	}
-	function use(asset: LibraryAsset) {
-		if (asset.kind === 'token') addToken(asset.name, asset.image_url, asset.id);
-		else send('asset.add', { id: newId(), asset_id: asset.id, ...centerCell(), size: 1 });
-	}
 	async function favorite(asset: LibraryAsset) {
 		const r = await fetch(`/api/assets/${asset.id}/favorite`, { method: asset.favorite ? 'DELETE' : 'PUT' });
 		if (!r.ok) toast(await errorText(r, 'Favorite could not change'), 'error');
-		if (asset.kind === 'map') await loadMaps(serverSearch ? mapQuery : '');
-		else await loadAssets();
+		await reload(asset);
 	}
 	async function removeAsset(asset: LibraryAsset) {
 		const r = await fetch(`/api/assets/${asset.id}?campaign=${campaign}`, { method: 'DELETE' });
@@ -354,13 +323,21 @@
 			toast(await errorText(r, 'Asset could not be removed'), 'error');
 			return;
 		}
-		toast('Asset removed from search');
-		await loadAssets();
+		toast(`${asset.name} deleted`);
+		await loadProps();
+	}
+	function openFile(kind: typeof fileKind) {
+		fileKind = kind;
+		assetFile?.click();
 	}
 </script>
 
-<aside class="rail" aria-label="Dungeon master panels" hidden={!active}>
-	{#if active}<TablePanel label={labels[active] ?? active} id="panel-{active}" close={() => (active = null)}>
+<aside bind:this={rail} class="rail" aria-label="Dungeon master panels" hidden={!active}>
+	{#if active}<TablePanel
+			label={tabs[active as keyof typeof tabs] ?? active}
+			id="panel-{active}"
+			close={() => (active = null)}
+		>
 			<!-- Phones switch DM panels here. Desktop uses the tool bar buttons. -->
 			<div class="tabs" role="group" aria-label="DM panels">
 				{#each Object.entries(tabs) as [id, name] (id)}
@@ -398,7 +375,11 @@
 					<h2>Tokens</h2>
 					<p class="hint">Drag a token onto the map. Press one to add it near the center.</p>
 					<label>Name (optional)<input bind:value={tokenName} placeholder="Preset name" /></label>
-					<TokenPresets presets={builtin.tokens} {tokens} bind:name={tokenName} />
+					<TokenPresets presets={builtin.tokens} {tokens} bind:name={tokenName}>
+						{#snippet first()}<button class="upload" disabled={uploading} onclick={() => openFile('token')}
+								><Upload size={18} aria-hidden="true" />{uploading ? 'Uploading…' : 'Upload token'}</button
+							>{/snippet}
+					</TokenPresets>
 					<h3>On the map</h3>
 					<ul class="placed" aria-label="Tokens on the map">
 						{#each tokens as token (token.id)}<li>
@@ -413,59 +394,52 @@
 							</li>{:else}<li class="empty">No tokens yet.</li>{/each}
 					</ul>
 				</section>{/if}
-			{#if active === 'assets'}<section aria-label="Asset library">
-					<h2>Asset library</h2>
-					<div class="pair">
-						<label>Search<input bind:value={search} oninput={() => void loadAssets()} /></label><label
-							>Kind<select bind:value={kind} onchange={() => void loadAssets()}
-								><option value="">All kinds</option><option value="token">Tokens</option><option
-									value="effect">Spell effects</option
-								><option value="prop">Props</option></select
-							></label
-						>
-					</div>
-					<label class="check"><input type="checkbox" bind:checked={favoritesOnly} /> Favorites only</label>
-					{#each filterAssets(assets, search, kind, favoritesOnly) as asset (asset.id)}<div class="asset">
-							<img src={asset.image_url} alt="" />
-							<div>
-								<b>{asset.name}</b><small>{asset.kind} · {asset.visibility}</small>
-								<div class="actions">
-									<button onclick={() => use(asset)}>Place</button><button
-										onclick={() => void favorite(asset)}>{asset.favorite ? 'Unfavorite' : 'Favorite'}</button
-									>{#if asset.can_delete}<button onclick={() => void removeAsset(asset)}>Remove</button>{/if}
-								</div>
-							</div>
-						</div>{:else}<p class="empty">No assets match.</p>{/each}
-					<h3>Upload</h3>
-					<div class="pair">
-						<label>Name<input bind:value={uploadName} /></label><label
-							>Kind<select bind:value={uploadKind}
-								><option value="token">Token</option><option value="effect">Spell effect</option><option
-									value="prop">Prop</option
-								></select
-							></label
-						>
-					</div>
-					<label
-						>Image<input
-							type="file"
-							accept="image/png,image/jpeg,image/webp"
-							onchange={(e) => (file = e.currentTarget.files?.[0] ?? null)}
-						/></label
-					><label class="check"><input type="checkbox" bind:checked={privateUpload} /> Private to me</label
-					><button class="primary" onclick={() => void upload()}
-						><Plus size={16} aria-hidden="true" /> Upload</button
+			{#if active === 'props'}<section aria-label="Props">
+					<h2>Props</h2>
+					<div
+						class="kinds"
+						role="tablist"
+						aria-label="Prop kind"
+						tabindex="-1"
+						onkeydown={(e) => {
+							if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+							e.preventDefault();
+							propKind = propKind === 'prop' ? 'effect' : 'prop';
+							e.currentTarget.querySelector<HTMLElement>(`#kind-${propKind}`)?.focus();
+						}}
 					>
-					<h3>Placed</h3>
-					{#each placements as item (item.id)}<div class="row">
-							<span class="list">{item.kind}</span><button
-								class="icon"
-								aria-label="Remove placement"
-								data-tip="Remove"
-								onclick={() => send('asset.remove', { id: item.id })}
-								><Trash2 size={16} aria-hidden="true" /></button
-							>
-						</div>{:else}<p class="empty">Nothing placed yet.</p>{/each}
+						{#each [['prop', 'Props'], ['effect', 'Effects']] as const as [id, name] (id)}<button
+								type="button"
+								role="tab"
+								id="kind-{id}"
+								aria-selected={propKind === id}
+								aria-controls="kind-panel"
+								tabindex={propKind === id ? 0 : -1}
+								onclick={() => (propKind = id)}>{name}</button
+							>{/each}
+					</div>
+					<div id="kind-panel" class="kind-panel" role="tabpanel" aria-labelledby="kind-{propKind}">
+						<p class="hint">
+							Drag {propKind === 'prop' ? 'a prop' : 'an effect'} onto the map. Press one to add it near the center.
+							Drop an image here to upload it.
+						</p>
+						<AssetTiles
+							assets={propAssets}
+							label={propKind === 'prop' ? 'props' : 'effects'}
+							place
+							bind:query={propQuery}
+							{favorite}
+							rename={(asset, name) => void renameAsset(asset, name)}
+							remove={(asset) => void removeAsset(asset)}
+							setVisibility={(asset, visibility) => void setVisibility(asset, visibility)}
+						>
+							{#snippet first()}<button class="upload" disabled={uploading} onclick={() => openFile(propKind)}
+									><Upload size={18} aria-hidden="true" />{uploading
+										? 'Uploading…'
+										: `Upload ${propKind === 'prop' ? 'prop' : 'effect'}`}</button
+								>{/snippet}
+						</AssetTiles>
+					</div>
 				</section>{/if}
 			{#if active === 'map'}<section class="map" aria-label="Map">
 					<h2>Map</h2>
@@ -480,7 +454,7 @@
 							void previewMap();
 						}}
 						{favorite}
-						rename={(asset, name) => void renameMap(asset, name)}
+						rename={(asset, name) => void renameAsset(asset, name)}
 						remove={deleteMap}
 						pickWithoutWalls={(asset) => {
 							pickAsset(asset);
@@ -571,6 +545,18 @@
 							</div>{/if}
 					</div>
 				</section>{/if}
+			<input
+				bind:this={assetFile}
+				class="hidden"
+				type="file"
+				accept="image/png,image/jpeg,image/webp"
+				aria-label="Asset image file"
+				onchange={(e) => {
+					const picked = e.currentTarget.files?.[0];
+					e.currentTarget.value = '';
+					if (picked) void uploadAsset(picked, fileKind);
+				}}
+			/>
 		</TablePanel>{/if}
 	{#if aligning === 'live' && map}<GridAlign
 			url={map.url}
@@ -603,7 +589,11 @@
 		const dropped = e.dataTransfer?.files[0];
 		if (!dropped || !(dropped.type.startsWith('image/') || /\.(dd2vtt|uvtt)$/i.test(dropped.name))) return;
 		e.preventDefault();
-		void uploadMap(dropped);
+		// An image dropped on the open Props or Tokens panel goes into it. Anywhere else, it is a map.
+		const panelKind = active === 'props' ? propKind : active === 'tokens' ? 'token' : null;
+		if (panelKind && dropped.type.startsWith('image/') && rail?.contains(e.target as Node))
+			void uploadAsset(dropped, panelKind);
+		else void uploadMap(dropped);
 	}}
 />
 
@@ -728,9 +718,6 @@
 		flex: 1;
 		min-width: 0;
 	}
-	span.list {
-		padding-inline: var(--space-2);
-	}
 	.list {
 		justify-content: flex-start !important;
 	}
@@ -766,8 +753,7 @@
 		color: var(--ink-muted);
 		font-size: var(--text-xs);
 	}
-	.rail input:not([type='checkbox']),
-	.rail select {
+	.rail input {
 		min-height: var(--table-control-size);
 		min-width: 0;
 		padding: 0 var(--space-2);
@@ -779,16 +765,6 @@
 	}
 	.rail input[type='file'] {
 		padding: var(--space-1);
-	}
-	.rail label.check {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		color: var(--ink);
-		font-size: var(--text-sm);
-	}
-	.check input {
-		accent-color: var(--accent);
 	}
 	.pair {
 		display: grid;
@@ -846,29 +822,23 @@
 		flex-wrap: wrap;
 		gap: var(--space-1);
 	}
-	.asset {
-		display: flex;
-		gap: var(--space-2);
-		align-items: center;
-		padding-block: var(--space-2);
-		border-top: 1px solid var(--line);
-	}
-	.asset img {
-		flex: none;
-		width: 3.5rem;
-		height: 3.5rem;
-		object-fit: contain;
-	}
-	.asset > div {
+	.kinds {
 		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-1);
-		min-width: 0;
 	}
-	.asset small {
+	.rail .kinds button {
+		background: none;
 		color: var(--ink-muted);
 	}
-	.asset .actions button {
-		min-height: 2rem;
-		font-size: var(--text-xs);
+	.rail .kinds button[aria-selected='true'] {
+		border-color: var(--accent);
+		background: var(--control-active);
+		color: var(--ink);
+		font-weight: var(--weight-medium);
+	}
+	.kind-panel {
+		display: grid;
+		gap: var(--space-2);
 	}
 </style>

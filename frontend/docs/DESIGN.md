@@ -94,7 +94,7 @@ Use one main heading per page. Do not put an eyebrow line above a heading. The b
 The table uses the `--bg` surface. A vertical tool bar sits at the left
 (`lib/table/tools.ts` defines the tools). Everyone gets Move, Pan, Draw,
 Measure, Pointer, Text, Undo, and Redo. The DM also gets Fog and Walls below a
-separator line, and panel buttons for Tokens, Asset library, Map, Scenes, and
+separator line, and panel buttons for Tokens, Props, Map, Scenes, and
 Shapes. A
 tool the DM turned off stays visible with `aria-disabled`. Each tool has a
 letter key and each mode a digit key. The active tool's options show at the
@@ -168,7 +168,7 @@ Both are anchored popovers: `position: fixed` with `left` and `top` set from JS,
 | `map` (back layer) | `MapCanvas` and the empty-map card. A pointer down on this layer calls `onmapdown`. |
 | `topLeft` | `HeaderChip`: back link, campaign and scene, connection dot, More menu (Send feedback) |
 | `topCenter` | `ToolOptions` for the active tool, the drawings list (`DrawPanel`) when its toggle is on, then `Toasts` |
-| `rail` | `ToolBar` for every role, then the open DM panel (`Rail`: Tokens, Asset library, Map, Scenes, Shapes) beside it. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
+| `rail` | `ToolBar` for every role, then the open DM panel (`Rail`: Tokens, Props, Map, Scenes, Shapes) beside it. The grid align tool is a modal `<dialog>` (`GridAlign.svelte`). |
 | `topRight` | "Start combat" (DM, no combat), then `PanelButtons`: Chat (unread badge) and Edit token (DM, when a token is selected) |
 | `side` | `TurnStrip` in combat, then the open right panel: Initiative, Chat, or `TokenMenu` |
 | `bottomLeft` | `DiceDock`. The dice tray and flyouts are popovers beside the dice button. On phones the tray is a sheet and the bar opens it. |
@@ -192,7 +192,7 @@ Both are anchored popovers: `position: fixed` with `left` and `top` set from JS,
 - On phones (600px and less) the header has the top row. In combat the turn strip sits below it. Tool options and toasts get the next row. The map fills the screen.
 - A phone has one bottom bar (`PhoneBar.svelte`, `--table-bar-height` plus `--safe-bottom`) and no other panel buttons. It is a `toolbar` with arrow-key focus. Left to right: Tools (current tool icon), Dice, Chat (unread badge), Initiative (DM) or Turn (player) in combat, "Start combat" (DM, outside combat), and DM.
 - Each bar button opens one sheet (`--table-sheet-height`) above the bar. Another button replaces it. A second tap, the close button, Escape, a tap on the map, or a swipe down on the sheet handle closes it.
-- Sheets: Tools is the tool grid (`ToolBar layout="grid"`). Picking a tool closes it. Dice is the dice tray in a `TablePanel`; Roll closes it. DM is the open DM panel with a tab row (Tokens, Assets, Map, Scenes, Shapes) at the top. It remembers the last tab.
+- Sheets: Tools is the tool grid (`ToolBar layout="grid"`). Picking a tool closes it. Dice is the dice tray in a `TablePanel`; Roll closes it. DM is the open DM panel with a tab row (Tokens, Props, Map, Scenes, Shapes) at the top. It remembers the last tab.
 - A panel title (the first `h2`) sticks to the top while the body scrolls. The close button sits on it and never covers content.
 - A new table panel goes into a region snippet in the table page. Add a region to `TableLayout` only when no region fits.
 

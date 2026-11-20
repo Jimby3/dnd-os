@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
-import { openPanel } from './panels';
+import { openPanel, uploadFile, uploadProp } from './panels';
 
 const email = `task366-${randomUUID()}@example.invalid`;
 const playerEmail = `task366-player-${randomUUID()}@example.invalid`;
@@ -89,43 +89,26 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 	await player.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await expect(dm.getByLabel('Dungeon master tools')).toBeVisible();
-	await openPanel(dm, 'Asset library');
-	await dm.getByLabel('Name', { exact: true }).fill(assetName);
-	await dm.locator('input[type=file]').setInputFiles({
-		name: 'bad.svg',
-		mimeType: 'image/svg+xml',
-		buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')
-	});
-	await dm.getByRole('button', { name: 'Upload' }).click();
+	// Task 314: tokens upload in the Tokens panel and show in the Uploads group.
+	await openPanel(dm, 'Tokens');
+	await uploadFile(dm, 'Upload token', 'bad.svg');
 	await expect(dm.getByRole('alert').filter({ hasText: 'only PNG, JPEG, and WebP' })).toBeVisible();
-	const png = Buffer.from(
-		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII=',
-		'base64'
-	);
-	await dm
-		.locator('input[type=file]')
-		.setInputFiles({ name: 'token.png', mimeType: 'image/png', buffer: png });
-	await dm.getByRole('button', { name: 'Upload' }).click();
-	await expect(dm.getByText(assetName)).toHaveCount(1);
-	const item = dm.locator('.asset').filter({ hasText: assetName });
-	const img = await item.locator('img').getAttribute('src');
-	expect(img).toBeTruthy();
-	const assetId = img!.match(/assets\/([^/]+)\/image/)?.[1] ?? '';
-	expect(assetId).toBeTruthy();
-	await item.getByRole('button', { name: 'Favorite' }).click();
-	await expect(item.getByRole('button', { name: 'Unfavorite' })).toBeVisible();
-	await item.getByRole('button', { name: 'Place' }).click();
+	await uploadFile(dm, 'Upload token', `${assetName}.png`);
+	const presets = dm.getByRole('list', { name: 'Token presets' });
+	await expect(presets.getByText('Uploads')).toBeVisible();
+	await presets.getByRole('button', { name: assetName }).click();
 	await expect(dm.getByLabel('Visible tokens').getByText(assetName)).toHaveCount(1);
 	const privateName = `Task 366 private ${randomUUID()}`;
-	await dm.getByLabel('Name', { exact: true }).fill(privateName);
-	await dm.locator('section[aria-label="Asset library"] select').last().selectOption('prop');
-	await dm.getByLabel('Private to me').check();
-	await dm
-		.locator('input[type=file]')
-		.setInputFiles({ name: 'private.png', mimeType: 'image/png', buffer: png });
-	await dm.getByRole('button', { name: 'Upload' }).click();
-	const privateItem = dm.locator('.asset').filter({ hasText: privateName });
-	await expect(privateItem).toBeVisible();
+	await uploadProp(dm, privateName);
+	const privateTile = dm.getByRole('button', { name: `Place ${privateName}` });
+	await dm.getByRole('button', { name: `Favorite ${privateName}` }).click();
+	await expect(dm.getByRole('button', { name: `Favorite ${privateName}` })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await dm.getByRole('button', { name: `More for ${privateName}` }).click();
+	await dm.getByRole('menuitem', { name: 'Make private' }).click();
+	await expect(dm.getByRole('status').filter({ hasText: `${privateName} is private` })).toBeVisible();
 	// Task 462: the asset library is DM only.
 	const libraryStatus = await player.evaluate(
 		async ([campaign, query]) =>
@@ -133,9 +116,9 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 		[campaignId, privateName]
 	);
 	expect(libraryStatus).toBe(403);
-	await privateItem.getByRole('button', { name: 'Place' }).click();
+	await privateTile.click();
 	await expect(player.getByLabel('Placed assets').getByText(/prop asset at/)).toBeVisible();
-	const privateURL = await privateItem.locator('img').getAttribute('src');
+	const privateURL = await privateTile.locator('img').getAttribute('src');
 	const privateID = privateURL!.match(/assets\/([^/]+)\/image/)?.[1] ?? '';
 	const privateImageStatus = await player.evaluate(async (path) => {
 		const response = await fetch(path);
@@ -146,13 +129,15 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 	await expect(dm.getByLabel('Visible tokens').getByText(assetName)).toHaveCount(1);
 	await expect(dm.getByLabel('Placed assets').getByText(/prop asset at/)).toBeVisible();
 	await dm.waitForTimeout(1200);
-	await openPanel(dm, 'Asset library');
-	await dm.locator('.asset').filter({ hasText: assetName }).getByRole('button', { name: 'Remove' }).click();
-	await expect(dm.getByRole('status').filter({ hasText: 'Asset removed from search' })).toBeVisible();
+	await openPanel(dm, 'Props');
+	await dm.getByRole('button', { name: `More for ${privateName}` }).click();
+	await dm.getByRole('menuitem', { name: 'Delete' }).click();
+	await expect(dm.getByRole('status').filter({ hasText: `${privateName} deleted` })).toBeVisible();
+	await expect(dm.getByRole('button', { name: `Place ${privateName}` })).toHaveCount(0);
 	const imageCheck = await player.evaluate(async (path) => {
 		const response = await fetch(path);
 		return { status: response.status, body: await response.text() };
-	}, `/api/assets/${assetId}/image?campaign=${campaignId}`);
+	}, `/api/assets/${privateID}/image?campaign=${campaignId}`);
 	expect(imageCheck.status, imageCheck.body).toBe(200);
 	await dm.setViewportSize({ width: 1400, height: 860 });
 	await openPanel(dm, 'Map');
@@ -163,7 +148,8 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 	if (await confirmMap.isVisible()) await confirmMap.getByRole('button', { name: 'Change map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 	await openPanel(dm, 'Tokens');
-	await expect(dm.getByRole('list', { name: 'Token presets' }).getByRole('button')).toHaveCount(20);
+	// 20 builtin presets, the Upload tile, and the uploaded token.
+	await expect(dm.getByRole('list', { name: 'Token presets' }).getByRole('button')).toHaveCount(22);
 	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Fighter' }).click();
 	await expect(dm.getByLabel('Visible tokens').getByText(/Fighter at/)).toBeVisible();
 	await dm.getByRole('button', { name: 'Close Tokens' }).click();

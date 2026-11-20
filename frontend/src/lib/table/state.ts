@@ -460,15 +460,42 @@ export function uniqueName(base: string, tokens: Pick<Token, 'name'>[]) {
 	while (taken.has(`${base} ${n}`)) n++;
 	return `${base} ${n}`;
 }
-/** Returns the center of the one-square cell under a map point, or the point when snap is off. */
-export function dropCell(map: MapData, x: number, y: number) {
+/** Returns the center of the size × size cell footprint nearest a map point, or the point when snap is off. The server's place() snaps the same way. */
+export function dropCell(map: MapData, x: number, y: number, size = 1) {
 	if (map.snap === false) return { x, y };
 	const g = map.grid > 0 ? map.grid : 70,
+		half = (size * g) / 2,
 		axis = (v: number, bound: number, offset: number) => {
-			const last = Math.floor((bound - offset - g) / g);
-			return offset + Math.max(0, Math.min(Math.floor((v - offset) / g), last)) * g + g / 2;
+			const last = Math.floor((bound - offset - size * g) / g);
+			return offset + Math.max(0, Math.min(Math.floor((v - offset - half) / g + 0.5), last)) * g + half;
 		};
 	return { x: axis(x, map.width, map.gridOffsetX ?? 0), y: axis(y, map.height, map.gridOffsetY ?? 0) };
+}
+/** Returns the cell nearest a map point that no placed prop or effect covers, searched ring by ring. */
+export function freeCell(
+	map: MapData,
+	x: number,
+	y: number,
+	placed: { x: number; y: number; size: number }[]
+) {
+	const g = map.grid > 0 ? map.grid : 70,
+		start = dropCell(map, x, y),
+		rings = Math.ceil(Math.max(map.width, map.height) / g),
+		free = (c: { x: number; y: number }) =>
+			placed.every(
+				(p) => Math.max(Math.abs(c.x - p.x), Math.abs(c.y - p.y)) >= ((p.size + 1) * g) / 2 - 1e-6
+			);
+	let best = start,
+		distance = Infinity;
+	for (let r = 0; r <= rings && r * g < distance; r++)
+		for (let i = -r; i <= r; i++)
+			for (let j = -r; j <= r; j++) {
+				if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+				const c = dropCell(map, start.x + i * g, start.y + j * g),
+					d = Math.hypot(c.x - start.x, c.y - start.y);
+				if (d < distance && free(c)) [best, distance] = [c, d];
+			}
+	return best;
 }
 /** Returns the grid corner or cell edge midpoint nearest a map point, clamped to the map. */
 export function snapPoint(map: MapData, x: number, y: number): [number, number] {

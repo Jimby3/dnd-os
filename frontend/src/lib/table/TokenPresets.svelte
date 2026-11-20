@@ -1,14 +1,18 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { groupTokens, type LibraryAsset } from './assets';
 	import { uniqueName, type Token, type TokenRequest } from './state';
 	let {
 		presets,
 		tokens,
-		name = $bindable('')
+		name = $bindable(''),
+		first
 	}: {
 		presets: LibraryAsset[];
 		tokens: Token[];
 		name?: string;
+		/** A tile before the presets, for example "Upload". */
+		first?: Snippet;
 	} = $props();
 	// Pointer state of one press on a tile. Only `ghost` drives the template.
 	let press: { id: number; x: number; y: number; preset: LibraryAsset } | null = null;
@@ -49,6 +53,7 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && ghost && end(false)} />
 
 <ul class="presets" aria-label="Token presets">
+	{#if first}<li>{@render first()}</li>{/if}
 	{#each groups as group (group.label)}<li class="group">{group.label}</li>
 		{#each group.items as preset (preset.id)}<li>
 				<button
