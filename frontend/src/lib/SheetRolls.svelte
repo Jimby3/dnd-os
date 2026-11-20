@@ -165,7 +165,7 @@
 			>
 		{/if}
 	</div>
-	{#if dirty}<p class="why">Save the sheet to roll from it.</p>{/if}
+	{#if dirty}<p class="why">Rolls wait until the sheet is saved.</p>{/if}
 	{#if !catalog.campaign_id}<p class="why">This sheet has no campaign. Only you see its rolls.</p>{/if}
 	<div class="status" role="status">
 		{#if busy}<p class="why">Rolling…</p>{:else if result}<SheetRollResult roll={result} />{/if}

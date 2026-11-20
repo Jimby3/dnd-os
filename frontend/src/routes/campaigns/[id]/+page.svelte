@@ -11,6 +11,10 @@
 	let { data, form }: PageProps = $props();
 	let pending = $state(false);
 	let members = $derived(data.members as Member[]);
+	const playerName = (id: string) => members.find((member) => member.account_id === id)?.display_name ?? '';
+	let mine = $derived(
+		data.sheets?.some((sheet: { owner_account_id: string }) => sheet.owner_account_id === data.viewerId)
+	);
 	const focusError = () =>
 		requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
 </script>
@@ -35,19 +39,38 @@
 	<CampaignNav campaignId={data.campaign.id} current="overview" isDM={data.isDM} />
 	<div class="content-grid">
 		<div class="column">
-			<section aria-labelledby="sheets-heading">
+			<section aria-labelledby="characters-heading">
 				<div class="section-heading">
-					<h2 id="sheets-heading">Character sheets</h2>
-					<Button href="/characters?campaign={data.campaign.id}" variant="secondary" size="sm"
-						>New sheet</Button
-					>
+					<h2 id="characters-heading">Characters</h2>
+					{#if data.isDM}
+						<Button href="/characters?campaign={data.campaign.id}" variant="secondary" size="sm">
+							New character
+						</Button>
+					{/if}
 				</div>
-				{#if data.sheets.length}<ul class="rows">
-						{#each data.sheets as sheet (sheet.id)}<li>
-								<a href="/characters/{sheet.id}">{sheet.data.name}</a>
-							</li>{/each}
-					</ul>
-				{:else}<p class="muted empty">No sheets in this campaign yet.</p>{/if}
+				<ul class="party">
+					{#each data.sheets as sheet (sheet.id)}
+						<li>
+							<a class="member" href="/characters/{sheet.id}">
+								<strong>{sheet.data.name}</strong>
+								<span class="muted">{playerName(sheet.owner_account_id)}</span>
+								<span>Lv {sheet.data.level}{sheet.data.classes ? ` ${sheet.data.classes}` : ''}</span>
+								<span class="muted">
+									AC {sheet.data.armor_class ?? '–'} · HP {sheet.data.hit_points ?? 0}/{sheet.data
+										.hit_point_maximum ?? 0}
+								</span>
+							</a>
+						</li>
+					{/each}
+					{#if !mine}
+						<li>
+							<a class="member add" href="/characters?campaign={data.campaign.id}">
+								<strong>Add your character</strong>
+								<span class="muted">Create one for this campaign.</span>
+							</a>
+						</li>
+					{/if}
+				</ul>
 			</section>
 			<MemberList {members} ownerId={data.campaign.owner_account_id} isOwner={data.isOwner} />
 		</div>
@@ -127,22 +150,6 @@
 	.section-heading h2 {
 		margin: 0;
 	}
-	.rows {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.rows li {
-		display: grid;
-		min-width: 0;
-		border-bottom: 1px solid var(--line);
-		padding: var(--space-3) 0;
-	}
-	.empty {
-		border-top: 1px solid var(--line);
-		padding-top: var(--space-3);
-		font-size: var(--text-sm);
-	}
 	.invite-result {
 		display: grid;
 		gap: var(--space-2);
@@ -166,5 +173,43 @@
 		.content-grid {
 			grid-template-columns: 1fr;
 		}
+	}
+	.party {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+		gap: var(--space-3);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.member {
+		display: grid;
+		gap: var(--space-1);
+		min-width: 0;
+		height: 100%;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		padding: var(--space-3);
+		background: var(--surface);
+		color: var(--ink);
+		font-size: var(--text-sm);
+		text-decoration: none;
+	}
+	.member strong {
+		overflow-wrap: anywhere;
+		font-size: var(--text-base);
+	}
+	.member.add {
+		border-style: dashed;
+		align-content: center;
+	}
+	@media (hover: hover) {
+		.member:hover {
+			border-color: var(--line-strong);
+		}
+	}
+	.member:focus-visible {
+		outline: none;
+		box-shadow: var(--focus);
 	}
 </style>

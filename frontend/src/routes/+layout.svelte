@@ -62,10 +62,10 @@
 	let plain = $derived(path === '/login' || path.startsWith('/invite/') || path.endsWith('/table'));
 	let breadcrumb = $derived.by(() => {
 		if (campaign?.name) return [{ label: campaign.name }];
-		if (path === '/characters') return [{ label: 'Character sheets' }];
+		if (path === '/characters') return [{ label: 'My characters' }];
 		const sheet = page.data.sheet?.data?.name;
 		if (path.startsWith('/characters/'))
-			return [{ href: '/characters', label: 'Character sheets' }, ...(sheet ? [{ label: sheet }] : [])];
+			return [{ href: '/characters', label: 'My characters' }, ...(sheet ? [{ label: sheet }] : [])];
 		return [];
 	});
 </script>
