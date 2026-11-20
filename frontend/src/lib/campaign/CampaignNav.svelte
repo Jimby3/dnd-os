@@ -4,10 +4,15 @@
 		campaignId,
 		current,
 		isDM = false
-	}: { campaignId: string; current: 'overview' | 'quests' | 'settings'; isDM?: boolean } = $props();
+	}: {
+		campaignId: string;
+		current: 'overview' | 'quests' | 'schedule' | 'settings';
+		isDM?: boolean;
+	} = $props();
 	let tabs = $derived([
 		{ id: 'overview', label: 'Overview', href: `/campaigns/${campaignId}` },
 		{ id: 'quests', label: 'Quests', href: `/campaigns/${campaignId}/quests` },
+		{ id: 'schedule', label: 'Schedule', href: `/campaigns/${campaignId}/schedule` },
 		...(isDM ? [{ id: 'settings', label: 'Settings', href: `/campaigns/${campaignId}/settings` }] : [])
 	]);
 </script>

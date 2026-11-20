@@ -29,3 +29,5 @@ databaseChangeLog:
       file: 013_map_walls.sql
   - include:
       file: 014_member_activity.sql
+  - include:
+      file: 015_game_sessions.sql

@@ -208,6 +208,28 @@ Campaign members read quests with `GET /api/campaigns/{id}/quests`. DMs receive 
 
 DMs add objectives with `POST /api/campaigns/{id}/quests/{quest}/objectives`, update or delete them at `/objectives/{objective}`, and reorder them with `PUT /objectives/order` using `{ids:[objectiveId,...]}`. Players with `quest.status` may patch only `{status}` on a visible quest and `{done}` on a visible objective. Hidden targets return 404. Every accepted write sends `{type:"quests.changed"}` to clients in an already loaded room; the event contains no quest data, so clients refetch the REST list.
 
+## Game sessions
+
+A game session is a scheduled play date. It is not a login session. All routes need login (401) and campaign membership (403).
+
+| Method and path | Who | Body | Success |
+|---|---|---|---|
+| `GET /api/campaigns/{id}/game-sessions` | member | none | 200 `{"game_sessions":[GameSession...]}` |
+| `POST /api/campaigns/{id}/game-sessions` | DM | `{title, starts_at, ends_at?, notes?}` | 201 `GameSession` |
+| `PATCH /api/campaigns/{id}/game-sessions/{session}` | DM | any of `title, starts_at, ends_at, notes, status` | 200 `GameSession` |
+| `DELETE /api/campaigns/{id}/game-sessions/{session}` | DM | none | 204 |
+| `PUT /api/campaigns/{id}/game-sessions/{session}/rsvp` | member | `{response}` | 200 `{account_id, response}` |
+| `DELETE /api/campaigns/{id}/game-sessions/{session}/rsvp` | member | none | 204 |
+
+```json
+{"id":"…","campaign_id":"…","title":"…","starts_at":"2026-12-01T02:00:00Z","ends_at":null,
+ "notes":"","status":"scheduled","rsvps":[{"account_id":"…","display_name":"…","response":"yes"}]}
+```
+
+`starts_at` and `ends_at` are RFC 3339. `status` is `scheduled` or `cancelled`. `response` is `yes`, `no`, or `maybe`. The list is sorted by `starts_at`, then `id`.
+
+The DM writes sessions. Every member writes only their own RSVP. An RSVP on a cancelled session returns 409. RSVPs of removed members are not listed. Every accepted write sends `{type:"game_sessions.changed"}` with no data, so clients refetch the REST list.
+
 ## Dice
 
 The roller's client runs a deterministic physics simulation and reports the landed faces. The server cannot verify the physics. It validates the report and does not roll.
