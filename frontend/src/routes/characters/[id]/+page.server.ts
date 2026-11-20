@@ -3,7 +3,8 @@ import { api } from '../../../lib/server/api';
 import type { RollCatalog } from '#lib/SheetRolls.svelte';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, cookies, locals }) => {
+export const load: PageServerLoad = async ({ params, cookies, locals, depends, url }) => {
+	depends(`app:${url.pathname}`);
 	const token = cookies.get('session');
 	const [sheet, campaigns, rolls] = await Promise.all([
 		api(`/api/characters/${params.id}`, token),

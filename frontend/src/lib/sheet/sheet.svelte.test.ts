@@ -154,14 +154,19 @@ describe('SheetStore', () => {
 		expect(store.removed).toBeNull();
 	});
 
-	it('leaves a row with no name out of the PUT', async () => {
-		const { store, fetchMock } = setup([ok(2)]);
-		store.data.attacks!.push({ name: '' });
+	it('keeps an unnamed row with edits dirty until it has a name and saves', async () => {
+		const { store, fetchMock } = setup([ok(2), ok(3)]);
+		store.data.attacks!.push({ name: '', detail: 'Keep this note' });
 		store.touch();
 		await vi.advanceTimersByTimeAsync(700);
 		const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
 		expect(JSON.parse(init.body as string).data.attacks).toHaveLength(2);
 		expect(store.data.attacks).toHaveLength(3);
+		expect(store.dirty).toBe(true);
+		store.data.attacks![2].name = 'Spear';
+		store.touch();
+		await vi.advanceTimersByTimeAsync(700);
+		expect(store.dirty).toBe(false);
 	});
 
 	it('does not send bad dice and reports an error until they are fixed', async () => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getAbortSignal, untrack } from 'svelte';
 	import Alert from '#lib/ui/Alert.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
@@ -26,16 +27,14 @@
 	);
 	// The roll catalog from the load. An autosave moves the sheet revision, so the page loads the catalog again.
 	let catalog = $derived(data.rolls);
-	let asked = 0;
 	$effect(() => {
-		if (!store || !catalog || store.dirty || catalog.revision >= store.revision) return;
-		const revision = store.revision;
-		if (asked === revision) return;
-		asked = revision;
-		fetch(`/api/characters/${store.id}/rolls`)
+		const current = untrack(() => catalog);
+		if (!store || !current || store.dirty || current.revision >= store.revision) return;
+		const signal = getAbortSignal();
+		fetch(`/api/characters/${store.id}/rolls`, { signal })
 			.then((response) => (response.ok ? response.json() : null))
 			.then((next: RollCatalog | null) => {
-				if (next) catalog = next;
+				if (next && !signal.aborted) catalog = next;
 			})
 			.catch(() => {});
 	});
@@ -49,6 +48,9 @@
 		// Task 365 replaces this tab with the real roll UI.
 		...(catalog && !archived ? [{ id: 'rolls', label: 'Rolls' }] : [])
 	]);
+	$effect(() => {
+		if (!tabs.some(({ id }) => id === tab)) tab = 'core';
+	});
 </script>
 
 <svelte:head><title>{data.sheet?.data.name ?? 'Character'} · dnd-os</title></svelte:head>
@@ -77,22 +79,26 @@
 		{#snippet header()}
 			<SheetHeader {store} {readonly} {campaignName}>
 				{#snippet actions()}
-					{#if data.isOwner && !archived}
+					{#if data.isOwner && !archived && !rolling}
 						<SheetMenu {store} campaigns={data.campaigns} campaignId={data.sheet?.campaign_id ?? null} />
 					{/if}
 				{/snippet}
 			</SheetHeader>
 		{/snippet}
 		{#snippet panel(active)}
-			{#if active === 'rolls' && catalog && !archived}
-				{#key store.id}
-					<SheetRolls
-						{catalog}
-						dirty={store.dirty || catalog.revision < store.revision}
-						bind:busy={rolling}
-					/>
-				{/key}
-			{:else if active === 'actions'}
+			{#if catalog && !archived}
+				<div hidden={active !== 'rolls'}>
+					{#key store.id}
+						<SheetRolls
+							{catalog}
+							dirty={store.dirty || catalog.revision < store.revision}
+							incompleteEntries={store.incompleteEntries}
+							bind:busy={rolling}
+						/>
+					{/key}
+				</div>
+			{/if}
+			{#if active === 'actions'}
 				<ActionsTab {store} {readonly} />
 			{:else if active === 'inventory'}
 				<InventoryTab {store} {readonly} />
@@ -100,7 +106,7 @@
 				<FeaturesTab {store} {readonly} />
 			{:else if active === 'notes'}
 				<NotesTab {store} {readonly} />
-			{:else}
+			{:else if active !== 'rolls'}
 				<CoreTab {store} {readonly} />
 			{/if}
 		{/snippet}

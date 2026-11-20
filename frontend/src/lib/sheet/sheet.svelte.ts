@@ -57,7 +57,15 @@ export class SheetStore {
 			this.#edits !== this.#saved ||
 			this.status === 'saving' ||
 			this.status === 'error' ||
-			this.status === 'conflict'
+			this.status === 'conflict' ||
+			this.incompleteEntries
+		);
+	}
+	get incompleteEntries() {
+		return ENTRY_LISTS.some((list) =>
+			this.data[list]?.some(
+				(entry) => !entry.name?.trim() && (entry.detail || entry.dice || entry.modifier != null)
+			)
 		);
 	}
 
