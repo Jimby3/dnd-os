@@ -124,8 +124,10 @@ test('player WebSocket frames hold no walls, fog shapes, or dark props', async (
 	await dm.getByRole('button', { name: 'Edit Warden' }).click();
 	await expect(dm.getByLabel('Owner')).toBeVisible();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 463 Player' });
-	await dm.getByLabel('Vision radius (squares)').fill('2');
-	await dm.getByLabel('Vision radius (squares)').dispatchEvent('change');
+	// Vision is set from the item menu. The panel has no vision input.
+	await dm.mouse.click(originX + 735 * scale, originY + 455 * scale, { button: 'right' });
+	await dm.getByRole('menuitem', { name: 'Vision' }).click();
+	await dm.getByRole('menuitemradio', { name: 'Darkvision 60 ft' }).click();
 	await expect(player.getByLabel('Visible tokens').getByText(/Warden at/)).toBeVisible();
 
 	const propName = `Task 463 prop ${suffix}`;

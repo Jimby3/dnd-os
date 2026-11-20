@@ -101,7 +101,7 @@ test('DM finds a prop, drags it to a cell, the player sees it, and Delete remove
 	await dm.getByRole('button', { name: 'Apply map' }).click();
 	await expect(dm.getByText('Map rendered')).toBeAttached();
 
-	// The player's token sees two squares around the cell at 735,455.
+	// The player's token sees 60 ft (12 squares) around the cell at 735,455.
 	await openPanel(dm, 'Tokens');
 	await dm.getByLabel('Name (optional)').fill('Scout');
 	await dm.getByRole('list', { name: 'Token presets' }).getByRole('button', { name: 'Fighter' }).click();
@@ -109,8 +109,10 @@ test('DM finds a prop, drags it to a cell, the player sees it, and Delete remove
 	await dm.mouse.click(scout.x, scout.y);
 	await dm.getByRole('button', { name: 'Edit Scout' }).click();
 	await dm.getByLabel('Owner').selectOption({ label: 'Task 314 Player' });
-	await dm.getByLabel('Vision radius (squares)').fill('2');
-	await dm.getByLabel('Vision radius (squares)').dispatchEvent('change');
+	// Vision is set from the item menu. The panel has no vision input.
+	await dm.mouse.click(scout.x, scout.y, { button: 'right' });
+	await dm.getByRole('menuitem', { name: 'Vision' }).click();
+	await dm.getByRole('menuitemradio', { name: 'Darkvision 60 ft' }).click();
 	await expect(player.getByLabel('Visible tokens').getByText(/Scout at/)).toBeVisible();
 	await dm.keyboard.press('Escape');
 
