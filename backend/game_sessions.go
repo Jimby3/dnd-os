@@ -91,6 +91,14 @@ func (a *app) saveGameSession(ctx context.Context, campaign, statement string, a
 	return session, err
 }
 
+func (a *app) notifyGameSessionsChanged(campaign string) {
+	// The hub keys rooms by the canonical UUID string.
+	var id pgtype.UUID
+	if err := id.Scan(campaign); err == nil {
+		a.hub.Notify(id.String(), "game_sessions.changed")
+	}
+}
+
 func (a *app) gameSessions(w http.ResponseWriter, r *http.Request) {
 	_, role, ok := a.questAccess(w, r)
 	if !ok {
@@ -144,7 +152,7 @@ func (a *app) gameSessions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "could not create game session"})
 		return
 	}
-	a.hub.Notify(campaign, "game_sessions.changed")
+	a.notifyGameSessionsChanged(campaign)
 	writeJSON(w, 201, session)
 }
 
@@ -233,7 +241,7 @@ func (a *app) gameSession(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 404, map[string]string{"error": "game session not found"})
 			return
 		}
-		a.hub.Notify(campaign, "game_sessions.changed")
+		a.notifyGameSessionsChanged(campaign)
 		w.WriteHeader(204)
 		return
 	}
@@ -271,7 +279,7 @@ func (a *app) gameSession(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	a.hub.Notify(campaign, "game_sessions.changed")
+	a.notifyGameSessionsChanged(campaign)
 	writeJSON(w, 200, session)
 }
 
@@ -317,7 +325,7 @@ func (a *app) gameSessionRSVP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 500, map[string]string{"error": "could not clear rsvp"})
 			return
 		}
-		a.hub.Notify(campaign, "game_sessions.changed")
+		a.notifyGameSessionsChanged(campaign)
 		w.WriteHeader(204)
 		return
 	}
@@ -337,6 +345,6 @@ func (a *app) gameSessionRSVP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "could not save rsvp"})
 		return
 	}
-	a.hub.Notify(campaign, "game_sessions.changed")
+	a.notifyGameSessionsChanged(campaign)
 	writeJSON(w, 200, map[string]string{"account_id": u.ID, "response": in.Response})
 }
