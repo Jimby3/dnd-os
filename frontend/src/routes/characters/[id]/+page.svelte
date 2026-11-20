@@ -3,7 +3,15 @@
 	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
 	import SheetFields from '#lib/SheetFields.svelte';
+	import SheetRolls from '#lib/SheetRolls.svelte';
 	let { data, form }: PageProps = $props();
+	// Rolls use the saved sheet, so unsaved edits and a failed save block them.
+	let dirty = $state(false);
+	let rolling = $state(false);
+	function markEntryEdit(event: MouseEvent) {
+		// The entry buttons add or remove rows without an input event.
+		if (event.target instanceof Element && event.target.closest('button[type="button"]')) dirty = true;
+	}
 </script>
 
 <svelte:head><title>{data.sheet?.data.name ?? 'Character'} · dnd-os</title></svelte:head>
@@ -49,7 +57,19 @@
 			<Button type="submit" variant="secondary">Save assignment</Button>
 		</form>
 	{/if}
-	<form method="POST" action="?/update">
+	{#if data.rolls && !data.sheet.archived_at}{#key data.sheet.id}<SheetRolls
+				catalog={data.rolls}
+				dirty={dirty || !!form?.draft}
+				bind:busy={rolling}
+			/>{/key}{/if}
+	<form
+		method="POST"
+		action="?/update"
+		inert={rolling}
+		onclickcapture={markEntryEdit}
+		oninput={() => (dirty = true)}
+		onchange={() => (dirty = true)}
+	>
 		<input type="hidden" name="revision" value={data.sheet.revision} />
 		<label class="rules"
 			>Rules version<select id="rules" name="rules_version"

@@ -50,6 +50,16 @@ type request struct {
 	revoke *revoke
 	online chan []string
 	joined chan bool
+	commit *commitRequest
+}
+type commitRequest struct {
+	ctx    context.Context
+	fn     func(context.Context) (DiceRoll, error)
+	result chan commitResult
+}
+type commitResult struct {
+	roll DiceRoll
+	err  error
 }
 type revoke struct{ account, reason string }
 type SceneStore interface {
@@ -135,6 +145,19 @@ func (r *Room) Run(ctx context.Context) {
 		case req := <-r.requests:
 			if req.scene != nil {
 				r.handleScene(req.scene, clients)
+				continue
+			}
+			if req.commit != nil {
+				ctx, cancel := context.WithTimeout(req.commit.ctx, 5*time.Second)
+				saved, err := req.commit.fn(ctx)
+				cancel()
+				if err == nil {
+					r.publishRoll(saved, clients)
+				}
+				req.commit.result <- commitResult{saved, err}
+				if len(clients) == 0 {
+					timer.Reset(time.Minute)
+				}
 				continue
 			}
 			if req.notify != "" {
@@ -395,6 +418,9 @@ func (r *Room) Run(ctx context.Context) {
 				}
 			}
 		case <-timer.C:
+			if !dirty && len(clients) == 0 {
+				return
+			}
 			if dirty {
 				if err := r.save(); err != nil {
 					log.Printf("room %s save: %v", r.id, err)
@@ -424,6 +450,31 @@ func (r *Room) Scene(ctx context.Context, action, id, name string) (any, error) 
 		return nil, ctx.Err()
 	case <-r.done:
 		return nil, errors.New("room is closed")
+	}
+}
+
+// CommitRoll runs fn inside the room loop and publishes the roll it saves.
+// fn commits a roll to history. A failed fn publishes nothing.
+func (r *Room) CommitRoll(ctx context.Context, fn func(context.Context) (DiceRoll, error)) (DiceRoll, error) {
+	req := &commitRequest{ctx: ctx, fn: fn, result: make(chan commitResult, 1)}
+	select {
+	case r.requests <- request{commit: req}:
+	case <-ctx.Done():
+		return DiceRoll{}, ctx.Err()
+	case <-r.done:
+		return DiceRoll{}, errors.New("room is closed")
+	}
+	select {
+	case result := <-req.result:
+		return result.roll, result.err
+	case <-r.done:
+		// The room can close after sending the committed result.
+		select {
+		case result := <-req.result:
+			return result.roll, result.err
+		default:
+			return DiceRoll{}, errors.New("room is closed")
+		}
 	}
 }
 
@@ -549,6 +600,11 @@ func (r *Room) roll(client *Client, msg Message, clients map[*Client]bool) {
 		errorReply("could not save dice roll")
 		return
 	}
+	r.publishRoll(saved, clients)
+}
+
+// publishRoll caches a saved roll and sends it to clients. Players get only a notice for a hidden roll.
+func (r *Room) publishRoll(saved DiceRoll, clients map[*Client]bool) {
 	r.rolls = append(r.rolls, saved)
 	if len(r.rolls) > 50 {
 		r.rolls = append([]DiceRoll{}, r.rolls[len(r.rolls)-50:]...)
