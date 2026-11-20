@@ -217,7 +217,13 @@ func (a *app) scenes(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		writeJSON(w, sceneStatus(err), map[string]string{"error": err.Error()})
+		status := sceneStatus(err)
+		message := err.Error()
+		if status == http.StatusInternalServerError {
+			log.Printf("create scene: %v", err)
+			message = "could not create scene"
+		}
+		writeJSON(w, status, map[string]string{"error": message})
 		return
 	}
 	a.hub.Notify(campaignID, "scenes.changed")
