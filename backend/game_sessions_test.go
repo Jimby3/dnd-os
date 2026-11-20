@@ -71,7 +71,7 @@ func TestGameSessionAPI(t *testing.T) {
 	if _, _, err = conn.Read(wsCtx); err != nil {
 		t.Fatal(err)
 	}
-	post, err := http.NewRequest(http.MethodPost, server.URL+"/api/campaigns/"+campaign.ID+"/game-sessions", strings.NewReader(`{"title":"Notify","starts_at":"2026-12-30T02:00:00Z"}`))
+	post, err := http.NewRequest(http.MethodPost, server.URL+"/api/campaigns/"+strings.ToUpper(campaign.ID)+"/game-sessions", strings.NewReader(`{"title":"Notify","starts_at":"2026-12-30T02:00:00Z"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
