@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	addWaypoint,
 	measureLabel,
+	radiusLabel,
 	ownerColor,
 	pathFeet,
 	drawingAt,
@@ -533,6 +534,10 @@ describe('measurement labels and waypoints', () => {
 		expect(measureLabel(30, 5)).toBe('30 ft · 6 sq');
 		expect(measureLabel(17.32, 5)).toBe('17.3 ft · 3.5 sq');
 		expect(measureLabel(20, 10)).toBe('20 ft · 2 sq');
+	});
+	it('labels an effect radius in feet', () => {
+		expect(radiusLabel(8, 5)).toBe('20 ft radius');
+		expect(radiusLabel(3, 5)).toBe('7.5 ft radius');
 	});
 	it('sums path segments by the server rule', () => {
 		expect(

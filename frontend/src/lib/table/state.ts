@@ -414,6 +414,10 @@ export function measureLabel(feet: number, feetPerGrid: number) {
 	const n = (v: number) => String(Math.round(v * 10) / 10);
 	return `${n(feet)} ft · ${n(feet / (feetPerGrid || 5))} sq`;
 }
+// The resize label of a spell effect, such as "20 ft radius" for 8 squares at 5 ft.
+export function radiusLabel(size: number, feetPerGrid: number) {
+	return `${Math.round(((size * (feetPerGrid || 5)) / 2) * 10) / 10} ft radius`;
+}
 // Feet along a path of map points, by the server rule: centre cells, diagonals cost 1, 2, 1, 2 squares.
 export function pathFeet(map: MapData, points: number[][]) {
 	const cell = (v: number, offset = 0) => Math.floor((v - offset) / map.grid);

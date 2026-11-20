@@ -109,6 +109,8 @@ Clients send JSON objects with `type` and `payload` fields:
 | `combat.clear` | `{}` | DM |
 | `sync` | `{}` | DM or player |
 
+Clients draw a placement with `kind` `effect` translucent, above props and under tokens. Players cannot select it, so a click goes to the token under it. The built-in effects (`/effects/*.svg`) are DM only in version 1.
+
 Accepted changes use `{type:"event",rev,change:{type,payload}}`. Combat changes use `combat.set` with a role-specific view. `next` ticks conditions on the ending entry. `prev` does not restore them.
 
 Invalid or forbidden messages return `{type:"error",for:<message type>,error}`. Denied capabilities return `permission denied: <capability>`.

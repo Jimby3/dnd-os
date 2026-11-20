@@ -427,6 +427,7 @@
 							assets={propAssets}
 							label={propKind === 'prop' ? 'props' : 'effects'}
 							place
+							defaultSize={propKind === 'effect' ? 8 : 1}
 							bind:query={propQuery}
 							{favorite}
 							rename={(asset, name) => void renameAsset(asset, name)}

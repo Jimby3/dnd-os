@@ -138,8 +138,42 @@ test('DM finds a prop, drags it to a cell, the player sees it, and Delete remove
 	await expect(player.getByLabel('Placed assets').locator('li')).toHaveCount(0);
 	await expect(dm.getByLabel('Visible tokens').getByText(/Scout at/)).toBeAttached();
 
+	// Task 313: a builtin effect drops at 8 squares over the token, and a player click goes to the token.
+	await openPanel(dm, 'Props');
+	await dm.getByRole('tab', { name: 'Effects' }).click();
+	await dm.getByPlaceholder('Search effects').fill('');
+	const fire = (await dm.getByRole('button', { name: 'Place Fire' }).boundingBox())!;
+	await dm.mouse.move(fire.x + fire.width / 2, fire.y + fire.height / 2);
+	await dm.mouse.down();
+	await dm.mouse.move(to.x, to.y, { steps: 10 });
+	await dm.mouse.up();
+	await expect(dm.getByLabel('Placed assets').getByText('effect asset at 840, 490, 8×8')).toBeAttached();
+	await expect(player.getByLabel('Placed assets').getByText('effect asset at 840, 490, 8×8')).toBeAttached();
+	const under = await mapPoint(player, 735, 455);
+	await player.mouse.click(under.x, under.y);
+	await expect(player.getByRole('toolbar', { name: 'Selected tokens' })).toBeVisible();
+	if (shots) {
+		await dm.keyboard.press('Escape');
+		await dm.screenshot({ path: `${shots}/effect-1400.png` });
+		// Hold the resize handle at the footprint corner to show the radius label.
+		const body = await mapPoint(dm, 1000, 300),
+			corner = await mapPoint(dm, 1120, 770);
+		await dm.mouse.click(body.x, body.y);
+		await dm.mouse.move(corner.x, corner.y);
+		await dm.mouse.down();
+		const out = await mapPoint(dm, 1050, 700);
+		await dm.mouse.move(out.x, out.y, { steps: 5 });
+		await dm.screenshot({ path: `${shots}/effect-resize-1400.png` });
+		await dm.mouse.move(corner.x, corner.y, { steps: 5 });
+		await dm.mouse.up();
+		await expect(dm.getByLabel('Placed assets').getByText('effect asset at 840, 490, 8×8')).toBeAttached();
+		await player.screenshot({ path: `${shots}/effect-player.png` });
+	}
+
 	if (shots) {
 		await dm.setViewportSize({ width: 390, height: 800 });
+		await dm.getByRole('button', { name: 'Fit map' }).click();
+		await dm.screenshot({ path: `${shots}/effect-390.png` });
 		await dm.getByRole('button', { name: 'DM panels' }).click();
 		await dm.getByRole('group', { name: 'DM panels' }).getByRole('button', { name: 'Props' }).click();
 		await dm.screenshot({ path: `${shots}/props-390.png` });
