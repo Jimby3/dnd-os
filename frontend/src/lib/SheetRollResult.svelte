@@ -1,35 +1,13 @@
 <script lang="ts">
 	import type { DiceRoll, SheetDetails } from '#lib/table/state.ts';
+	import { healthOutcome, sign } from '#lib/sheet/rollView.ts';
 
 	// The breakdown of a sheet roll: field, faces, kept die, each modifier, total, and any health change.
 	let { roll }: { roll: DiceRoll & { sheet_details: SheetDetails } } = $props();
 
-	const sign = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
-	const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 	let details = $derived(roll.sheet_details);
 	let health = $derived(details.health);
-	let counters = $derived(
-		health
-			? `${count(health.death_save_successes, 'success', 'successes')}, ${count(health.death_save_failures, 'failure', 'failures')}.`
-			: ''
-	);
-	let outcome = $derived.by(() => {
-		if (!health) return '';
-		if (health.kind === 'hit_dice')
-			return `Healed ${health.hp_gained} HP, ${health.hp_before} to ${health.hp_after}. Hit Dice left: ${health.hit_dice || 'none'}.`;
-		switch (health.outcome) {
-			case 'revived':
-				return 'Natural 20: back up with 1 HP.';
-			case 'stable':
-				return 'Stable.';
-			case 'dead':
-				return 'Dead.';
-			case 'success':
-				return `Success. ${counters}`;
-			default:
-				return `Failure. ${counters}`;
-		}
-	});
+	let outcome = $derived(healthOutcome(details));
 	const dropped = (i: number) => !!roll.mode && i !== roll.kept_index;
 </script>
 

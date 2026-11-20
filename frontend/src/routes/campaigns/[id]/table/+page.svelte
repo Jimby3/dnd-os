@@ -2,7 +2,17 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { invalidateAll } from '$app/navigation';
-	import { Grid3x3, Magnet, MessageSquare, Minus, Plus, Scan, Swords, UserPen } from '@lucide/svelte';
+	import {
+		Grid3x3,
+		Magnet,
+		MessageSquare,
+		Minus,
+		Plus,
+		Scan,
+		Swords,
+		UserPen,
+		UserRound
+	} from '@lucide/svelte';
 	import MapCanvas from '#lib/table/MapCanvas.svelte';
 	import Rail from '#lib/table/Rail.svelte';
 	import ToolBar from '#lib/table/ToolBar.svelte';
@@ -11,6 +21,7 @@
 	import DiceOverlay from '#lib/table/DiceOverlay.svelte';
 	import Initiative from '#lib/table/Initiative.svelte';
 	import Chat from '#lib/table/Chat.svelte';
+	import CharacterPanel from '#lib/table/CharacterPanel.svelte';
 	import TableLayout from '#lib/table/TableLayout.svelte';
 	import TablePanel from '#lib/table/TablePanel.svelte';
 	import PanelButtons from '#lib/table/PanelButtons.svelte';
@@ -54,6 +65,13 @@
 	let choice = $state(defaultChoice());
 	let pen = $state<Pen>({ tool: 'off', color: '#e5484d', width: 4 });
 	let isDM = $derived(data.role === 'dm');
+	// The Character panel rolls from a sheet: a player's own assigned sheet, or any campaign sheet for a DM.
+	let canRoll = $derived(isDM ? data.sheets.length > 0 : !!data.mySheetId);
+	let rollSheets = $derived(
+		isDM
+			? data.sheets.map((s) => ({ id: s.id, name: s.data.name ?? 'Unnamed' }))
+			: [{ id: data.mySheetId ?? '', name: '' }]
+	);
 	const allowed = (perm: string) => isDM || room.perms[perm] !== false;
 	let tool = $derived<{ mode: 'move' | 'reveal' | 'hide' | 'wall'; shape: 'rect' | 'poly' }>(
 		activeTool === 'fog'
@@ -109,7 +127,9 @@
 	let fighting = $derived(room.combat.round > 0);
 	// Players see initiative only in combat.
 	let shownRight = $derived(
-		(right === 'token' && !table.selectedToken) || (right === 'initiative' && !isDM && !fighting)
+		(right === 'token' && !table.selectedToken) ||
+			(right === 'initiative' && !isDM && !fighting) ||
+			(right === 'character' && !canRoll)
 			? null
 			: right
 	);
@@ -128,7 +148,7 @@
 	}
 	// The phone bar opens one sheet. Each sheet is a left or right panel.
 	let sheet = $derived<Sheet | null>(
-		shownRight === 'chat' || shownRight === 'initiative'
+		shownRight === 'chat' || shownRight === 'initiative' || shownRight === 'character'
 			? shownRight
 			: left === 'tools' || left === 'dice'
 				? left
@@ -138,7 +158,7 @@
 	);
 	function setSheet(id: Sheet | null) {
 		if (!id) left = right = null;
-		else if (id === 'chat' || id === 'initiative') setRight(id);
+		else if (id === 'chat' || id === 'initiative' || id === 'character') setRight(id);
 		else setLeft(id === 'dm' ? dmTab : id);
 	}
 	// Closing a panel from the keyboard returns focus to the button that opened it.
@@ -261,6 +281,7 @@
 	);
 	let panelButtons = $derived([
 		{ id: 'chat', label: 'Chat', tip: 'Chat (C)', icon: MessageSquare, badge: unread },
+		...(canRoll ? [{ id: 'character', label: 'Character', tip: 'Character (S)', icon: UserRound }] : []),
 		...(isDM && table.selectedToken
 			? [{ id: 'token', label: `Edit ${table.selectedToken.name}`, icon: UserPen }]
 			: [])
@@ -324,8 +345,9 @@
 				return;
 			}
 			if (e.ctrlKey || e.metaKey || e.altKey) return;
-			const panelKey = { i: 'initiative', c: 'chat' }[e.key.toLowerCase()];
+			const panelKey = { i: 'initiative', c: 'chat', s: 'character' }[e.key.toLowerCase()];
 			if (panelKey === 'initiative' && !isDM && !fighting) return;
+			if (panelKey === 'character' && !canRoll) return;
 			if (panelKey) {
 				setRight(right === panelKey ? null : panelKey);
 				return;
@@ -567,6 +589,11 @@
 					{send}
 				/>
 			</TablePanel>
+			{#if shownRight === 'character'}
+				<TablePanel label="Character" id="panel-character" close={() => closeSide('right')}>
+					<CharacterPanel sheets={rollSheets} {isDM} />
+				</TablePanel>
+			{/if}
 			{#if shownRight === 'token' && table.selectedToken}
 				<TablePanel label="Token" id="panel-token" close={() => closeSide('right')}>
 					<TokenMenu
@@ -599,6 +626,7 @@
 					bind:sheet={() => sheet, setSheet}
 					{unread}
 					{fighting}
+					{canRoll}
 					{dmTab}
 					startCombat={() => startCombat(table.selection)}
 				/>{/if}

@@ -1,16 +1,17 @@
 <script lang="ts">
-	import { Crown, Dices, MessageSquare, Swords } from '@lucide/svelte';
+	import { Crown, Dices, MessageSquare, Swords, UserRound } from '@lucide/svelte';
 	import { toolIcons } from './ToolBar.svelte';
 	import { tools, type ToolId } from './tools';
 
 	// The phone bottom bar. Each button opens one sheet. A second tap closes it.
-	export type Sheet = 'tools' | 'dice' | 'chat' | 'initiative' | 'dm';
+	export type Sheet = 'tools' | 'dice' | 'chat' | 'character' | 'initiative' | 'dm';
 	let {
 		role,
 		tool,
 		sheet = $bindable(),
 		unread,
 		fighting,
+		canRoll,
 		dmTab,
 		startCombat
 	}: {
@@ -19,6 +20,8 @@
 		sheet: Sheet | null;
 		unread: number;
 		fighting: boolean;
+		/** Shows the Character button: the viewer has a sheet to roll from. */
+		canRoll: boolean;
 		/** The DM sheet shows this DM panel. */
 		dmTab: string;
 		startCombat: () => void;
@@ -29,6 +32,7 @@
 		{ id: 'tools', label: 'Tools', name: `Tools, ${toolName} active`, icon: toolIcons[tool] },
 		{ id: 'dice', label: 'Dice', name: 'Dice', icon: Dices },
 		{ id: 'chat', label: 'Chat', name: unread ? `Chat, ${unread} unread` : 'Chat', icon: MessageSquare },
+		...(canRoll ? [{ id: 'character', label: 'Character', name: 'Character', icon: UserRound }] : []),
 		...(fighting
 			? [
 					{
