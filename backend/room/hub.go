@@ -56,6 +56,9 @@ func (h *Hub) Shutdown() {
 func (h *Hub) Get(ctx context.Context, id string) (*Room, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.ctx.Err() != nil {
+		return nil, ErrRoomClosed
+	}
 	if r := h.rooms[id]; r != nil && !r.closed() {
 		return r, nil
 	}
@@ -141,7 +144,7 @@ func (h *Hub) Join(id, account string, generation uint64, r *Room, c *Client) (b
 	return r.Join(c), ""
 }
 
-// liveTries bounds the retries when a room closes under a caller. One retry is enough unless the hub is shutting down.
+// liveTries limits the attempts when a room closes during a request.
 const liveTries = 3
 
 // JoinLive joins c to the live room. If the room closes before the join, it gets a fresh room and tries again.

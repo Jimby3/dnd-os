@@ -904,7 +904,13 @@ func (r *Room) Join(c *Client) bool {
 	case <-joined:
 		return true
 	case <-r.done:
-		return false
+		// A joined client can already have closed channels.
+		select {
+		case <-joined:
+			return true
+		default:
+			return false
+		}
 	}
 }
 func (r *Room) Leave(c *Client) {

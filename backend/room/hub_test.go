@@ -2,6 +2,7 @@ package room
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -95,4 +96,14 @@ func TestDoRetriesWhenRoomCloses(t *testing.T) {
 			t.Fatalf("Do: err=%v calls=%d fresh=%v", err, calls, used != nil && used != old)
 		}
 	})
+}
+
+func TestGetRejectsRoomsAfterShutdown(t *testing.T) {
+	s := newBlockingStore()
+	close(s.release)
+	h := NewHub(s)
+	h.Shutdown()
+	if _, err := h.Get(t.Context(), "c"); !errors.Is(err, ErrRoomClosed) {
+		t.Fatalf("Get after shutdown: %v", err)
+	}
 }
