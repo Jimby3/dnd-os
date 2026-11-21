@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import type { GameSession } from '../../../lib/schedule/rsvp';
 import { api, requestOrigin } from '../../../lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ params, cookies, locals }) => {
@@ -15,11 +16,21 @@ export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 		(member: { account_id: string; role: string }) =>
 			member.account_id === locals.user?.id && member.role === 'dm'
 	);
-	const sheets = await api(`/api/characters?campaign=${params.id}`, cookies.get('session'));
+	const [sheets, sessions] = await Promise.all([
+		api(`/api/characters?campaign=${params.id}`, cookies.get('session')),
+		api(`/api/campaigns/${params.id}/game-sessions`, cookies.get('session'))
+	]);
+	const scheduled: GameSession[] = sessions.response.ok ? sessions.data.game_sessions : [];
+	const now = Date.now();
 	return {
 		campaign: data.campaign,
 		members: data.members,
 		sheets: sheets.response.ok ? sheets.data : [],
+		nextSession: scheduled.find(
+			(session) => session.status === 'scheduled' && Date.parse(session.starts_at) >= now
+		),
+		sessions: scheduled,
+		scheduleError: sessions.response.ok ? undefined : 'Could not load sessions.',
 		error: null,
 		status: 200,
 		isOwner: data.campaign.owner_account_id === locals.user?.id,

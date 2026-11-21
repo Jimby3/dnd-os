@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { Plus } from '@lucide/svelte';
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { sessionDateTime } from '../lib/time';
 	import Alert from '#lib/ui/Alert.svelte';
 	import Badge from '#lib/ui/Badge.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -11,6 +12,10 @@
 	let { data, form }: PageProps = $props();
 	let creating = $state(false);
 	let pending = $state(false);
+	let local = $state(false);
+	onMount(() => {
+		local = true;
+	});
 	let nameInput = $state<HTMLInputElement>();
 	const empty = $derived(!data.error && data.campaigns.length === 0);
 	const showForm = $derived(empty || creating || !!form?.nameError || !!form?.error);
@@ -97,7 +102,16 @@
 		<ul class="campaign-grid">
 			{#each data.campaigns as item (item.campaign.id)}
 				<li>
-					<h2><a href={`/campaigns/${item.campaign.id}`}>{item.campaign.name}</a></h2>
+					<div>
+						<h2><a href={`/campaigns/${item.campaign.id}`}>{item.campaign.name}</a></h2>
+						{#if local && item.next_session_at}
+							<p class="next-session">
+								Next session: <time datetime={item.next_session_at}
+									>{sessionDateTime(item.next_session_at)}</time
+								>
+							</p>
+						{/if}
+					</div>
 					<Badge>{item.role === 'dm' ? 'DM' : 'Player'}</Badge>
 				</li>
 			{/each}
@@ -153,6 +167,11 @@
 	}
 	.campaign-grid h2 {
 		margin: 0;
+	}
+	.next-session {
+		margin: var(--space-1) 0 0;
+		color: var(--ink-muted);
+		font-size: var(--text-sm);
 	}
 	.campaign-grid a {
 		text-decoration: none;

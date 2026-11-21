@@ -30,7 +30,7 @@ type GameSession struct {
 	RSVPs      []GameSessionRSVP `json:"rsvps"`
 }
 
-func listGameSessions(ctx context.Context, query func(context.Context, string, ...any) (pgx.Rows, error), campaign, only string) ([]GameSession, error) {
+func listGameSessions(ctx context.Context, query func(context.Context, string, ...any) (pgx.Rows, error), campaign, only string, from *time.Time) ([]GameSession, error) {
 	rows, err := query(ctx, `
 		SELECT s.id::text, s.campaign_id::text, s.title, s.starts_at, s.ends_at, s.notes, s.status,
 		       COALESCE(answers.rsvps, '[]'::jsonb)
@@ -48,7 +48,8 @@ func listGameSessions(ctx context.Context, query func(context.Context, string, .
 			)
 		) answers ON true
 		WHERE s.campaign_id=$1 AND ($2='' OR s.id::text=$2)
-		ORDER BY s.starts_at, s.id`, campaign, only)
+		  AND ($3::timestamptz IS NULL OR s.starts_at >= $3)
+		ORDER BY s.starts_at, s.id`, campaign, only, from)
 	if err != nil {
 		return nil, err
 	}
@@ -74,11 +75,15 @@ func listGameSessions(ctx context.Context, query func(context.Context, string, .
 func (a *app) saveGameSession(ctx context.Context, campaign, statement string, args ...any) (GameSession, error) {
 	var session GameSession
 	err := pgx.BeginFunc(ctx, a.store.pool, func(tx pgx.Tx) error {
+		// Serialize title numbering within a campaign.
+		if _, err := tx.Exec(ctx, `SELECT id FROM campaigns WHERE id=$1 FOR NO KEY UPDATE`, campaign); err != nil {
+			return err
+		}
 		var id string
 		if err := tx.QueryRow(ctx, statement, args...).Scan(&id); err != nil {
 			return err
 		}
-		items, err := listGameSessions(ctx, tx.Query, campaign, id)
+		items, err := listGameSessions(ctx, tx.Query, campaign, id, nil)
 		if err != nil {
 			return err
 		}
@@ -106,7 +111,16 @@ func (a *app) gameSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	campaign := r.PathValue("id")
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		items, err := listGameSessions(r.Context(), a.store.pool.Query, campaign, "")
+		var from *time.Time
+		if value := r.URL.Query().Get("from"); value != "" {
+			start, err := parseGameSessionTime(value)
+			if err != nil {
+				writeJSON(w, 400, map[string]string{"error": "from must be RFC 3339"})
+				return
+			}
+			from = &start
+		}
+		items, err := listGameSessions(r.Context(), a.store.pool.Query, campaign, "", from)
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": "could not list game sessions"})
 			return
@@ -119,14 +133,22 @@ func (a *app) gameSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Title    string  `json:"title"`
+		Title    *string `json:"title"`
 		StartsAt string  `json:"starts_at"`
 		EndsAt   *string `json:"ends_at"`
 		Notes    string  `json:"notes"`
 	}
-	if decode(r, &in) != nil || strings.TrimSpace(in.Title) == "" {
-		writeJSON(w, 400, map[string]string{"error": "title is required"})
+	if decode(r, &in) != nil {
+		writeJSON(w, 400, map[string]string{"error": "invalid game session"})
 		return
+	}
+	var title string
+	if in.Title != nil {
+		title = strings.TrimSpace(*in.Title)
+		if title == "" {
+			writeJSON(w, 400, map[string]string{"error": "title is required"})
+			return
+		}
 	}
 	starts, err := parseGameSessionTime(in.StartsAt)
 	if err != nil {
@@ -142,7 +164,16 @@ func (a *app) gameSessions(w http.ResponseWriter, r *http.Request) {
 		}
 		ends = &t
 	}
-	session, err := a.saveGameSession(r.Context(), campaign, `INSERT INTO game_sessions(campaign_id,title,starts_at,ends_at,notes) VALUES($1,$2,$3,$4,$5) RETURNING id::text`, campaign, strings.TrimSpace(in.Title), starts, ends, in.Notes)
+	session, err := a.saveGameSession(r.Context(), campaign, `
+		INSERT INTO game_sessions(campaign_id,title,starts_at,ends_at,notes)
+		VALUES($1, COALESCE(NULLIF($2,''), 'Session ' || (
+			SELECT number
+			FROM generate_series(1, (SELECT count(*) + 1 FROM game_sessions WHERE campaign_id=$1)) AS number
+			WHERE NOT EXISTS (
+				SELECT 1 FROM game_sessions WHERE campaign_id=$1 AND title='Session ' || number
+			)
+			ORDER BY number LIMIT 1
+		)), $3, $4, $5) RETURNING id::text`, campaign, title, starts, ends, in.Notes)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && (pgErr.Code == "23514" || pgErr.Code == "22021") {

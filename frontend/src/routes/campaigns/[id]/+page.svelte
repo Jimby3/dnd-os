@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import SessionCard from '#lib/schedule/SessionCard.svelte';
+	import SessionDialog, { type SessionDialogMode } from '#lib/schedule/SessionDialog.svelte';
+	import { nextSessionTitle } from '../../../lib/schedule/rsvp';
 	import CampaignNav from '#lib/campaign/CampaignNav.svelte';
 	import Alert from '#lib/ui/Alert.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -10,6 +13,8 @@
 	import type { PageProps } from './$types';
 	let { data, form }: PageProps = $props();
 	let pending = $state(false);
+	let scheduleMode = $state<SessionDialogMode>();
+	const newTitle = $derived(nextSessionTitle(data.sessions ?? []));
 	let members = $derived(data.members as Member[]);
 	const playerName = (id: string) => members.find((member) => member.account_id === id)?.display_name ?? '';
 	let mine = $derived(
@@ -38,7 +43,18 @@
 	</div>
 	<CampaignNav campaignId={data.campaign.id} current="overview" isDM={data.isDM} />
 	<div class="content-grid">
-		<div class="column">
+		<div class="next">
+			<SessionCard
+				campaignId={data.campaign.id}
+				session={data.nextSession}
+				memberCount={members.length}
+				viewerId={data.viewerId}
+				loadError={data.scheduleError}
+				onedit={data.isDM ? () => (scheduleMode = 'edit') : undefined}
+				oncreate={data.isDM ? () => (scheduleMode = 'create') : undefined}
+			/>
+		</div>
+		<div class="column party-column">
 			<section aria-labelledby="characters-heading">
 				<div class="section-heading">
 					<h2 id="characters-heading">Characters</h2>
@@ -74,7 +90,7 @@
 			</section>
 			<MemberList {members} ownerId={data.campaign.owner_account_id} isOwner={data.isOwner} />
 		</div>
-		<div class="column">
+		<div class="column invites">
 			{#if data.isOwner}<Card
 					><h2>Invite someone</h2>
 					<p class="muted">Each link works once. Pick the role it grants.</p>
@@ -105,6 +121,15 @@
 				</Card>{/if}
 		</div>
 	</div>
+	{#if scheduleMode}
+		<SessionDialog
+			campaignId={data.campaign.id}
+			mode={scheduleMode}
+			session={scheduleMode === 'edit' ? data.nextSession : undefined}
+			defaultTitle={newTitle}
+			onclose={() => (scheduleMode = undefined)}
+		/>
+	{/if}
 {/if}
 
 <style>
@@ -128,9 +153,24 @@
 	}
 	.content-grid {
 		display: grid;
-		grid-template-columns: minmax(0, 1.4fr) minmax(17rem, 1fr);
+		grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+		grid-template-areas: 'party next' 'party invites';
+		grid-template-rows: auto 1fr;
 		gap: var(--space-5);
 		align-items: start;
+	}
+	.next {
+		grid-area: next;
+		min-inline-size: 0;
+	}
+	.party-column {
+		grid-area: party;
+	}
+	.invites {
+		grid-area: invites;
+	}
+	.invites:empty {
+		display: none;
 	}
 	.column {
 		display: grid;
@@ -171,7 +211,9 @@
 	}
 	@media (max-width: 720px) {
 		.content-grid {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas: 'next' 'party' 'invites';
+			grid-template-rows: auto;
 		}
 	}
 	.party {

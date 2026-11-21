@@ -216,12 +216,14 @@ A game session is a scheduled play date. It is not a login session. All routes n
 
 | Method and path | Who | Body | Success |
 |---|---|---|---|
-| `GET /api/campaigns/{id}/game-sessions` | member | none | 200 `{"game_sessions":[GameSession...]}` |
-| `POST /api/campaigns/{id}/game-sessions` | DM | `{title, starts_at, ends_at?, notes?}` | 201 `GameSession` |
+| `GET /api/campaigns/{id}/game-sessions` | member | Optional `from` query parameter (RFC 3339, inclusive) | 200 `{"game_sessions":[GameSession...]}` |
+| `POST /api/campaigns/{id}/game-sessions` | DM | `{title?, starts_at, ends_at?, notes?}` | 201 `GameSession` |
 | `PATCH /api/campaigns/{id}/game-sessions/{session}` | DM | any of `title, starts_at, ends_at, notes, status` | 200 `GameSession` |
 | `DELETE /api/campaigns/{id}/game-sessions/{session}` | DM | none | 204 |
 | `PUT /api/campaigns/{id}/game-sessions/{session}/rsvp` | member | `{response}` | 200 `{account_id, response}` |
 | `DELETE /api/campaigns/{id}/game-sessions/{session}/rsvp` | member | none | 204 |
+
+Omit the title to use the first available numbered title, such as `Session 3`. Each membership in `GET /api/campaigns` includes `next_session_at`. It gives the first scheduled start at or after the current time, or `null`.
 
 ```json
 {"id":"…","campaign_id":"…","title":"…","starts_at":"2026-12-01T02:00:00Z","ends_at":null,
