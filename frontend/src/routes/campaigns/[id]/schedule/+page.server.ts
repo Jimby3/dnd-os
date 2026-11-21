@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import type { GameSession } from '../../../../lib/schedule/rsvp';
 import { api } from '../../../../lib/server/api';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -27,21 +28,30 @@ export const load: PageServerLoad = async ({ params, cookies, locals }) => {
 	return {
 		campaignId: params.id,
 		accountId: locals.user?.id,
-		sessions: sessions.response.ok ? sessions.data.game_sessions : [],
+		campaign: { name: campaign.data.campaign.name as string },
+		memberCount: campaign.data.members.length as number,
+		loadedAt: Date.now(),
+		sessions: sessions.response.ok ? (sessions.data.game_sessions as GameSession[]) : [],
 		isDM,
 		error: sessions.response.ok ? null : (sessions.data.error ?? 'Could not load game sessions')
 	};
 };
 
+function pastStart(value: FormDataEntryValue | null) {
+	return typeof value === 'string' && Date.parse(value) <= Date.now();
+}
+
 export const actions: Actions = {
 	create: async ({ request, params, cookies }) => {
 		if (!uuid.test(params.id)) return fail(400, { error: 'Invalid campaign ID.' });
 		const form = await request.formData();
+		if (pastStart(form.get('starts_at'))) return fail(400, { dateError: 'Pick a date in the future.' });
+		const title = String(form.get('title') ?? '').trim();
 		const { response, data } = await api(
 			`/api/campaigns/${params.id}/game-sessions`,
 			cookies.get('session'),
 			{
-				title: form.get('title'),
+				title: title || undefined,
 				starts_at: form.get('starts_at'),
 				ends_at: form.get('ends_at') || undefined,
 				notes: form.get('notes')
@@ -53,12 +63,14 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const path = sessionPath(params.id, form);
 		if (!path) return fail(400, { error: 'Invalid game session ID.' });
-		const body: Record<string, unknown> = {
-			title: form.get('title'),
-			notes: form.get('notes'),
-			status: form.get('status')
-		};
-		if (form.get('starts_at')) body.starts_at = form.get('starts_at');
+		const body: Record<string, unknown> = {};
+		const title = String(form.get('title') ?? '').trim();
+		if (title) body.title = title;
+		if (form.has('notes')) body.notes = form.get('notes');
+		if (form.has('status')) body.status = form.get('status');
+		const starts = form.get('starts_at');
+		if (pastStart(starts)) return fail(400, { dateError: 'Pick a date in the future.' });
+		if (starts) body.starts_at = starts;
 		if (form.get('ends_at')) body.ends_at = form.get('ends_at');
 		if (form.get('clear_ends_at') === 'on') body.ends_at = null;
 		const { response, data } = await api(path, cookies.get('session'), body, undefined, 'PATCH');

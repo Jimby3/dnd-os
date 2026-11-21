@@ -298,4 +298,51 @@ func TestGameSessionAPI(t *testing.T) {
 	if err = store.pool.QueryRow(ctx, `SELECT count(*) FROM game_session_rsvps WHERE game_session_id=$1`, s1.ID).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("rsvp rows after delete=%d err=%v", n, err)
 	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	createAt := func(starts time.Time) GameSession {
+		t.Helper()
+		rec := call(a.gameSessions, tokens["dm"], http.MethodPost, fmt.Sprintf(`{"starts_at":%q}`, starts.Format(time.RFC3339)), "")
+		expect(rec, 201, "create without title")
+		var session GameSession
+		if err := json.Unmarshal(rec.Body.Bytes(), &session); err != nil {
+			t.Fatal(err)
+		}
+		return session
+	}
+	past := createAt(now.Add(-time.Hour))
+	cancelled := createAt(now.Add(time.Hour))
+	next := createAt(now.Add(2 * time.Hour))
+	if past.Title != "Session 1" || cancelled.Title != "Session 2" || next.Title != "Session 3" {
+		t.Fatalf("default titles: %q, %q, %q", past.Title, cancelled.Title, next.Title)
+	}
+	expect(call(a.gameSession, tokens["dm"], http.MethodPatch, `{"status":"cancelled"}`, cancelled.ID), 200, "cancel earlier session")
+	expect(call(a.gameSession, tokens["dm"], http.MethodPatch, `{"status":"scheduled"}`, cancelled.ID), 200, "restore earlier session")
+	expect(call(a.gameSession, tokens["dm"], http.MethodPatch, `{"status":"cancelled"}`, cancelled.ID), 200, "cancel again")
+
+	rec = call(a.campaigns, tokens["player"], http.MethodGet, "", "")
+	expect(rec, 200, "campaign list")
+	var campaigns []CampaignMembership
+	if err := json.Unmarshal(rec.Body.Bytes(), &campaigns); err != nil {
+		t.Fatal(err)
+	}
+	if len(campaigns) != 1 || campaigns[0].NextSessionAt == nil || !campaigns[0].NextSessionAt.Equal(next.StartsAt) {
+		t.Fatalf("next session=%+v, want %s", campaigns, next.StartsAt)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/?from="+next.StartsAt.Format(time.RFC3339), nil)
+	req.SetPathValue("id", campaign.ID)
+	req.Header.Set("Authorization", "Bearer "+tokens["player"])
+	rec = httptest.NewRecorder()
+	a.gameSessions(rec, req)
+	expect(rec, 200, "filter by start")
+	var filtered struct {
+		Sessions []GameSession `json:"game_sessions"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &filtered); err != nil {
+		t.Fatal(err)
+	}
+	if find(filtered.Sessions, next.ID) == nil || find(filtered.Sessions, past.ID) != nil || find(filtered.Sessions, cancelled.ID) != nil {
+		t.Fatalf("filtered sessions=%+v", filtered.Sessions)
+	}
 }

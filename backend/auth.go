@@ -223,8 +223,9 @@ func (s *Store) AcceptInviteExisting(ctx context.Context, value, accountID strin
 }
 
 type CampaignMembership struct {
-	Campaign Campaign       `json:"campaign"`
-	Role     MembershipRole `json:"role"`
+	Campaign      Campaign       `json:"campaign"`
+	Role          MembershipRole `json:"role"`
+	NextSessionAt *time.Time     `json:"next_session_at"`
 }
 type CampaignMember struct {
 	AccountID   string         `json:"account_id"`
@@ -236,7 +237,13 @@ type CampaignMember struct {
 }
 
 func (s *Store) ListMyCampaigns(ctx context.Context, accountID string) ([]CampaignMembership, error) {
-	rows, err := s.pool.Query(ctx, `SELECT c.id,c.name,c.owner_account_id,c.created_at,m.role FROM campaign_memberships m JOIN campaigns c ON c.id=m.campaign_id WHERE m.account_id=$1 ORDER BY c.name`, accountID)
+	rows, err := s.pool.Query(ctx, `
+		SELECT c.id,c.name,c.owner_account_id,c.created_at,m.role,
+		       (SELECT starts_at FROM game_sessions s
+		        WHERE s.campaign_id=c.id AND s.status='scheduled' AND s.starts_at >= now()
+		        ORDER BY s.starts_at LIMIT 1)
+		FROM campaign_memberships m JOIN campaigns c ON c.id=m.campaign_id
+		WHERE m.account_id=$1 ORDER BY c.name`, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +251,7 @@ func (s *Store) ListMyCampaigns(ctx context.Context, accountID string) ([]Campai
 	result := []CampaignMembership{}
 	for rows.Next() {
 		var item CampaignMembership
-		if err := rows.Scan(&item.Campaign.ID, &item.Campaign.Name, &item.Campaign.OwnerAccountID, &item.Campaign.CreatedAt, &item.Role); err != nil {
+		if err := rows.Scan(&item.Campaign.ID, &item.Campaign.Name, &item.Campaign.OwnerAccountID, &item.Campaign.CreatedAt, &item.Role, &item.NextSessionAt); err != nil {
 			return nil, err
 		}
 		result = append(result, item)
