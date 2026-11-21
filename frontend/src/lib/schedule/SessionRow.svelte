@@ -56,9 +56,11 @@
 		{#if session.notes}<p class="note">{session.notes}</p>{/if}
 		<p>{rsvpSummary(session.rsvps, memberCount)}</p>
 	</div>
-	<div class="rsvp">
-		<SessionCard compact {session} {campaignId} {viewerId} />
-	</div>
+	{#if !past}
+		<div class="rsvp">
+			<SessionCard compact {session} {campaignId} {viewerId} />
+		</div>
+	{/if}
 	{#if isDM}
 		<div class="actions">
 			<Menu

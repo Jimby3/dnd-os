@@ -177,6 +177,7 @@ test('DM schedules sessions and a player responds in their own time zone', async
 	const followingWeek = new Date(start.getTime() + 7 * 86400000);
 	await expect(date).toHaveValue(localFields(followingWeek).date);
 	await expect(clock).toHaveValue(localFields(start).clock);
+	await expect(dialog.getByLabel('Title')).toHaveValue('');
 	await dm.keyboard.press('Escape');
 	await expect(dialog).not.toBeVisible();
 	await expect(schedule).toBeFocused();
@@ -187,6 +188,9 @@ test('DM schedules sessions and a player responds in their own time zone', async
 	await expect(dm.getByText('Session forms')).toHaveCount(0);
 	await dm.getByText('Past sessions (1)').click();
 	await expect(dm.getByText('The bridge at dusk')).toBeVisible();
+	await expect(
+		dm.locator('li.session-row').filter({ hasText: 'The bridge at dusk' }).getByRole('radio')
+	).toHaveCount(0);
 	await axe(dm, 'main');
 	await screenshots(dm, 'schedule');
 

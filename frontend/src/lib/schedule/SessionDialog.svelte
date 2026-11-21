@@ -134,6 +134,7 @@
 	async function nextWeek() {
 		const start = new Date(`${date}T12:00`);
 		date = dateValue(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7, 12));
+		title = '';
 		saved = false;
 		await tick();
 		dateInput?.focus();
