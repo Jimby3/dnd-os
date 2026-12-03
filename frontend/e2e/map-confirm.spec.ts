@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { login } from './auth';
 import { openPanel, mapURL } from './panels';
 
 const dmEmail = `task401-${randomUUID()}@example.invalid`;
@@ -28,14 +29,6 @@ test.afterAll(() => {
 		}
 	);
 });
-
-async function login(page: Page, email: string) {
-	await page.goto('/login');
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL('**/');
-}
 
 test('map toasts wait for the server, and a measurement in a partial edge cell works', async ({
 	browser
@@ -66,7 +59,7 @@ test('map toasts wait for the server, and a measurement in a partial edge cell w
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const context = await browser.newContext();
 	const dm = await context.newPage();
-	await login(dm, dmEmail);
+	await login(dm, dmEmail, password);
 	await dm.goto(`/campaigns/${campaignId}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();
 	await openPanel(dm, 'Map');

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { login } from './auth';
 
 const id = randomUUID();
 const password = `Task369-${id}!`;
@@ -84,15 +85,6 @@ test('the app has one dark theme and no theme toggle', async ({ page }) => {
 	await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
 });
 
-async function login(page: Page, email: string) {
-	await navigate(page, '/login');
-	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/');
-}
-
 async function visit(page: Page, url: string) {
 	await navigate(page, url);
 	await page.waitForLoadState('networkidle');
@@ -121,7 +113,7 @@ test('account and campaign flows remain accessible at desktop and phone sizes', 
 	await navigate(owner, '/login');
 	await scan(owner);
 	await capture(owner, 'login');
-	await login(owner, ownerEmail);
+	await login(owner, ownerEmail, password);
 	await expect(owner.getByRole('heading', { name: 'My campaigns' })).toBeVisible();
 	await scan(owner);
 	await capture(owner, 'home');
@@ -164,7 +156,7 @@ test('account and campaign flows remain accessible at desktop and phone sizes', 
 	const otherCampaign = createOwner(otherEmail, 'Task 369 Other DM', `Other Campaign ${id.slice(0, 8)}`);
 	const otherContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 	const otherOwner = await otherContext.newPage();
-	await login(otherOwner, otherEmail);
+	await login(otherOwner, otherEmail, password);
 	await navigate(otherOwner, `/campaigns/${otherCampaign}`);
 	await otherOwner.getByRole('button', { name: 'Create invite' }).click();
 	const loginInvite = await otherOwner.getByLabel('Invite link').inputValue();
@@ -183,7 +175,7 @@ test('account and campaign flows remain accessible at desktop and phone sizes', 
 	const thirdCampaign = createOwner(thirdEmail, 'Task 369 Third DM', thirdCampaignName);
 	const thirdContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 	const thirdOwner = await thirdContext.newPage();
-	await login(thirdOwner, thirdEmail);
+	await login(thirdOwner, thirdEmail, password);
 	await navigate(thirdOwner, `/campaigns/${thirdCampaign}`);
 	await thirdOwner.getByRole('button', { name: 'Create invite' }).click();
 	const loggedInInvite = await thirdOwner.getByLabel('Invite link').inputValue();
@@ -204,7 +196,7 @@ test('account and campaign flows remain accessible at desktop and phone sizes', 
 	await expect(emptyCampaign).toBeTruthy();
 	const emptyContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 	const emptyPage = await emptyContext.newPage();
-	await login(emptyPage, emptyEmail);
+	await login(emptyPage, emptyEmail, password);
 	execFileSync(
 		'docker',
 		[

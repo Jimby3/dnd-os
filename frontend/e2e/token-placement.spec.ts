@@ -1,16 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { login } from './auth';
 import { openPanel, mapURL } from './panels';
 
 const dmEmail = `task468-${randomUUID()}@example.invalid`;
 const password = `Task468-${randomUUID()}!`;
 let campaignId = '';
-const origin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
 test.use({
-	viewport: { width: 1400, height: 860 },
-	// The app reads its origin from forwarded headers, as behind the tunnel.
-	extraHTTPHeaders: { 'x-forwarded-host': origin.host, 'x-forwarded-proto': origin.protocol.slice(0, -1) }
+	viewport: { width: 1400, height: 860 }
 });
 
 test.afterAll(() => {
@@ -91,12 +89,7 @@ test('DM drags tokens onto cells, presses add without stacking, gets numbered na
 	);
 	campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
-	await page.goto('/login');
-	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Email').fill(dmEmail);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL('**/');
+	await login(page, dmEmail, password);
 	await page.goto(`/campaigns/${campaignId}/table`);
 	await expect(page.getByText('Connected')).toBeVisible();
 	await openPanel(page, 'Map');

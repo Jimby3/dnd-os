@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { login } from './auth';
 
 // Task 365: roll from the character sheet at the table. The server builds each roll from the saved sheet.
 const email = `task365-dm-${randomUUID()}@example.invalid`;
@@ -10,11 +11,6 @@ const emails = `'${email}','${playerEmail}','${watcherEmail}'`;
 const password = 'Task365-Test-Password-1!';
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
-const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = {
-	'x-forwarded-host': testOrigin.host,
-	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
-};
 const api = process.env.DNDOS_API_URL ?? 'http://127.0.0.1:13512';
 // Set TASK365_SHOTS to a folder to save review screenshots.
 const shots = process.env.TASK365_SHOTS;
@@ -61,14 +57,6 @@ test.afterAll(() => {
 		DELETE FROM campaigns WHERE owner_account_id IN ${who};
 		DELETE FROM accounts WHERE email IN (${emails});`);
 });
-
-async function login(page: Page, address: string) {
-	await page.goto('/login');
-	await page.getByLabel('Email').fill(address);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/', { timeout: 10000 });
-}
 
 // Collects the dice events a page receives from its room.
 function diceFrames(page: Page) {
@@ -130,7 +118,7 @@ async function openHistory(page: Page) {
 }
 
 async function newContext(browser: Browser) {
-	return browser.newContext({ extraHTTPHeaders: forwardedHeaders, viewport: { width: 1400, height: 860 } });
+	return browser.newContext({ viewport: { width: 1400, height: 860 } });
 }
 
 const token = async (context: BrowserContext) =>
@@ -206,9 +194,9 @@ test('players and DMs roll from the Character panel at the table', async ({ brow
 	const dm = await dmContext.newPage();
 	const board = await playerContext.newPage();
 	const watcher = await watcherContext.newPage();
-	await login(dm, email);
-	await login(board, playerEmail);
-	await login(watcher, watcherEmail);
+	await login(dm, email, password);
+	await login(board, playerEmail, password);
+	await login(watcher, watcherEmail, password);
 	const sheetId = await createSheet(playerContext, campaignId, 'Mira');
 	await createSheet(dmContext, campaignId, 'Bandit');
 
@@ -233,13 +221,16 @@ test('players and DMs roll from the Character panel at the table', async ({ brow
 	expect(stealth.total).toBe(stealth.dice[0] + 5);
 	await expect.poll(() => dmFrames.at(-1)?.roll?.id).toBe(stealth.id);
 	expect(dmFrames.at(-1)!.roll!.sheet_details!.label).toBe('Stealth');
-	for (const page of [board, dm]) {
-		const banner = page.locator('.banner');
-		await expect(banner).toContainText('Stealth · Mira', { timeout: 20000 });
-		await expect(banner).toContainText('+3 Dexterity');
-		await expect(banner).toContainText('+2 Proficiency');
-		await expect(banner).toContainText(String(stealth.total));
-	}
+	// The banner hides after 7 s. Check both boards at once, so one wait cannot outlast the other banner.
+	await Promise.all(
+		[board, dm].map(async (page) => {
+			const banner = page.locator('.banner');
+			await expect(banner).toContainText('Stealth · Mira', { timeout: 20000 });
+			await expect(banner).toContainText('+3 Dexterity');
+			await expect(banner).toContainText('+2 Proficiency');
+			await expect(banner).toContainText(String(stealth.total));
+		})
+	);
 
 	// 2. Advantage by toggle, then by Shift-click. The toggle returns to Normal.
 	await panel(board).getByText('Advantage', { exact: true }).click();

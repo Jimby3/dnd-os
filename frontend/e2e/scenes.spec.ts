@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { test, expect, type Page } from '@playwright/test';
+import { login } from './auth';
 
 const email = `task395-${randomUUID()}@example.invalid`;
 const playerEmail = `task395-player-${randomUUID()}@example.invalid`;
@@ -9,10 +10,6 @@ const password = 'Task395-Test-Password-1!';
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
 const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = {
-	'x-forwarded-host': testOrigin.host,
-	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
-};
 const wsBase =
 	testOrigin.protocol === 'https:'
 		? `wss://${testOrigin.host}/ws`
@@ -117,18 +114,13 @@ test('scenes keep their own tokens, and the DM uploads and aligns a map', async 
 	campaignId = created.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 
-	const dm = await (await browser.newContext({ extraHTTPHeaders: forwardedHeaders })).newPage();
-	await dm.goto('/login');
-	await dm.waitForLoadState('networkidle');
-	await dm.getByLabel('Email').fill(email);
-	await dm.getByLabel('Password', { exact: true }).fill(password);
-	await dm.getByRole('button', { name: 'Log in' }).click();
-	await dm.waitForURL((url) => url.pathname === '/', { timeout: 10000 });
+	const dm = await (await browser.newContext()).newPage();
+	await login(dm, email, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
 	const invite = await dm.getByLabel('Invite link').inputValue();
-	const player = await (await browser.newContext({ extraHTTPHeaders: forwardedHeaders })).newPage();
+	const player = await (await browser.newContext()).newPage();
 	await player.goto(invite);
 	await player.waitForLoadState('networkidle');
 	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { login } from './auth';
 import { openSide } from './panels';
 
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
@@ -47,14 +48,6 @@ function createOwner(email: string, campaignName: string) {
 function accountID(email: string) {
 	return sql(`SELECT id FROM accounts WHERE email='${email}';`).trim();
 }
-async function login(page: Page, email: string) {
-	await page.goto('/login', { waitUntil: 'networkidle' }); // hydrate before filling (task 399)
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/');
-}
-
 test('group and private chat reaches only participants and persists', async ({ browser }) => {
 	test.skip(!process.env.DNDOS_COMPOSE_PROJECT, 'set a disposable DNDOS_COMPOSE_PROJECT');
 	const campaign = createOwner(emails.dm, `Task 317 ${suffix.slice(0, 8)}`);
@@ -66,18 +59,9 @@ test('group and private chat reaches only participants and persists', async ({ b
 	sql(
 		`INSERT INTO campaign_memberships(campaign_id,account_id,role) VALUES ('${campaign}','${accounts.a}','player'),('${campaign}','${accounts.b}','player'),('${campaign}','${accounts.c}','player');`
 	);
-	const contexts = await Promise.all(
-		names.map(() =>
-			browser.newContext({
-				extraHTTPHeaders: {
-					'x-forwarded-proto': appURL.protocol.slice(0, -1),
-					'x-forwarded-host': appURL.host
-				}
-			})
-		)
-	);
+	const contexts = await Promise.all(names.map(() => browser.newContext()));
 	const pages = await Promise.all(contexts.map((context) => context.newPage()));
-	for (let i = 0; i < names.length; i++) await login(pages[i], emails[names[i]]);
+	for (let i = 0; i < names.length; i++) await login(pages[i], emails[names[i]], password);
 	for (const page of pages) {
 		await page.goto(`/campaigns/${campaign}/table`);
 		await expect(page.getByText('Connected')).toBeVisible();

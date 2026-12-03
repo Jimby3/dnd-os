@@ -1,17 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { login } from './auth';
 import { openPanel, uploadFile, uploadProp } from './panels';
 
 const email = `task366-${randomUUID()}@example.invalid`;
 const playerEmail = `task366-player-${randomUUID()}@example.invalid`;
 const password = 'Task366-Test-Password-1!';
 const assetName = `Task 366 token ${randomUUID()}`;
-const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = {
-	'x-forwarded-host': testOrigin.host,
-	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
-};
 let campaignId = '';
 
 test.afterAll(() => {
@@ -34,16 +30,6 @@ test.afterAll(() => {
 		}
 	);
 });
-
-async function login(page: Page, address: string) {
-	await page.goto('/login');
-	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Email').fill(address);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await expect(page.getByRole('alert')).toHaveCount(0);
-	await page.waitForURL((url) => url.pathname === '/');
-}
 
 test('asset upload, search, favorite, placement, sync, and retained image', async ({ browser }) => {
 	test.setTimeout(240000);
@@ -70,13 +56,13 @@ test('asset upload, search, favorite, placement, sync, and retained image', asyn
 	);
 	campaignId = result.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
-	const context = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
+	const context = await browser.newContext();
 	const dm = await context.newPage();
-	await login(dm, email);
+	await login(dm, email, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
-	const playerContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
+	const playerContext = await browser.newContext();
 	const player = await playerContext.newPage();
 	await player.goto(await dm.getByLabel('Invite link').inputValue());
 	await player.waitForLoadState('networkidle');

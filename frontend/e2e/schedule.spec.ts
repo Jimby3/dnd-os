@@ -123,8 +123,7 @@ test('DM schedules sessions and a player responds in their own time zone', async
 	const context = async (timezoneId: string, token: string) => {
 		const ctx = await browser.newContext({
 			timezoneId,
-			viewport: { width: 1400, height: 860 },
-			extraHTTPHeaders: { 'x-forwarded-host': origin.host, 'x-forwarded-proto': origin.protocol.slice(0, -1) }
+			viewport: { width: 1400, height: 860 }
 		});
 		await ctx.addCookies([
 			{ name: 'session', value: token, url: origin.origin, httpOnly: true, sameSite: 'Lax' }

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { login } from './auth';
 import { openPanel } from './panels';
 
 // Task 382: a .dd2vtt upload brings its walls, and walls fog each room for players.
@@ -40,13 +41,6 @@ function createOwner(email: string) {
 		`${password}\n`
 	);
 	return output.match(/campaign .+ \(([0-9a-f-]{36})\)/)![1];
-}
-async function login(page: Page, email: string) {
-	await page.goto('/login', { waitUntil: 'networkidle' });
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/');
 }
 // Opens a socket as the page's account, sends the messages after the snapshot, then returns the next snapshot.
 function socket(page: Page, campaign: string, messages: unknown[]) {
@@ -90,15 +84,11 @@ test('a .dd2vtt map loads its walls and a player sees only their own room', asyn
 	sql(
 		`INSERT INTO campaign_memberships(campaign_id,account_id,role) VALUES ('${campaign}','${player}','player');`
 	);
-	const headers = { 'x-forwarded-proto': appURL.protocol.slice(0, -1), 'x-forwarded-host': appURL.host };
-	const [dmContext, playerContext] = await Promise.all([
-		browser.newContext({ extraHTTPHeaders: headers }),
-		browser.newContext({ extraHTTPHeaders: headers })
-	]);
+	const [dmContext, playerContext] = await Promise.all([browser.newContext(), browser.newContext()]);
 	const dm = await dmContext.newPage();
 	const pl = await playerContext.newPage();
-	await login(dm, dmEmail);
-	await login(pl, playerEmail);
+	await login(dm, dmEmail, password);
+	await login(pl, playerEmail, password);
 	await dm.goto(`/campaigns/${campaign}/table`);
 	await pl.goto(`/campaigns/${campaign}/table`);
 	await expect(dm.getByText('Connected')).toBeVisible();

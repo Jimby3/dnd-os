@@ -62,10 +62,18 @@ const configPath = join(configDir, 'compose.json');
 writeFileSync(configPath, composeConfig, { mode: 0o600 });
 process.env.COMPOSE_FILE = configPath;
 
+// Kit 3 adapter-node assumes https without x-forwarded-proto, and then the CSRF check rejects
+// http form posts with 403. Send the headers the tunnel sends in prod. Contexts inherit `use`.
+const testOrigin = new URL(baseURL);
+const forwardedHeaders = {
+	'x-forwarded-host': testOrigin.host,
+	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
+};
+
 export default defineConfig({
 	testDir: './e2e',
 	timeout: 60000,
-	use: { baseURL, headless: true },
+	use: { baseURL, headless: true, extraHTTPHeaders: forwardedHeaders },
 	workers: 1,
 	outputDir: 'test-results'
 });

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { login } from './auth';
 import { openPanel, openSide, mapURL } from './panels';
 
 const dmEmail = `task393-${randomUUID()}@example.invalid`;
@@ -29,15 +30,6 @@ test.afterAll(() => {
 		}
 	);
 });
-
-async function login(page: Page, email: string) {
-	await page.goto('/login');
-	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL('**/');
-}
 
 async function moveToMap(page: Page, x: number, y: number) {
 	const canvas = page.locator('canvas:not(.dice-canvas)');
@@ -76,7 +68,7 @@ test('tool bar splits DM and player tools, keys switch tools, and undo restores 
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext();
 	const dm = await dmContext.newPage();
-	await login(dm, dmEmail);
+	await login(dm, dmEmail, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();

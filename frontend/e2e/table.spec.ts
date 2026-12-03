@@ -2,16 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { login } from './auth';
 import { openPanel, openSide, mapURL } from './panels';
 
 const email = `task302-${randomUUID()}@example.invalid`;
 const playerEmail = `player-${randomUUID()}@example.invalid`;
 const password = `Task302-${randomUUID()}!`;
-const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = {
-	'x-forwarded-host': testOrigin.host,
-	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
-};
 let campaignId = '';
 
 async function navigate(page: Page, url: string) {
@@ -46,17 +42,6 @@ test.afterAll(() => {
 		}
 	);
 });
-async function login(page: Page, address: string) {
-	await navigate(page, '/login');
-	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByLabel('Email').fill(address);
-	await expect(page.getByLabel('Email')).toHaveValue(address);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await expect(page.getByRole('alert')).toHaveCount(0);
-	await page.waitForURL('**/', { timeout: 10000 });
-}
-
 test('DM and player share map and token changes, including hidden tokens', async ({ browser }) => {
 	test.setTimeout(540000);
 	const project = process.env.DNDOS_COMPOSE_PROJECT!;
@@ -82,10 +67,10 @@ test('DM and player share map and token changes, including hidden tokens', async
 	);
 	campaignId = output.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
-	const dmContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
+	const dmContext = await browser.newContext();
 	const dm = await dmContext.newPage();
 	dm.setDefaultTimeout(10000);
-	await login(dm, email);
+	await login(dm, email, password);
 	await navigate(dm, `/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
@@ -93,7 +78,7 @@ test('DM and player share map and token changes, including hidden tokens', async
 	await expect(inviteField).toBeVisible();
 	const invite = await inviteField.inputValue();
 	expect(invite).toBeTruthy();
-	const playerContext: BrowserContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
+	const playerContext: BrowserContext = await browser.newContext();
 	const player = await playerContext.newPage();
 	player.setDefaultTimeout(10000);
 	await navigate(player, invite!);

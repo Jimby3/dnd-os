@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { login } from './auth';
 import { openSide } from './panels';
 
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
@@ -14,11 +15,6 @@ const suffix = randomUUID();
 const dmEmail = `task362-dm-${suffix}@example.invalid`;
 const playerEmail = `task362-a-${suffix}@example.invalid`;
 let campaign = '';
-
-// The app trusts the forwarded origin (see chat.spec.ts).
-test.use({
-	extraHTTPHeaders: { 'x-forwarded-proto': appURL.protocol.slice(0, -1), 'x-forwarded-host': appURL.host }
-});
 
 function docker(args: string[], input?: string) {
 	return execFileSync('docker', ['compose', '-p', project, ...args], { input, encoding: 'utf8' });
@@ -48,13 +44,6 @@ function createOwner(email: string, campaignName: string) {
 	);
 	return output.match(/campaign .+ \(([0-9a-f-]{36})\)/)![1];
 }
-async function login(page: Page, email: string) {
-	await page.goto('/login', { waitUntil: 'networkidle' }); // hydrate before filling (task 399)
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/');
-}
 const saved = (page: Page) => page.getByRole('status').getByText('Saved');
 const row = (page: Page) => page.locator('summary', { hasText: playerEmail });
 const choice = (page: Page, tool: string, label: string) =>
@@ -73,13 +62,12 @@ test.beforeAll(() => {
 });
 
 test('DM changes defaults and exceptions, and the table enforces them', async ({ browser }) => {
-	const headers = { 'x-forwarded-proto': appURL.protocol.slice(0, -1), 'x-forwarded-host': appURL.host };
-	const dmContext = await browser.newContext({ extraHTTPHeaders: headers });
-	const playerContext = await browser.newContext({ extraHTTPHeaders: headers });
+	const dmContext = await browser.newContext();
+	const playerContext = await browser.newContext();
 	const dm = await dmContext.newPage();
 	const player = await playerContext.newPage();
-	await login(dm, dmEmail);
-	await login(player, playerEmail);
+	await login(dm, dmEmail, password);
+	await login(player, playerEmail, password);
 
 	await dm.goto(`/campaigns/${campaign}/settings`);
 	await expect(row(dm)).toContainText('Follows defaults');
@@ -139,7 +127,7 @@ test('DM changes defaults and exceptions, and the table enforces them', async ({
 });
 
 test('a player cannot open Settings and sees no Settings tab', async ({ page }) => {
-	await login(page, playerEmail);
+	await login(page, playerEmail, password);
 	await page.goto(`/campaigns/${campaign}`);
 	await expect(page.getByRole('link', { name: 'Overview' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
@@ -150,7 +138,7 @@ test('a player cannot open Settings and sees no Settings tab', async ({ page }) 
 });
 
 test('a second change stays pending until its own save finishes', async ({ page }) => {
-	await login(page, dmEmail);
+	await login(page, dmEmail, password);
 	await page.goto(`/campaigns/${campaign}/settings`);
 	const rollBefore = await page.getByRole('switch', { name: 'Roll dice' }).getAttribute('aria-checked');
 	const chatBefore = await page.getByRole('switch', { name: 'Group chat' }).getAttribute('aria-checked');
@@ -187,7 +175,7 @@ test('a second change stays pending until its own save finishes', async ({ page 
 });
 
 test('a failed save keeps the error and Retry saves every pending change', async ({ page }) => {
-	await login(page, dmEmail);
+	await login(page, dmEmail, password);
 	await page.goto(`/campaigns/${campaign}/settings`);
 	const rollBefore = await page.getByRole('switch', { name: 'Roll dice' }).getAttribute('aria-checked');
 	const chatBefore = await page.getByRole('switch', { name: 'Group chat' }).getAttribute('aria-checked');
@@ -225,7 +213,7 @@ test('a failed save keeps the error and Retry saves every pending change', async
 });
 
 test('Settings has no serious accessibility violations with a row expanded', async ({ page }, testInfo) => {
-	await login(page, dmEmail);
+	await login(page, dmEmail, password);
 	await page.goto(`/campaigns/${campaign}/settings`);
 	await row(page).click();
 	await expect(choice(page, 'Roll dice', 'Allow')).toBeVisible();
