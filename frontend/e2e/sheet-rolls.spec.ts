@@ -118,7 +118,8 @@ async function openHistory(page: Page) {
 }
 
 async function newContext(browser: Browser) {
-	return browser.newContext({ viewport: { width: 1400, height: 860 } });
+	// Reduced motion shows the banner when the roll arrives, not after the dice replay. The roller still runs physics.
+	return browser.newContext({ viewport: { width: 1400, height: 860 }, reducedMotion: 'reduce' });
 }
 
 const token = async (context: BrowserContext) =>
@@ -211,7 +212,7 @@ test('players and DMs roll from the Character panel at the table', async ({ brow
 
 	// 1. One real physics roll from the panel. Both boards get the same labelled roll and banner.
 	await board.keyboard.press('s');
-	await expect(panel(board).locator('.who .name')).toHaveText('Mira');
+	await expect(panel(board).getByText('Mira', { exact: true })).toBeVisible();
 	await expect(panel(board)).toContainText('Lv 1 Rogue');
 	await expect(panel(board)).toContainText('HP 10 / 20');
 	await expect(panel(board)).toContainText('Sleight of Hand');
@@ -320,7 +321,7 @@ test('players and DMs roll from the Character panel at the table', async ({ brow
 	await board.reload();
 	await expect(board.getByText('Connected')).toBeAttached();
 	await board.locator('#bar-character').click();
-	await expect(panel(board).locator('.who .name')).toHaveText('Mira');
+	await expect(panel(board).getByText('Mira', { exact: true })).toBeVisible();
 	expect(await board.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 	await board.locator('#bar-character').click();
 	await expect(panel(board)).toHaveCount(0);
@@ -337,7 +338,7 @@ test('players and DMs roll from the Character panel at the table', async ({ brow
 			await expect(board.getByText('Connected')).toBeAttached();
 			await expect(board.locator('.banner')).toBeHidden({ timeout: 15000 });
 			await board.locator(size === 'phone' ? '#bar-character' : '#open-character').click();
-			await expect(panel(board).locator('.who .name')).toHaveText('Mira');
+			await expect(panel(board).getByText('Mira', { exact: true })).toBeVisible();
 			for (const name of ['Checks', 'Actions', 'Health'] as const) {
 				await view(board, name);
 				await board.screenshot({

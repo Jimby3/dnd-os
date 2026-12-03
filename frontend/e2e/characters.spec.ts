@@ -165,6 +165,7 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 	// A second tab saves first. The first tab sees the conflict and loads the latest version.
 	const second = await playerContext.newPage();
 	await second.goto(sheetURL);
+	await second.waitForLoadState('networkidle');
 	await second.getByRole('textbox', { name: 'Character name' }).fill('Second Tab Hero');
 	await saved(second);
 	await name.fill('First Tab Hero');

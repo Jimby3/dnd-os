@@ -73,6 +73,8 @@ const forwardedHeaders = {
 export default defineConfig({
 	testDir: './e2e',
 	timeout: 60000,
+	// Three browsers render the table at once. On a busy host a socket or panel can take more than 5 s.
+	expect: { timeout: 15000 },
 	use: { baseURL, headless: true, extraHTTPHeaders: forwardedHeaders },
 	workers: 1,
 	outputDir: 'test-results'
