@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './test';
+import { login } from './auth';
 
-const appURL = new URL(process.env.DNDOS_BASE_URL ?? 'http://127.0.0.1:3310');
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const password = 'Task373-test-password';
 const suffix = randomUUID();
@@ -42,18 +42,7 @@ function createOwner(email: string, campaign: string, name: string) {
 	return id!;
 }
 const accountID = (email: string) => sql(`SELECT id FROM accounts WHERE email='${email}';`).trim();
-async function login(page: Page, email: string) {
-	await page.goto('/login', { waitUntil: 'networkidle' }); // hydrate before filling (task 399)
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/');
-}
-// The login form action checks the origin. Send the forwarded headers the proxy sends.
-const newContext = (browser: Browser) =>
-	browser.newContext({
-		extraHTTPHeaders: { 'x-forwarded-proto': appURL.protocol.slice(0, -1), 'x-forwarded-host': appURL.host }
-	});
+const newContext = (browser: Browser) => browser.newContext();
 async function axe(page: Page, include: string) {
 	const result = await new AxeBuilder({ page }).include(include).analyze();
 	expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
@@ -79,9 +68,9 @@ test('owner changes a role and removes a member while they are at the table', as
 		newContext(browser)
 	]);
 	const [owner, p, s] = await Promise.all([ownerCtx.newPage(), playerCtx.newPage(), secondCtx.newPage()]);
-	await login(owner, ownerEmail);
-	await login(p, playerEmail);
-	await login(s, secondEmail);
+	await login(owner, ownerEmail, password);
+	await login(p, playerEmail, password);
+	await login(s, secondEmail, password);
 
 	// Non-owner: no menus and no account ids. The email rule is in the Go test (display name equals email here).
 	await s.goto(`/campaigns/${campaign}`);

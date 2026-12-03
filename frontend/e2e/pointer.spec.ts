@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
+import { login } from './auth';
 import { openPanel, mapURL } from './panels';
 
 const dmEmail = `task322-${randomUUID()}@example.invalid`;
@@ -28,15 +29,6 @@ test.afterAll(() => {
 		}
 	);
 });
-
-async function login(page: Page, email: string) {
-	await page.goto('/login');
-	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL('**/');
-}
 
 // The page point of a map point, in the fitted view.
 async function mapPoint(page: Page, x: number, y: number): Promise<[number, number]> {
@@ -83,7 +75,7 @@ test('DM and player share live pointers and permissions can disable player point
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext();
 	const dm = await dmContext.newPage();
-	await login(dm, dmEmail);
+	await login(dm, dmEmail, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
@@ -118,10 +110,14 @@ test('DM and player share live pointers and permissions can disable player point
 	// A long-press on the empty map pings for everyone.
 	await moveToMap(player, 300, 300);
 	await player.mouse.down();
-	await player.waitForTimeout(700);
-	await player.mouse.up();
-	await expect(dm.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map');
-	await expect(player.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map');
+	try {
+		await Promise.all([
+			expect(dm.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map'),
+			expect(player.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map')
+		]);
+	} finally {
+		await player.mouse.up();
+	}
 	// A DM Shift+double-click pans each player view and tells the player.
 	await player.mouse.move(1, 1);
 	await player.waitForTimeout(2500);

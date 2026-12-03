@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
+import { login } from './auth';
 import { openPanel, mapURL } from './panels';
 
 const dmEmail = `task316-${randomUUID()}@example.invalid`;
@@ -28,14 +29,6 @@ test.afterAll(() => {
 		}
 	);
 });
-
-async function login(page: Page, email: string) {
-	await page.goto('/login');
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL('**/');
-}
 
 // Map point to page point for the 1400x900 test map after Fit.
 async function mapPoint(page: Page) {
@@ -130,7 +123,7 @@ test('DM and player share line and range measurements with map scale and permiss
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext();
 	const dm = await dmContext.newPage();
-	await login(dm, dmEmail);
+	await login(dm, dmEmail, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 
 const email = `task357-${randomUUID()}@example.invalid`;
 const playerEmail = `task357-player-${randomUUID()}@example.invalid`;
@@ -13,11 +13,6 @@ const secondObjective = `Open the vault ${randomUUID()}`;
 const discardedObjective = `Burn the map ${randomUUID()}`;
 const baseURL = process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com';
 const apiBaseURL = process.env.DNDOS_API_BASE_URL ?? 'http://127.0.0.1:3111';
-const testOrigin = new URL(baseURL);
-const forwardedHeaders = {
-	'x-forwarded-host': testOrigin.host,
-	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
-};
 let campaignId = '';
 
 test.afterAll(() => {
@@ -93,7 +88,7 @@ test('DM and player use the quest board without page reloads', async ({ browser 
 	campaignId = owner.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 
-	const dmContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
+	const dmContext = await browser.newContext();
 	const dm = await dmContext.newPage();
 	const dmToken = await login(dm, email);
 	await dm.goto(`/campaigns/${campaignId}/quests`);
@@ -120,7 +115,7 @@ test('DM and player use the quest board without page reloads', async ({ browser 
 	});
 	expect(playerResponse.ok).toBe(true);
 	const { token: playerToken } = (await playerResponse.json()) as { token: string };
-	const playerContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
+	const playerContext = await browser.newContext();
 	const player = await playerContext.newPage();
 	await playerContext.addCookies([
 		{ name: 'session', value: playerToken, url: baseURL, httpOnly: true, sameSite: 'Lax' }

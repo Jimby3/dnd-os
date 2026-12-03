@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
+import { login } from './auth';
 import { openPanel, mapURL } from './panels';
 
 const suffix = randomUUID();
@@ -8,11 +9,6 @@ const dmEmail = `task367-dm-${suffix}@example.invalid`;
 const firstEmail = `task367-player1-${suffix}@example.invalid`;
 const secondEmail = `task367-player2-${suffix}@example.invalid`;
 const password = `Task367-${randomUUID()}!`;
-const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = {
-	'x-forwarded-host': testOrigin.host,
-	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
-};
 let campaignId = '';
 
 test.afterAll(() => {
@@ -35,15 +31,6 @@ test.afterAll(() => {
 		}
 	);
 });
-
-async function login(page: Page, email: string) {
-	await page.goto('/login');
-	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL('**/');
-}
 
 async function joinPlayer(page: Page, invite: string, email: string, name: string) {
 	await page.goto(invite);
@@ -82,8 +69,7 @@ test('DM assigns token vision to one player and server filters the other player'
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext();
 	const dm = await dmContext.newPage();
-	await dm.setExtraHTTPHeaders(forwardedHeaders);
-	await login(dm, dmEmail);
+	await login(dm, dmEmail, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	const inviteFor = async () => {
 		await dm.getByLabel('Invite role').selectOption('player');
@@ -93,11 +79,9 @@ test('DM assigns token vision to one player and server filters the other player'
 		return invite;
 	};
 	const first = await browser.newPage();
-	await first.setExtraHTTPHeaders(forwardedHeaders);
 	await joinPlayer(first, await inviteFor(), firstEmail, 'Task 367 Player One');
 	await dm.goto(`/campaigns/${campaignId}`);
 	const second = await browser.newPage();
-	await second.setExtraHTTPHeaders(forwardedHeaders);
 	await joinPlayer(second, await inviteFor(), secondEmail, 'Task 367 Player Two');
 	await Promise.all([
 		dm.goto(`/campaigns/${campaignId}/table`),

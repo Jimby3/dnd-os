@@ -1,14 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
+import { login } from './auth';
 import { mapURL, openPanel, uploadProp } from './panels';
 
 const suffix = randomUUID();
 const dmEmail = `task314-dm-${suffix}@example.invalid`;
 const playerEmail = `task314-player-${suffix}@example.invalid`;
 const password = `Task314-${randomUUID()}!`;
-const origin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const headers = { 'x-forwarded-host': origin.host, 'x-forwarded-proto': origin.protocol.slice(0, -1) };
 const shots = process.env.DNDOS_SHOTS;
 let campaignId = '';
 
@@ -70,20 +69,13 @@ test('DM finds a prop, drags it to a cell, the player sees it, and Delete remove
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 
 	const dm = await (await browser.newContext({ viewport: { width: 1400, height: 860 } })).newPage();
-	await dm.setExtraHTTPHeaders(headers);
-	await dm.goto('/login');
-	await dm.waitForLoadState('networkidle');
-	await dm.getByLabel('Email').fill(dmEmail);
-	await dm.getByLabel('Password', { exact: true }).fill(password);
-	await dm.getByRole('button', { name: 'Log in' }).click();
-	await dm.waitForURL('**/');
+	await login(dm, dmEmail, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
 	const invite = await dm.getByLabel('Invite link').inputValue();
 
 	const player = await browser.newPage();
-	await player.setExtraHTTPHeaders(headers);
 	await player.goto(invite);
 	await player.waitForLoadState('networkidle');
 	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);

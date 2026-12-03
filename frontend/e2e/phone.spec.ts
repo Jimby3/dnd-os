@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from './test';
+import { login } from './auth';
 import { openPanel, mapURL } from './panels';
 
 // Task 471: the phone bottom bar opens one sheet at a time.
@@ -10,11 +11,6 @@ const playerEmail = `task471-player-${randomUUID()}@example.invalid`;
 const password = 'Task471-Test-Password-1!';
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
-const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = {
-	'x-forwarded-host': testOrigin.host,
-	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
-};
 const viewports = [
 	{ width: 360, height: 780 },
 	{ width: 390, height: 800 },
@@ -45,14 +41,6 @@ test.afterAll(() => {
 	);
 });
 
-async function login(page: Page, address: string) {
-	await page.goto('/login');
-	await page.getByLabel('Email').fill(address);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/', { timeout: 10000 });
-}
-
 // The map point of a token, read from the screen-reader token list.
 async function at(page: Page, name: string) {
 	const text = await page
@@ -77,13 +65,12 @@ async function screen(page: Page, p: { x: number; y: number }) {
 // One page per role at a phone size, with touch input.
 async function phonePage(browser: Browser, address: string, viewport: { width: number; height: number }) {
 	const context = await browser.newContext({
-		extraHTTPHeaders: forwardedHeaders,
 		viewport,
 		hasTouch: true,
 		isMobile: true
 	});
 	const page = await context.newPage();
-	await login(page, address);
+	await login(page, address, password);
 	await page.goto(`/campaigns/${campaignId}/table`);
 	await expect(page.getByText('Connected')).toBeVisible();
 	await expect(page.getByText('Map rendered')).toBeAttached({ timeout: 20000 });
@@ -141,16 +128,15 @@ test('DM sets up a map, a revealed board, and a token the player owns', async ({
 	campaignId = result.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext({
-		extraHTTPHeaders: forwardedHeaders,
 		viewport: { width: 1400, height: 860 }
 	});
 	const dm = await dmContext.newPage();
-	await login(dm, email);
+	await login(dm, email, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
 	const invite = await dm.getByLabel('Invite link').inputValue();
-	const playerContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders });
+	const playerContext = await browser.newContext();
 	const player = await playerContext.newPage();
 	await player.goto(invite);
 	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);

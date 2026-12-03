@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
+import { login } from './auth';
 import { openPanel, mapURL } from './panels';
 
 const email = `task359-${randomUUID()}@example.invalid`;
@@ -8,11 +9,6 @@ const playerEmail = `task359-player-${randomUUID()}@example.invalid`;
 const password = 'Task359-Test-Password-1!';
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
-const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = {
-	'x-forwarded-host': testOrigin.host,
-	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
-};
 // Set TASK359_SHOTS to a folder to save review screenshots.
 const shots = process.env.TASK359_SHOTS;
 
@@ -36,14 +32,6 @@ test.afterAll(() => {
 		}
 	);
 });
-
-async function login(page: Page, address: string) {
-	await page.goto('/login');
-	await page.getByLabel('Email').fill(address);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/', { timeout: 10000 });
-}
 
 // Screen point of a map point while the 1400x900 map is fitted to the canvas.
 async function screen(page: Page, x: number, y: number) {
@@ -99,17 +87,15 @@ test('DM and player draw, erase, write, move, delete, and clear drawings', async
 	const campaignId = result.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const dmContext = await browser.newContext({
-		extraHTTPHeaders: forwardedHeaders,
 		viewport: { width: 1400, height: 860 }
 	});
 	const dm = await dmContext.newPage();
-	await login(dm, email);
+	await login(dm, email, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
 	const invite = await dm.getByLabel('Invite link').inputValue();
 	const playerContext = await browser.newContext({
-		extraHTTPHeaders: forwardedHeaders,
 		viewport: { width: 1400, height: 860 }
 	});
 	const player = await playerContext.newPage();

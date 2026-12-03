@@ -62,10 +62,20 @@ const configPath = join(configDir, 'compose.json');
 writeFileSync(configPath, composeConfig, { mode: 0o600 });
 process.env.COMPOSE_FILE = configPath;
 
+// Kit 3 adapter-node assumes HTTPS without the forwarded protocol. Its CSRF check rejects HTTP form posts.
+// Send the tunnel headers in `use` so every context inherits them.
+const testOrigin = new URL(baseURL);
+const forwardedHeaders = {
+	'x-forwarded-host': testOrigin.host,
+	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
+};
+
 export default defineConfig({
 	testDir: './e2e',
 	timeout: 60000,
-	use: { baseURL, headless: true },
+	// Three browsers render the table at once. On a busy host a socket or panel can take more than 5 s.
+	expect: { timeout: 15000 },
+	use: { baseURL, headless: true, extraHTTPHeaders: forwardedHeaders },
 	workers: 1,
 	outputDir: 'test-results'
 });

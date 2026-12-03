@@ -2,11 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
+import { login } from './auth';
 
-const backend = process.env.DNDOS_TASK310_BACKEND;
-const db = process.env.DNDOS_TASK310_DB;
-const api = process.env.DNDOS_TASK310_API;
+const project = process.env.DNDOS_COMPOSE_PROJECT!;
+const backend = `${project}-backend-1`;
+const db = `${project}-db-1`;
+const api = process.env.DNDOS_API_URL!;
 const password = 'Task310-test-password';
 const suffix = randomUUID();
 const dmEmail = `task310-dm-${suffix}@example.invalid`;
@@ -18,7 +20,7 @@ function createOwner(email: string, campaign: string) {
 		[
 			'exec',
 			'-i',
-			backend!,
+			backend,
 			'/backend',
 			'create-owner',
 			'--email',
@@ -32,24 +34,14 @@ function createOwner(email: string, campaign: string) {
 	);
 	return output.match(/\(([0-9a-f-]{36})\)\s*$/m)![1];
 }
-async function login(page: Page, email: string) {
-	await page.goto('/login');
-	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/');
-}
-
 test('player and DM exercise sheet actions', async ({ browser }) => {
-	test.skip(!backend || !db, 'set disposable backend and database containers');
 	const campaign = createOwner(dmEmail, 'Task 310 campaign');
 	createOwner(playerEmail, 'Player seed campaign');
 	const playerID = execFileSync(
 		'docker',
 		[
 			'exec',
-			db!,
+			db,
 			'psql',
 			'-U',
 			'dndos',
@@ -62,7 +54,7 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 	).trim();
 	execFileSync('docker', [
 		'exec',
-		db!,
+		db,
 		'psql',
 		'-U',
 		'dndos',
@@ -75,7 +67,7 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 	const otherEmail = `task310-other-${suffix}@example.invalid`;
 	createOwner(otherEmail, 'Other seed campaign');
 	const sql = (query: string) =>
-		execFileSync('docker', ['exec', db!, 'psql', '-U', 'dndos', '-d', 'dndos', '-Atc', query], {
+		execFileSync('docker', ['exec', db, 'psql', '-U', 'dndos', '-d', 'dndos', '-Atc', query], {
 			encoding: 'utf8'
 		}).trim();
 	sql(
@@ -88,9 +80,9 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 	const player = await playerContext.newPage();
 	const dm = await dmContext.newPage();
 	const other = await otherContext.newPage();
-	await login(player, playerEmail);
-	await login(dm, dmEmail);
-	await login(other, otherEmail);
+	await login(player, playerEmail, password);
+	await login(dm, dmEmail, password);
+	await login(other, otherEmail, password);
 	const saved = (page: Page) => expect(page.getByText('Saved', { exact: true })).toBeVisible();
 	const skill = (page: Page, name: string) =>
 		page.getByRole('listitem').filter({ has: page.getByRole('button', { name: new RegExp(`^${name}, `) }) });
@@ -173,6 +165,7 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 	// A second tab saves first. The first tab sees the conflict and loads the latest version.
 	const second = await playerContext.newPage();
 	await second.goto(sheetURL);
+	await second.waitForLoadState('networkidle');
 	await second.getByRole('textbox', { name: 'Character name' }).fill('Second Tab Hero');
 	await saved(second);
 	await name.fill('First Tab Hero');
@@ -238,12 +231,11 @@ test('player and DM exercise sheet actions', async ({ browser }) => {
 });
 
 test('a sheet saved with the old JSON fields loads and saves unchanged', async ({ browser }) => {
-	test.skip(!backend || !db || !api, 'set disposable backend, database, and API URL');
 	const email = `task353-legacy-${suffix}@example.invalid`;
 	createOwner(email, 'Legacy campaign');
 	const context = await browser.newContext();
 	const page = await context.newPage();
-	await login(page, email);
+	await login(page, email, password);
 	const token = (await context.cookies()).find((cookie) => cookie.name === 'session')!.value;
 	const headers = { Authorization: `Bearer ${token}` };
 	// The shape the task 310 form posted after it parsed its JSON textareas.

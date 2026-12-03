@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
+import { login } from './auth';
 
 const id = randomUUID();
 const password = `Task470-${id}!`;
@@ -51,16 +52,6 @@ function createOwner(email: string, campaign: string) {
 	);
 }
 
-async function login(page: Page, email: string) {
-	await page.goto('/login');
-	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Email').fill(email);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/');
-	await page.waitForLoadState('networkidle');
-}
-
 async function shot(page: Page, name: string) {
 	if (!shots) return;
 	await page.screenshot({ path: `${shots}/${name}-desktop.png`, fullPage: true });
@@ -87,7 +78,8 @@ test('an account with no campaigns creates one and lands on it as DM', async ({ 
 	psql(
 		`DELETE FROM campaigns WHERE owner_account_id=(SELECT id FROM accounts WHERE email='${emptyEmail}');\n`
 	);
-	await login(page, emptyEmail);
+	await login(page, emptyEmail, password);
+	await page.waitForLoadState('networkidle');
 	await expect(page.getByRole('heading', { name: 'No campaigns yet' })).toBeVisible();
 	await expect(page.getByLabel('Invite link')).toBeVisible();
 	await scan(page);
@@ -120,7 +112,8 @@ test('the 11th campaign is refused with a clear message', async ({ page }) => {
 	psql(
 		`INSERT INTO campaigns(name,owner_account_id) SELECT 'Full '||g, id FROM accounts, generate_series(2,10) g WHERE email='${fullEmail}';\nINSERT INTO campaign_memberships(campaign_id,account_id,role) SELECT c.id,c.owner_account_id,'dm' FROM campaigns c JOIN accounts a ON a.id=c.owner_account_id WHERE a.email='${fullEmail}' AND NOT EXISTS (SELECT 1 FROM campaign_memberships m WHERE m.campaign_id=c.id);\n`
 	);
-	await login(page, fullEmail);
+	await login(page, fullEmail, password);
+	await page.waitForLoadState('networkidle');
 	await page.getByRole('button', { name: 'New campaign' }).click();
 	await expect(page.getByLabel('Campaign name')).toBeFocused();
 	await shot(page, 'form');

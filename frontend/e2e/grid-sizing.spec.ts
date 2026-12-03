@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './test';
+import { login } from './auth';
 import { openPanel, mapURL, uploadProp } from './panels';
 
 const email = `task331-${randomUUID()}@example.invalid`;
@@ -9,11 +10,6 @@ const password = 'Task331-Test-Password-1!';
 const propName = `Task 331 prop ${randomUUID()}`;
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
-const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const forwardedHeaders = {
-	'x-forwarded-host': testOrigin.host,
-	'x-forwarded-proto': testOrigin.protocol.slice(0, -1)
-};
 let campaignId = '';
 // Set TASK364_SHOTS to a folder to save review screenshots.
 const shots = process.env.TASK364_SHOTS;
@@ -38,14 +34,6 @@ test.afterAll(() => {
 		}
 	);
 });
-
-async function login(page: Page, address: string) {
-	await page.goto('/login');
-	await page.getByLabel('Email').fill(address);
-	await page.getByLabel('Password', { exact: true }).fill(password);
-	await page.getByRole('button', { name: 'Log in' }).click();
-	await page.waitForURL((url) => url.pathname === '/', { timeout: 10000 });
-}
 
 function sql(query: string) {
 	return execFileSync(
@@ -143,14 +131,14 @@ test('DM sizes by handle, snaps fog and walls, and chains and deletes walls', as
 	campaignId = result.match(/\(([0-9a-f-]{36})\)\s*$/m)?.[1] ?? '';
 	expect(campaignId).toMatch(/^[0-9a-f-]{36}$/);
 	const viewport = { width: 1400, height: 860 };
-	const dmContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders, viewport });
+	const dmContext = await browser.newContext({ viewport });
 	const dm = await dmContext.newPage();
-	await login(dm, email);
+	await login(dm, email, password);
 	await dm.goto(`/campaigns/${campaignId}`);
 	await dm.getByLabel('Invite role').selectOption('player');
 	await dm.getByRole('button', { name: 'Create invite' }).click();
 	const invite = await dm.getByLabel('Invite link').inputValue();
-	const playerContext = await browser.newContext({ extraHTTPHeaders: forwardedHeaders, viewport });
+	const playerContext = await browser.newContext({ viewport });
 	const player = await playerContext.newPage();
 	await player.goto(invite);
 	await player.getByLabel('Email', { exact: true }).first().fill(playerEmail);
