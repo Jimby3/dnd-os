@@ -29,8 +29,10 @@ problems="$(jq -r --arg p "$project-" --arg changelog "$PWD/db/changelog" '
   ([.volumes // {} | to_entries[] | select((.value.driver // "local") != "local" or (.value.driver_opts // {} | length) > 0) | "custom volume driver or options on \(.key)"]),
   ([.services | to_entries[] | select((.value.volumes_from // [] | length) > 0) | "inherited mounts on \(.key)"]),
   ([.services[] | .volumes // [] | .[] | select(.type == "bind" and (.source != $changelog or .read_only != true)) | "unexpected bind mount \(.source)"]),
-  ([.services[] | .image // empty | select(startswith("dnd-os-")) | "live image \(.)"]),
-  ([.services[] | .ports // [] | .[] | select(.published == "3110" or .published == "3111") | "live port \(.published)"]),
+  ([.services[] | (.image // empty), .build.tags[]?
+    | select(sub("^(docker[.]io|index[.]docker[.]io)/"; "") | sub("^library/"; "") | startswith("dnd-os-"))
+    | "live image \(.)"]),
+  ([.services[] | .ports // [] | .[] | select((.published | tonumber?) == (3110, 3111)) | "live port \(.published)"]),
   ([.services[] | .ports // [] | .[] | select(.published != null and (.published | test("^[0-9]+$") | not)) | "use one published port per mapping: \(.published)"]),
   ([.services | to_entries[] | select(.value.network_mode == "host") | "host network on \(.key)"]),
   ([.services[] | .ports // [] | .[] | select(.host_ip != "127.0.0.1") | "port \(.published) bound to \(.host_ip // "all addresses")"])
