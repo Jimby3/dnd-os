@@ -62,8 +62,8 @@ const configPath = join(configDir, 'compose.json');
 writeFileSync(configPath, composeConfig, { mode: 0o600 });
 process.env.COMPOSE_FILE = configPath;
 
-// Kit 3 adapter-node assumes https without x-forwarded-proto, and then the CSRF check rejects
-// http form posts with 403. Send the headers the tunnel sends in prod. Contexts inherit `use`.
+// Kit 3 adapter-node assumes HTTPS without the forwarded protocol. Its CSRF check rejects HTTP form posts.
+// Send the tunnel headers in `use` so every context inherits them.
 const testOrigin = new URL(baseURL);
 const forwardedHeaders = {
 	'x-forwarded-host': testOrigin.host,
