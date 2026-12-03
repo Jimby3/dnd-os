@@ -1,0 +1,14 @@
+# Test-stack override. Start test stacks with scripts/test-stack.sh only.
+# It binds test ports to loopback and keeps live secrets out of the test database.
+services:
+  db:
+    env_file: !override
+      - .env.example
+  backend:
+    environment:
+      WS_ORIGINS: http://127.0.0.1:${FRONTEND_PORT:?set FRONTEND_PORT}
+    ports: !override
+      - "127.0.0.1:${PUBLIC_WS_PORT:?set PUBLIC_WS_PORT}:8080"
+  frontend:
+    ports: !override
+      - "127.0.0.1:${FRONTEND_PORT:?set FRONTEND_PORT}:3000"
