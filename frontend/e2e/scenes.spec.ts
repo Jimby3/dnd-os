@@ -238,10 +238,11 @@ test('scenes keep their own tokens, and the DM uploads and aligns a map', async 
 	await scenes.getByRole('button', { name: /Cellar/ }).click();
 	await expect(scenes2.getByRole('button', { name: /Cellar/ })).toBeDisabled();
 	await expect(scenes2.getByRole('button', { name: /Current table/ })).toBeEnabled();
-	expect((await socket(player)).fog).toEqual([]);
+	// Players get no fog shapes (task 463), so read scene fog as the DM.
+	expect((await socket(dm)).fog).toEqual([]);
 	await scenes.getByRole('button', { name: /Current table/ }).click();
 	await expect(scenes2.getByRole('button', { name: /Current table/ })).toBeDisabled();
+	expect((await socket(dm)).fog.map((f) => f.id)).toEqual(['scene-fog']);
 	const back = await socket(player);
-	expect(back.fog.map((f) => f.id)).toEqual(['scene-fog']);
 	expect(back.map).toMatchObject({ grid: 40, gridOffsetX: 15, gridOffsetY: 10 });
 });
