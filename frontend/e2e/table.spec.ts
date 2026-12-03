@@ -506,6 +506,8 @@ test('DM and player share map and token changes, including hidden tokens', async
 		.filter({ has: dm.getByLabel('Initiative for Bandit') });
 	await banditRow.getByRole('button', { name: 'Bandit', exact: true }).click();
 	await banditRow.getByRole('button', { name: 'Move Bandit up' }).click();
+	// The move's update resets the open name field. Rename after it lands.
+	await expect(banditRow.getByRole('button', { name: 'Move Bandit up' })).toBeDisabled();
 	await banditRow.getByLabel('Name for Bandit').fill('Scout');
 	await banditRow.getByLabel('Name for Bandit').press('Enter');
 	await expect(dm.getByRole('button', { name: 'Scout', exact: true })).toBeVisible();

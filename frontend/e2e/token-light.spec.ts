@@ -151,12 +151,15 @@ test('DM sets vision, light, and an aura from the item menu and a canvas handle'
 
 	// Move Hero 8 squares left of Rock. Without light or vision, the player sees neither.
 	const rock = await at(dm, 'Rock'),
-		h0 = await screen(dm, await at(dm, 'Hero'));
+		hero0 = await at(dm, 'Hero'),
+		h0 = await screen(dm, hero0);
 	await dm.mouse.move(h0.x, h0.y);
 	await dm.mouse.down();
 	await dm.mouse.move(h0.x - 560 * h0.scale, h0.y, { steps: 8 });
 	await dm.mouse.up();
 	await expect.poll(async () => (await at(dm, 'Rock')).x).toBe(rock.x);
+	// Right-clicks read Hero's listed position. Wait until the list shows the move.
+	await expect.poll(async () => (await at(dm, 'Hero')).x).toBeLessThan(hero0.x);
 	await dm.keyboard.press('Escape');
 	await expect(player.getByLabel('Visible tokens')).not.toContainText('Rock at');
 

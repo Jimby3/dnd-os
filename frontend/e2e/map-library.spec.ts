@@ -143,17 +143,19 @@ test('the DM finds, stars, applies, renames, and deletes a map in the Map panel'
 	await dm.getByRole('menuitem', { name: 'Delete' }).click();
 	await expect(dm.getByText('Crypt deleted')).toBeVisible();
 	await expect(dm.getByText('Crypt deleted')).toHaveCount(0, { timeout: 10000 });
-	const names = await dm.evaluate(
-		async (campaign) =>
-			(
-				(await (await fetch(`/api/campaigns/${campaign}/assets?kind=map`)).json()).assets as {
-					name: string;
-				}[]
-			).map((a) => a.name),
-		campaignId
-	);
-	expect(names).toContain('Wine cellar');
-	expect(names).not.toContain('Crypt');
+	// The delete request starts when the Undo time ends, so poll the library until it lands.
+	const names = () =>
+		dm.evaluate(
+			async (campaign) =>
+				(
+					(await (await fetch(`/api/campaigns/${campaign}/assets?kind=map`)).json()).assets as {
+						name: string;
+					}[]
+				).map((a) => a.name),
+			campaignId
+		);
+	await expect.poll(names).not.toContain('Crypt');
+	expect(await names()).toContain('Wine cellar');
 
 	// The Props panel does not list maps.
 	await openPanel(dm, 'Props');
