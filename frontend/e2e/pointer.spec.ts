@@ -110,11 +110,14 @@ test('DM and player share live pointers and permissions can disable player point
 	// A long-press on the empty map pings for everyone.
 	await moveToMap(player, 300, 300);
 	await player.mouse.down();
-	// The ping needs a 500 ms hold. Hold well past it, so a busy host still fires the timer first.
-	await player.waitForTimeout(1500);
-	await player.mouse.up();
-	await expect(dm.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map');
-	await expect(player.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map');
+	try {
+		await Promise.all([
+			expect(dm.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map'),
+			expect(player.getByTestId('ping-status')).toHaveText('Task 322 Player pinged the map')
+		]);
+	} finally {
+		await player.mouse.up();
+	}
 	// A DM Shift+double-click pans each player view and tells the player.
 	await player.mouse.move(1, 1);
 	await player.waitForTimeout(2500);
