@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContext, type Page } from './test';
 import { login } from './auth';
 
 // Task 365: roll from the character sheet at the table. The server builds each roll from the saved sheet.

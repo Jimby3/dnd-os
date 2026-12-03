@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './test';
 
 const email = `task357-${randomUUID()}@example.invalid`;
 const playerEmail = `task357-player-${randomUUID()}@example.invalid`;
