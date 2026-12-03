@@ -199,20 +199,13 @@ export FRONTEND_PORT=3290 PUBLIC_WS_PORT=3490
 export DNDOS_COMPOSE_PROJECT=dndos-t<N> DNDOS_BASE_URL=http://127.0.0.1:3290 DNDOS_API_BASE_URL=http://127.0.0.1:3490
 export COMPOSE_FILE=$PWD/compose.yaml:$PWD/compose.test.yaml
 scripts/test-stack.sh dndos-t<N> up -d --build --wait
-(
-  # Some specs pass COMPOSE_FILE as one filename.
-  stack_config=$(mktemp) || exit
-  trap 'rm -f -- "$stack_config"' EXIT
-  scripts/test-stack.sh "$DNDOS_COMPOSE_PROJECT" config > "$stack_config" || exit
-  export COMPOSE_FILE="$stack_config"
-  export DNDOS_API_URL="$DNDOS_API_BASE_URL" DNDOS_WS_URL=ws://127.0.0.1:3490/ws
-  cd frontend && npm run test:e2e
-)
+(cd frontend && npm run test:e2e)
 scripts/test-stack.sh dndos-t<N> down -v
 ```
 
 Playwright requires `DNDOS_COMPOSE_PROJECT`, `DNDOS_BASE_URL`, and `DNDOS_API_BASE_URL`.
-Both URLs must use `127.0.0.1` and a test port. The script check must pass.
+All test URLs must use `127.0.0.1` and a test port.
+Playwright passes the checked Compose config to the specs.
 The browser test creates throwaway DM and player accounts and a campaign.
 
 ## Backup and restore

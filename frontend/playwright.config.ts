@@ -1,4 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
 
@@ -8,11 +11,11 @@ const project = process.env.DNDOS_COMPOSE_PROJECT;
 const baseURL = process.env.DNDOS_BASE_URL;
 const apiURL = process.env.DNDOS_API_BASE_URL;
 
-function isTestURL(value: string | undefined): value is string {
+function isTestURL(value: string | undefined, scheme = 'http'): value is string {
 	if (!value || !URL.canParse(value)) return false;
 	const { protocol, hostname, port } = new URL(value);
 	return (
-		(protocol === 'http:' || protocol === 'https:') &&
+		(protocol === `${scheme}:` || protocol === `${scheme}s:`) &&
 		hostname === '127.0.0.1' &&
 		port !== '' &&
 		port !== '3110' &&
@@ -33,10 +36,31 @@ if (!isTestURL(apiURL)) {
 		'Set DNDOS_API_BASE_URL to the test stack backend URL at http://127.0.0.1:<PUBLIC_WS_PORT>.'
 	);
 }
-// Fails when the resolved Compose config can reach the live volumes, images, or ports.
-execFileSync(fileURLToPath(new URL('../scripts/test-stack.sh', import.meta.url)), [project, 'check'], {
-	stdio: 'inherit'
-});
+
+const specApiURL = process.env.DNDOS_API_URL ?? apiURL;
+const defaultWSURL = new URL('/ws', apiURL);
+defaultWSURL.protocol = defaultWSURL.protocol === 'https:' ? 'wss:' : 'ws:';
+const wsURL = process.env.DNDOS_WS_URL ?? defaultWSURL.href;
+if (!isTestURL(specApiURL)) {
+	throw new Error('Set DNDOS_API_URL to the test stack backend URL.');
+}
+if (!isTestURL(wsURL, 'ws')) {
+	throw new Error('Set DNDOS_WS_URL to the test stack WebSocket URL.');
+}
+process.env.DNDOS_API_URL = specApiURL;
+process.env.DNDOS_WS_URL = wsURL;
+
+// Give every spec the same Compose file. Some specs pass COMPOSE_FILE to -f.
+const composeConfig = execFileSync(
+	fileURLToPath(new URL('../scripts/test-stack.sh', import.meta.url)),
+	[project, 'config', '--format', 'json'],
+	{ stdio: ['ignore', 'pipe', 'inherit'] }
+);
+const configDir = mkdtempSync(join(tmpdir(), 'dndos-playwright-'));
+process.once('exit', () => rmSync(configDir, { recursive: true, force: true }));
+const configPath = join(configDir, 'compose.json');
+writeFileSync(configPath, composeConfig, { mode: 0o600 });
+process.env.COMPOSE_FILE = configPath;
 
 export default defineConfig({
 	testDir: './e2e',
