@@ -188,9 +188,9 @@ Run client state tests with `cd frontend && npm test`.
 ## Test stacks
 
 Start every test stack with `scripts/test-stack.sh`. Never run `docker compose -p` directly.
-The script refuses a project name that does not match `dndos-<name>`. It also checks the
-resolved Compose config and refuses live volumes, live images, ports 3110 and 3111, and
-ports that are not bound to 127.0.0.1. The first Compose argument must be a command, not a flag. Test stacks use `.env.example`, not `.env`.
+Use `check`, `config`, `up`, or `down` after the project name. The script requires
+a name that matches `dndos-<name>` and uses the settings from `.env.example`.
+It refuses live volumes, live images, ports 3110 and 3111, and ports outside 127.0.0.1.
 Each stack gets its own volumes `dndos-<name>-pgdata` and `dndos-<name>-assets`.
 
 ```sh
@@ -199,12 +199,20 @@ export FRONTEND_PORT=3290 PUBLIC_WS_PORT=3490
 export DNDOS_COMPOSE_PROJECT=dndos-t<N> DNDOS_BASE_URL=http://127.0.0.1:3290 DNDOS_API_BASE_URL=http://127.0.0.1:3490
 export COMPOSE_FILE=$PWD/compose.yaml:$PWD/compose.test.yaml
 scripts/test-stack.sh dndos-t<N> up -d --build --wait
-(cd frontend && npm run test:e2e)
+(
+  # Some specs pass COMPOSE_FILE as one filename.
+  stack_config=$(mktemp) || exit
+  trap 'rm -f -- "$stack_config"' EXIT
+  scripts/test-stack.sh "$DNDOS_COMPOSE_PROJECT" config > "$stack_config" || exit
+  export COMPOSE_FILE="$stack_config"
+  export DNDOS_API_URL="$DNDOS_API_BASE_URL" DNDOS_WS_URL=ws://127.0.0.1:3490/ws
+  cd frontend && npm run test:e2e
+)
 scripts/test-stack.sh dndos-t<N> down -v
 ```
 
-Playwright refuses to run when `DNDOS_COMPOSE_PROJECT`, `DNDOS_BASE_URL`, or
-`DNDOS_API_BASE_URL` is unset, when a URL is live, or when the script check fails.
+Playwright requires `DNDOS_COMPOSE_PROJECT`, `DNDOS_BASE_URL`, and `DNDOS_API_BASE_URL`.
+Both URLs must use `127.0.0.1` and a test port. The script check must pass.
 The browser test creates throwaway DM and player accounts and a campaign.
 
 ## Backup and restore
