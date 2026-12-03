@@ -183,9 +183,28 @@ Run the Go command in the integration checks section against its disposable data
 cd frontend && npm run check && npm run build
 ```
 
-Run client state tests with `cd frontend && npm test`. Run the browser test
-against a disposable test stack with `cd frontend && DNDOS_COMPOSE_PROJECT=<test-project> DNDOS_BASE_URL=<test-url> npm run test:e2e`.
-Playwright exits with an error when `DNDOS_COMPOSE_PROJECT` is unset. Never point it at the live stack.
+Run client state tests with `cd frontend && npm test`.
+
+## Test stacks
+
+Start every test stack with `scripts/test-stack.sh`. Never run `docker compose -p` directly.
+The script refuses a project name that does not match `dndos-<name>`. It also checks the
+resolved Compose config and refuses live volumes, live images, ports 3110 and 3111, and
+ports that are not bound to 127.0.0.1. The first Compose argument must be a command, not a flag. Test stacks use `.env.example`, not `.env`.
+Each stack gets its own volumes `dndos-<name>-pgdata` and `dndos-<name>-assets`.
+
+```sh
+cd ~/code/dnd-os-task-<N>
+export FRONTEND_PORT=3290 PUBLIC_WS_PORT=3490
+export DNDOS_COMPOSE_PROJECT=dndos-t<N> DNDOS_BASE_URL=http://127.0.0.1:3290 DNDOS_API_BASE_URL=http://127.0.0.1:3490
+export COMPOSE_FILE=$PWD/compose.yaml:$PWD/compose.test.yaml
+scripts/test-stack.sh dndos-t<N> up -d --build --wait
+(cd frontend && npm run test:e2e)
+scripts/test-stack.sh dndos-t<N> down -v
+```
+
+Playwright refuses to run when `DNDOS_COMPOSE_PROJECT`, `DNDOS_BASE_URL`, or
+`DNDOS_API_BASE_URL` is unset, when a URL is live, or when the script check fails.
 The browser test creates throwaway DM and player accounts and a campaign.
 
 ## Backup and restore

@@ -15,7 +15,7 @@ services:
 
   backend:
     build: ./backend
-    image: dnd-os-backend:latest
+    image: ${COMPOSE_PROJECT_NAME}-backend:latest
     restart: unless-stopped
     environment:
       PGHOST: db
@@ -57,7 +57,7 @@ services:
 
   frontend:
     build: ./frontend
-    image: dnd-os-frontend:latest
+    image: ${COMPOSE_PROJECT_NAME}-frontend:latest
     restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:8080
@@ -68,8 +68,8 @@ services:
       HOST_HEADER: x-forwarded-host
       GITHUB_FEEDBACK_TOKEN: ${GITHUB_FEEDBACK_TOKEN:-}
     ports:
-      - "100.112.103.70:3110:3000"
-      - "127.0.0.1:3110:3000"
+      - "100.112.103.70:${FRONTEND_PORT:-3110}:3000"
+      - "127.0.0.1:${FRONTEND_PORT:-3110}:3000"
     depends_on:
       backend:
         condition: service_healthy
@@ -79,8 +79,11 @@ services:
       timeout: 3s
       retries: 10
 
+# Names derive from the project name. Project dnd-os resolves to the live
+# volumes dnd-os-pgdata and dnd-os-assets. A test stack (-p dndos-<name>)
+# gets its own dndos-<name>-pgdata and dndos-<name>-assets.
 volumes:
   dnd-os-pgdata:
-    name: dnd-os-pgdata
+    name: ${COMPOSE_PROJECT_NAME}-pgdata
   dnd-os-assets:
-    name: dnd-os-assets
+    name: ${COMPOSE_PROJECT_NAME}-assets
