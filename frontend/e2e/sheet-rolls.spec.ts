@@ -11,7 +11,7 @@ const emails = `'${email}','${playerEmail}','${watcherEmail}'`;
 const password = 'Task365-Test-Password-1!';
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
-const api = process.env.DNDOS_API_URL ?? 'http://127.0.0.1:13512';
+const api = process.env.DNDOS_API_URL!;
 // Set TASK365_SHOTS to a folder to save review screenshots.
 const shots = process.env.TASK365_SHOTS;
 

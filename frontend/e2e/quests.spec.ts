@@ -11,8 +11,8 @@ const secondQuest = `The Missing Cart ${randomUUID()}`;
 const firstObjective = `Find the brass key ${randomUUID()}`;
 const secondObjective = `Open the vault ${randomUUID()}`;
 const discardedObjective = `Burn the map ${randomUUID()}`;
-const baseURL = process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com';
-const apiBaseURL = process.env.DNDOS_API_BASE_URL ?? 'http://127.0.0.1:3111';
+const baseURL = process.env.DNDOS_BASE_URL!;
+const apiBaseURL = process.env.DNDOS_API_BASE_URL!;
 let campaignId = '';
 
 test.afterAll(() => {
