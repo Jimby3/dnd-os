@@ -6,9 +6,7 @@ import { openPanel } from './panels';
 
 // Task 382: a .dd2vtt upload brings its walls, and walls fog each room for players.
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
-const appURL = new URL(process.env.DNDOS_BASE_URL ?? 'http://127.0.0.1:3310');
-const wsBase =
-	process.env.DNDOS_WS_URL ?? `${appURL.protocol === 'https:' ? 'wss:' : 'ws:'}//${appURL.hostname}:3311/ws`;
+const wsBase = process.env.DNDOS_WS_URL!;
 const password = 'Task382-test-password';
 const suffix = randomUUID();
 const dmEmail = `task382-dm-${suffix}@example.invalid`;

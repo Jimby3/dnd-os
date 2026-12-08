@@ -9,11 +9,7 @@ const playerEmail = `task395-player-${randomUUID()}@example.invalid`;
 const password = 'Task395-Test-Password-1!';
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
-const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
-const wsBase =
-	testOrigin.protocol === 'https:'
-		? `wss://${testOrigin.host}/ws`
-		: (process.env.DNDOS_WS_URL ?? `ws://${testOrigin.hostname}:3311/ws`);
+const wsBase = process.env.DNDOS_WS_URL!;
 let campaignId = '';
 
 type Snapshot = {

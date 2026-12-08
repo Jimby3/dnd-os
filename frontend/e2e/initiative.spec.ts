@@ -10,9 +10,8 @@ const playerEmail = `task469-player-${randomUUID()}@example.invalid`;
 const password = 'Task469-Test-Password-1!';
 const project = process.env.DNDOS_COMPOSE_PROJECT!;
 const composeArgs = process.env.COMPOSE_FILE ? ['-f', process.env.COMPOSE_FILE] : [];
-const testOrigin = new URL(process.env.DNDOS_BASE_URL ?? 'https://dnd.jimmyohara.com');
 // The backend origin. The isolated stack serves it on its own port.
-const api = process.env.DNDOS_API_URL ?? testOrigin.origin;
+const api = process.env.DNDOS_API_URL!;
 // Set TASK469_SHOTS to a folder to save review screenshots.
 const shots = process.env.TASK469_SHOTS;
 
