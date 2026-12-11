@@ -30,9 +30,10 @@ Issues are in `Jimby3/backlog` with label `project/dnd-os`. Parent issue is 297.
 
 Several Claude sessions work here at once. Never edit in `services/dnd-os/`. It is the deploy checkout and stays on `main`.
 
-1. Before any change, run `git worktree add ~/code/dnd-os-task-<N> -b task/<N>-<slug> main`.
-2. Work only inside that worktree.
-3. Merge to `main` from the worktree. Then run `git worktree remove ~/code/dnd-os-task-<N>`.
+1. If this session already runs in a worktree on a `task/<N>-*` branch, use it. T3 Code creates it. Skip step 2.
+2. Before any change, run `git worktree add ~/code/dnd-os-task-<N> -b task/<N>-<slug> main`.
+3. Work only inside that worktree.
+4. Merge to `main` from the worktree. Then run `git worktree remove <worktree path>`.
 
 Compose project and host ports are shared. Do not run `docker compose up` from a worktree against the live stack. For browser tests, start a test stack with `scripts/test-stack.sh`. See README "Test stacks". Never run `docker compose -p` directly.
 
