@@ -35,7 +35,7 @@ Several Claude sessions work here at once. Never edit in `services/dnd-os/`. It 
 3. Work only inside that worktree.
 4. Merge to `main` from the worktree. Then run `git worktree remove <worktree path>`.
 
-Compose project and host ports are shared. Do not run `docker compose up` from a worktree against the live stack. For browser tests, start a test stack with `scripts/test-stack.sh`. See README "Test stacks". Never run `docker compose -p` directly.
+Compose project and host ports are shared. Do not run `docker compose up` from a worktree against the live stack. For browser tests, start a test stack with `scripts/test-stack.sh`. See docs/OPERATIONS.md "Test stacks". Never run `docker compose -p` directly.
 
 ## Frontend design
 
