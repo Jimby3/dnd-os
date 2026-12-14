@@ -42,12 +42,12 @@ test.afterAll(() => {
 function stored(
 	campaign: string,
 	name: string
-): { lightRadius: number; auras: { radius: number; color: string }[] } {
+): { lightRadius: number; visionRadius: number; auras: { radius: number; color: string }[] } {
 	const out = sql(
 		`SELECT t.value::text FROM room_state r, jsonb_each(r.state->'tokens') t WHERE r.campaign_id='${campaign}' AND t.value->>'name'='${name}';\n`,
 		['-At']
 	).trim();
-	return out ? JSON.parse(out) : { lightRadius: -1, auras: [] };
+	return out ? JSON.parse(out) : { lightRadius: -1, visionRadius: -1, auras: [] };
 }
 
 // The map point of a token, read from the screen-reader token list.
@@ -149,7 +149,7 @@ test('DM sets vision, light, and an aura from the item menu and a canvas handle'
 	await dm.keyboard.press('Escape');
 	await dm.getByRole('button', { name: 'Fit map' }).click();
 
-	// Move Hero 8 squares left of Rock. Without light or vision, the player sees neither.
+	// Move Hero 8 squares left of Rock. The owner sees only Hero without light or vision.
 	const rock = await at(dm, 'Rock'),
 		hero0 = await at(dm, 'Hero'),
 		h0 = await screen(dm, hero0);
@@ -161,7 +161,42 @@ test('DM sets vision, light, and an aura from the item menu and a canvas handle'
 	// Right-clicks read Hero's listed position. Wait until the list shows the move.
 	await expect.poll(async () => (await at(dm, 'Hero')).x).toBeLessThan(hero0.x);
 	await dm.keyboard.press('Escape');
+	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at');
 	await expect(player.getByLabel('Visible tokens')).not.toContainText('Rock at');
+	await expect.poll(() => stored(campaignId, 'Hero')).toMatchObject({ lightRadius: 0, visionRadius: 0 });
+	await player.getByRole('button', { name: 'Fit map' }).click();
+	await rightClick(player, 'Hero');
+	await player.getByRole('menuitem', { name: 'Light', exact: true }).click();
+	await player.getByRole('menuitemradio', { name: /^Torch/ }).click();
+	await expect.poll(() => stored(campaignId, 'Hero').lightRadius).toBe(4);
+	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at');
+	await rightClick(player, 'Hero');
+	await player.getByRole('menuitem', { name: 'Light', exact: true }).click();
+	await player.getByRole('menuitemradio', { name: 'Off', exact: true }).click();
+	await expect.poll(() => stored(campaignId, 'Hero').lightRadius).toBe(0);
+	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at');
+	await expect(player.getByLabel('Visible tokens')).not.toContainText('Rock at');
+
+	await player.reload();
+	await expect(player.getByText('Connected')).toBeVisible();
+	await expect(player.getByLabel('Visible tokens')).toContainText('Hero at');
+	await expect(player.getByLabel('Visible tokens')).not.toContainText('Rock at');
+	await player.getByRole('button', { name: 'Fit map' }).click();
+	await rightClick(player, 'Hero');
+	await expect.poll(() => stored(campaignId, 'Hero')).toMatchObject({ lightRadius: 0, visionRadius: 0 });
+	await expect(player.getByRole('menu', { name: 'Hero' })).toBeVisible();
+	if (shots) {
+		await player.screenshot({ path: `${shots}/owned-token-desktop.png` });
+		await player.keyboard.press('Escape');
+		await player.setViewportSize({ width: 390, height: 800 });
+		await player.getByRole('button', { name: 'Fit map' }).click();
+		await rightClick(player, 'Hero');
+		await expect(player.getByRole('menu', { name: 'Hero' })).toBeVisible();
+		await player.screenshot({ path: `${shots}/owned-token-phone.png` });
+	}
+	await player.keyboard.press('Escape');
+	await player.setViewportSize({ width: 1400, height: 860 });
+	await player.getByRole('button', { name: 'Fit map' }).click();
 
 	// Vision 60 ft from the context menu. The player's view grows to cover Rock.
 	await rightClick(dm, 'Hero');

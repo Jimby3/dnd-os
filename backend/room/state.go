@@ -289,6 +289,10 @@ func anyCell(set map[string]bool, x1, y1, x2, y2 float64) bool {
 
 const visionCell = 20.0
 
+// maxOwnerFootprint caps the squares an owned token reveals to its owner (Gargantuan).
+// Owners set their own token size, so without a cap a resize would uncover the map.
+const maxOwnerFootprint = 4
+
 func cellKey(x, y int) string { return fmt.Sprintf("%d:%d", x, y) }
 func cells(set map[string]bool) []Cell {
 	out := make([]Cell, 0, len(set))
@@ -359,6 +363,21 @@ func (s State) visibleCells(account string) (map[string]bool, map[string]bool) {
 				}
 				if hide {
 					delete(visible, cellKey(x, y))
+				}
+			}
+		}
+	}
+	if account != "" {
+		for _, token := range s.Tokens {
+			if token.Hidden || token.OwnerAccountID != account {
+				continue
+			}
+			half := float64(min(max(token.Size, 1), maxOwnerFootprint)) * grid / 2
+			for y := max(0, int(math.Floor((token.Y-half)/step))); float64(y)*step < token.Y+half && float64(y)*step < s.Map.Height; y++ {
+				for x := max(0, int(math.Floor((token.X-half)/step))); float64(x)*step < token.X+half && float64(x)*step < s.Map.Width; x++ {
+					key := cellKey(x, y)
+					visible[key] = true
+					explored[key] = true
 				}
 			}
 		}

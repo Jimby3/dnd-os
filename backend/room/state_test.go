@@ -751,3 +751,101 @@ func TestDrawingShapesMoveClear(t *testing.T) {
 		t.Fatalf("DM clear all: %v %+v", err, s.Drawings)
 	}
 }
+
+func TestOwnedTokenFootprintVisibility(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		size                   int
+		x, y                   float64
+		minX, maxX, minY, maxY int
+	}{
+		{"size 1", 1, 105, 105, 3, 6, 3, 6},
+		{"size 2", 2, 105, 105, 1, 8, 1, 8},
+		{"legacy size 0", 0, 105, 105, 3, 6, 3, 6},
+		{"lower boundary", 1, 5, 5, 0, 1, 0, 1},
+		{"upper boundary", 1, 695, 695, 33, 34, 33, 34},
+		{"unsnapped", 1, 112, 137, 3, 7, 5, 8},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := Empty()
+			s.Map = &Map{URL: "map", Width: 700, Height: 700, Grid: 70}
+			token := Token{ID: "hero", Name: "Hero", X: tc.x, Y: tc.y, Size: tc.size, OwnerAccountID: "owner"}
+			s.Tokens[token.ID] = token
+			s.Tokens["unowned"] = Token{ID: "unowned", X: 500, Y: 500, Size: 1}
+			visible, explored := s.visibleCells("owner")
+			want := (tc.maxX - tc.minX + 1) * (tc.maxY - tc.minY + 1)
+			if len(visible) != want || len(explored) != want {
+				t.Fatalf("footprint cell counts: visible=%d explored=%d want=%d", len(visible), len(explored), want)
+			}
+			for y := tc.minY; y <= tc.maxY; y++ {
+				for x := tc.minX; x <= tc.maxX; x++ {
+					key := cellKey(x, y)
+					if !visible[key] || !explored[key] {
+						t.Fatalf("missing footprint cell %s for size %d", key, max(tc.size, 1))
+					}
+				}
+			}
+			center := cellKey(int(math.Floor(tc.x/visionCell)), int(math.Floor(tc.y/visionCell)))
+			if !visible[center] || !s.canSee(Player, "owner")(token) || s.ForAccount(Player, "owner").Tokens[token.ID].ID != token.ID {
+				t.Fatal("owner cannot see the token center")
+			}
+			if len(s.Explored) != 0 {
+				t.Fatal("visibility calculation mutated saved exploration")
+			}
+			for _, account := range []string{"other", ""} {
+				v, e := s.visibleCells(account)
+				view := s.ForAccount(Player, account)
+				if len(v) != 0 || len(e) != 0 || len(view.Visibility) != 0 || len(view.Exploration) != 0 || len(view.Tokens) != 0 || s.canSee(Player, account)(token) {
+					t.Fatalf("owner fallback leaked to account %q", account)
+				}
+			}
+			if _, err := apply(&s, DM, "dm", "fog.add", `{"id":"hide","mode":"hide","shape":"rect","points":[[0,0],[700,700]]}`); err != nil {
+				t.Fatal(err)
+			}
+			visible, explored = s.visibleCells("owner")
+			if len(visible) != want || len(explored) != want || !s.canSee(Player, "owner")(token) || s.ForAccount(Player, "owner").Tokens[token.ID].ID != token.ID {
+				t.Fatal("manual fog covered the owner footprint")
+			}
+			token.Hidden = true
+			s.Tokens[token.ID] = token
+			visible, explored = s.visibleCells("owner")
+			if len(visible) != 0 || len(explored) != 0 {
+				t.Fatal("hidden token added footprint cells")
+			}
+			for _, account := range []string{"owner", "other", ""} {
+				if s.canSee(Player, account)(token) || len(s.ForAccount(Player, account).Tokens) != 0 {
+					t.Fatalf("hidden token exposed to account %q", account)
+				}
+			}
+			if _, err := apply(&s, Player, "owner", "token.update", `{"id":"hero","lightRadius":4}`); err == nil || err.Error() != "token not found" {
+				t.Fatalf("owner changed hidden token light: %v", err)
+			}
+			if !s.canSee(DM, "dm")(token) || s.ForAccount(DM, "dm").Tokens[token.ID].ID != token.ID {
+				t.Fatal("DM lost the hidden token")
+			}
+		})
+	}
+}
+
+// An owner may set the token size, so a resize must not uncover the fogged map.
+func TestOwnerResizeDoesNotUncoverMap(t *testing.T) {
+	s := tokenState()
+	s.Tokens["far"] = Token{ID: "far", Name: "Far", X: 665, Y: 665, Size: 1}
+	if _, err := apply(&s, DM, "dm", "fog.add", `{"id":"hide","mode":"hide","shape":"rect","points":[[0,0],[700,700]]}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := apply(&s, Player, "p1", "token.update", `{"id":"mine","size":10}`); err != nil {
+		t.Fatal(err)
+	}
+	view := s.ForAccount(Player, "p1")
+	if _, ok := view.Tokens["mine"]; !ok {
+		t.Fatal("owner lost the resized token")
+	}
+	if _, ok := view.Tokens["far"]; ok {
+		t.Fatal("resize exposed a fogged token")
+	}
+	// Four 70-pixel squares centered at 350 span cells 10 to 24 on each axis.
+	if len(view.Visibility) != 15*15 {
+		t.Fatalf("resize revealed %d cells, want %d", len(view.Visibility), 15*15)
+	}
+}
