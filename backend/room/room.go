@@ -62,6 +62,9 @@ type commitResult struct {
 	err  error
 }
 type revoke struct{ account, reason string }
+
+var ErrSceneExists = errors.New("a scene with this name already exists")
+
 type SceneStore interface {
 	ActiveScene(context.Context, string) (string, error)
 	CreateScene(context.Context, string, string, State) (Scene, error)
@@ -531,15 +534,22 @@ func (r *Room) switchScene(ctx context.Context, store SceneStore, id string, cli
 	}
 	if active == "" {
 		// No scene holds the live table yet. Keep it in a new scene so the switch loses nothing.
-		for _, name := range []string{"Current table", "Current table (live)", "Current table (saved)"} {
-			var scene Scene
-			if scene, err = store.CreateScene(ctx, r.id, name, presetState(r.state)); err == nil {
+		for n := 1; ; n++ {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			name := "Current table"
+			if n > 1 {
+				name += " " + strconv.Itoa(n)
+			}
+			scene, err := store.CreateScene(ctx, r.id, name, presetState(r.state))
+			if err == nil {
 				active = scene.ID
 				break
 			}
-		}
-		if active == "" {
-			return err
+			if !errors.Is(err, ErrSceneExists) {
+				return err
+			}
 		}
 	}
 	target.Rev = r.state.Rev + 1
