@@ -88,7 +88,7 @@
 		z-index: var(--z-panel);
 		margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2));
 		padding: var(--space-3) calc(var(--table-control-size) + var(--space-3)) var(--space-2) var(--space-3);
-		background: var(--table-panel);
+		background: var(--surface-table-raised);
 	}
 	.body :global(h2) {
 		margin: 0;
