@@ -107,7 +107,7 @@
 	{/each}
 	{#if !players.length}
 		<p class="muted empty">
-			No players yet.{#if isOwner}
+			No players yet. {#if isOwner}
 				Create an invite link to add one.{/if}
 		</p>
 	{/if}
