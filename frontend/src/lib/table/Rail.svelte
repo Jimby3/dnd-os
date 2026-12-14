@@ -68,6 +68,11 @@
 	let propAssets = $state.raw<LibraryAsset[]>([]),
 		propKind = $state<'prop' | 'effect'>('prop'),
 		propQuery = $state('');
+	function selectPropKind(kind: 'prop' | 'effect') {
+		if (kind === propKind) return;
+		propKind = kind;
+		propQuery = '';
+	}
 	let rail = $state<HTMLElement>();
 	let assetFile = $state<HTMLInputElement>();
 	// The kind the hidden file input uploads. Set by the Upload tile before it opens the picker.
@@ -404,7 +409,7 @@
 						onkeydown={(e) => {
 							if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
 							e.preventDefault();
-							propKind = propKind === 'prop' ? 'effect' : 'prop';
+							selectPropKind(propKind === 'prop' ? 'effect' : 'prop');
 							e.currentTarget.querySelector<HTMLElement>(`#kind-${propKind}`)?.focus();
 						}}
 					>
@@ -415,7 +420,7 @@
 								aria-selected={propKind === id}
 								aria-controls="kind-panel"
 								tabindex={propKind === id ? 0 : -1}
-								onclick={() => (propKind = id)}>{name}</button
+								onclick={() => selectPropKind(id)}>{name}</button
 							>{/each}
 					</div>
 					<div id="kind-panel" class="kind-panel" role="tabpanel" aria-labelledby="kind-{propKind}">

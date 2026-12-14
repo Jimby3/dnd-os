@@ -134,8 +134,32 @@ test('DM finds a prop, drags it to a cell, the player sees it, and Delete remove
 
 	// Task 313: a builtin effect drops at 8 squares over the token, and a player click goes to the token.
 	await openPanel(dm, 'Props');
+	await expect(dm.getByPlaceholder('Search props')).toHaveValue('bar');
+	await dm.getByRole('tab', { name: 'Props', exact: true }).click();
+	await expect(dm.getByPlaceholder('Search props')).toHaveValue('bar');
 	await dm.getByRole('tab', { name: 'Effects' }).click();
-	await dm.getByPlaceholder('Search effects').fill('');
+	await expect(dm.getByPlaceholder('Search effects')).toHaveValue('');
+	await expect(dm.getByRole('button', { name: 'Place Fire' })).toBeVisible();
+	await dm.getByPlaceholder('Search effects').fill('fire');
+	await dm.getByRole('tab', { name: 'Props', exact: true }).click();
+	await expect(dm.getByPlaceholder('Search props')).toHaveValue('');
+	await expect(dm.getByRole('button', { name: 'Place Barrel' })).toBeVisible();
+	await expect(dm.getByRole('button', { name: 'Place Crate' })).toBeVisible();
+	await dm.getByPlaceholder('Search props').fill('bar');
+	await dm.getByRole('tab', { name: 'Props', exact: true }).focus();
+	await dm.keyboard.press('ArrowRight');
+	await expect(dm.getByRole('tab', { name: 'Effects' })).toBeFocused();
+	await expect(dm.getByPlaceholder('Search effects')).toHaveValue('');
+	await dm.getByPlaceholder('Search effects').fill('fire');
+	await dm.getByRole('tab', { name: 'Effects' }).focus();
+	await dm.keyboard.press('ArrowLeft');
+	await expect(dm.getByRole('tab', { name: 'Props', exact: true })).toBeFocused();
+	await expect(dm.getByPlaceholder('Search props')).toHaveValue('');
+	await dm.getByPlaceholder('Search props').fill('bar');
+	await dm.getByRole('tab', { name: 'Effects' }).click();
+	await expect(dm.getByPlaceholder('Search effects')).toHaveValue('');
+	await expect(dm.getByRole('button', { name: 'Place Fire' })).toBeVisible();
+	if (shots) await dm.screenshot({ path: `${shots}/search-effects-1400.png` });
 	const fire = (await dm.getByRole('button', { name: 'Place Fire' }).boundingBox())!;
 	await dm.mouse.move(fire.x + fire.width / 2, fire.y + fire.height / 2);
 	await dm.mouse.down();
@@ -171,5 +195,11 @@ test('DM finds a prop, drags it to a cell, the player sees it, and Delete remove
 		await dm.getByRole('button', { name: 'DM panels' }).click();
 		await dm.getByRole('group', { name: 'DM panels' }).getByRole('button', { name: 'Props' }).click();
 		await dm.screenshot({ path: `${shots}/props-390.png` });
+		await dm.getByRole('tab', { name: 'Props', exact: true }).click();
+		await dm.getByPlaceholder('Search props').fill('bar');
+		await dm.getByRole('tab', { name: 'Effects' }).click();
+		await expect(dm.getByPlaceholder('Search effects')).toHaveValue('');
+		await expect(dm.getByRole('button', { name: 'Place Fire' })).toBeVisible();
+		await dm.screenshot({ path: `${shots}/search-effects-390.png` });
 	}
 });
