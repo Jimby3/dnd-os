@@ -43,6 +43,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
+	let mapViewControls = $state<HTMLElement>();
 	// The page loads once per campaign, so the room keeps the first id.
 	// svelte-ignore state_referenced_locally
 	const table = createRoom(data.campaign?.id ?? '', data.wsURL, data.wsPort);
@@ -440,6 +441,7 @@
 				showPointers={choice.pointerShow !== 'off'}
 				focusPlayers={isDM && choice.pointerFocus === 'on'}
 				panTool={activeTool === 'pan'}
+				{mapViewControls}
 				selection={table.selection}
 				{select}
 				openMenu={(x, y) => openMenu(x, y)}
@@ -632,7 +634,7 @@
 				/>{/if}
 		{/snippet}
 		{#snippet bottomRight()}
-			<nav class="view" aria-label="Map view">
+			<nav class="view" aria-label="Map view" bind:this={mapViewControls}>
 				{#if isDM && room.map}<button
 						type="button"
 						aria-label="Snap to grid"
