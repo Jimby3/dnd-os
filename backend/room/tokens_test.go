@@ -219,9 +219,6 @@ func TestTokenLightLimitsAndOwnerRule(t *testing.T) {
 	}
 	// The owner sets light and auras. The owner may not set vision.
 	s = tokenState()
-	hero := s.Tokens["mine"]
-	hero.VisionRadius = 1 // without vision the owner cannot see the token after the light goes off
-	s.Tokens["mine"] = hero
 	if _, err := apply(&s, Player, "p1", "token.update", `{"id":"mine","lightRadius":0}`); err != nil {
 		t.Fatal(err)
 	}

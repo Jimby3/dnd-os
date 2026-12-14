@@ -135,7 +135,14 @@ The server sends `view.set` after token, wall, fog, asset, and map changes. Map 
 
 Owned tokens provide vision to their owner. Token light provides shared vision. Radii use map grid squares. Walls block dynamic vision and light.
 
-DM reveal shapes add visible cells. DM hide shapes mask visible and explored cells in player views. Saved exploration remains and returns when a hide shape is removed.
+Each non-hidden owned token also reveals its square footprint cells to its owner, even with light and vision at zero.
+This fallback requires a nonempty owner account. It changes neither radius and gives other players no fallback cells.
+The cells reveal map pixels, unhidden token centers, and overlapping props under the existing filters.
+Hidden tokens receive no fallback and remain unavailable to every player, including their owner.
+
+DM reveal shapes add visible cells. DM hide shapes mask visible and explored cells in player views, except current visibility of owner footprint cells.
+The owner footprint applies after manual fog. The DM uses Hidden to hide the token itself.
+Saved exploration remains and returns when a hide shape is removed.
 
 Visibility and exploration cells each cover 20 map pixels. Room state stores exploration by account. A map change clears walls and exploration. Legacy tokens load with zero numeric properties and empty auras.
 

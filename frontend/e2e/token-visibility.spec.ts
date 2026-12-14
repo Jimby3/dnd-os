@@ -123,7 +123,8 @@ test('DM assigns token vision to one player and server filters the other player'
 	await dm.mouse.click(originX + 735 * scale, originY + 455 * scale, { button: 'right' });
 	await dm.getByRole('menuitem', { name: 'Vision' }).click();
 	await dm.getByRole('menuitemradio', { name: 'Normal' }).click();
-	await expect(first.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
+	await expect(first.getByLabel('Visible tokens')).toContainText('Warden at');
+	await expect(first.getByLabel('Visible tokens')).not.toContainText('Goblin at');
 	await expect(second.getByLabel('Visible tokens').locator('li')).toHaveCount(0);
 	await dmContext.close();
 	await first.context().close();

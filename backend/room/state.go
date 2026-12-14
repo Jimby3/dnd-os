@@ -363,6 +363,21 @@ func (s State) visibleCells(account string) (map[string]bool, map[string]bool) {
 			}
 		}
 	}
+	if account != "" {
+		for _, token := range s.Tokens {
+			if token.Hidden || token.OwnerAccountID != account {
+				continue
+			}
+			half := float64(max(token.Size, 1)) * grid / 2
+			for y := max(0, int(math.Floor((token.Y-half)/step))); float64(y)*step < token.Y+half && float64(y)*step < s.Map.Height; y++ {
+				for x := max(0, int(math.Floor((token.X-half)/step))); float64(x)*step < token.X+half && float64(x)*step < s.Map.Width; x++ {
+					key := cellKey(x, y)
+					visible[key] = true
+					explored[key] = true
+				}
+			}
+		}
+	}
 	return visible, explored
 }
 func (s State) exploredForView(explored map[string]bool) map[string]bool {
