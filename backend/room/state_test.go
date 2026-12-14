@@ -826,3 +826,26 @@ func TestOwnedTokenFootprintVisibility(t *testing.T) {
 		})
 	}
 }
+
+// An owner may set the token size, so a resize must not uncover the fogged map.
+func TestOwnerResizeDoesNotUncoverMap(t *testing.T) {
+	s := tokenState()
+	s.Tokens["far"] = Token{ID: "far", Name: "Far", X: 665, Y: 665, Size: 1}
+	if _, err := apply(&s, DM, "dm", "fog.add", `{"id":"hide","mode":"hide","shape":"rect","points":[[0,0],[700,700]]}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := apply(&s, Player, "p1", "token.update", `{"id":"mine","size":10}`); err != nil {
+		t.Fatal(err)
+	}
+	view := s.ForAccount(Player, "p1")
+	if _, ok := view.Tokens["mine"]; !ok {
+		t.Fatal("owner lost the resized token")
+	}
+	if _, ok := view.Tokens["far"]; ok {
+		t.Fatal("resize exposed a fogged token")
+	}
+	// Four 70-pixel squares centered at 350 span cells 10 to 24 on each axis.
+	if len(view.Visibility) != 15*15 {
+		t.Fatalf("resize revealed %d cells, want %d", len(view.Visibility), 15*15)
+	}
+}

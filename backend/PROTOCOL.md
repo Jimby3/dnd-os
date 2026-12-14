@@ -136,6 +136,7 @@ The server sends `view.set` after token, wall, fog, asset, and map changes. Map 
 Owned tokens provide vision to their owner. Token light provides shared vision. Radii use map grid squares. Walls block dynamic vision and light.
 
 Each non-hidden owned token also reveals its square footprint cells to its owner, even with light and vision at zero.
+The revealed footprint is at most 4 by 4 squares, centered on the token, because owners can resize their tokens.
 This fallback requires a nonempty owner account. It changes neither radius and gives other players no fallback cells.
 The cells reveal map pixels, unhidden token centers, and overlapping props under the existing filters.
 Hidden tokens receive no fallback and remain unavailable to every player, including their owner.
