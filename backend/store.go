@@ -20,7 +20,7 @@ type Store struct {
 var ErrInvalidPermissionOverride = errors.New("permission override account is not a player in this campaign")
 var ErrSceneNotFound = errors.New("scene not found")
 var ErrSceneName = errors.New("scene name must contain 1 to 100 characters")
-var ErrSceneExists = errors.New("a scene with this name already exists")
+var ErrSceneExists = room.ErrSceneExists
 var ErrSceneActive = errors.New("the active scene cannot be deleted")
 
 func validSceneName(name string) (string, error) {

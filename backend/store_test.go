@@ -11,7 +11,26 @@ import (
 	"time"
 
 	"dnd-os/backend/room"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+func TestSceneErrorDuplicateName(t *testing.T) {
+	duplicate := &pgconn.PgError{Code: "23505", ConstraintName: "scenes_campaign_id_name_key"}
+	mapped := sceneError(duplicate)
+	if !errors.Is(mapped, room.ErrSceneExists) {
+		t.Fatalf("duplicate error=%v", mapped)
+	}
+	if status := sceneStatus(mapped); status != 409 {
+		t.Fatalf("duplicate status=%d want 409", status)
+	}
+	otherConstraint := &pgconn.PgError{Code: "23505", ConstraintName: "other_key"}
+	ordinary := errors.New("storage unavailable")
+	for _, err := range []error{otherConstraint, ordinary, nil} {
+		if got := sceneError(err); got != err {
+			t.Fatalf("sceneError(%v)=%v want unchanged error", err, got)
+		}
+	}
+}
 
 func TestStoreOperationsAndConstraints(t *testing.T) {
 	if os.Getenv("PGHOST") == "" {

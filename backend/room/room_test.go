@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -18,12 +19,15 @@ type memoryStore struct {
 }
 
 type sceneMemoryStore struct {
-	mu       sync.Mutex
-	state    State
-	scenes   map[string]State
-	active   string
-	sequence int
-	failSave bool
+	mu             sync.Mutex
+	state          State
+	scenes         map[string]State
+	names          map[string]string
+	active         string
+	sequence       int
+	failSave       bool
+	createErr      error
+	createAttempts int
 }
 
 func cloneState(t State) State {
@@ -49,12 +53,25 @@ func (m *sceneMemoryStore) ActiveScene(context.Context, string) (string, error) 
 func (m *sceneMemoryStore) CreateScene(_ context.Context, _ string, name string, state State) (Scene, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.createAttempts++
+	if m.createErr != nil {
+		return Scene{}, m.createErr
+	}
+	for _, existing := range m.names {
+		if existing == name {
+			return Scene{}, ErrSceneExists
+		}
+	}
 	m.sequence++
 	id := fmt.Sprint(m.sequence)
 	if m.scenes == nil {
 		m.scenes = map[string]State{}
 	}
+	if m.names == nil {
+		m.names = map[string]string{}
+	}
 	m.scenes[id] = cloneState(state)
+	m.names[id] = name
 	return Scene{ID: id, Name: name}, nil
 }
 func (m *sceneMemoryStore) SwitchScene(_ context.Context, _ string, from string, saved State, to string, live State) error {
@@ -280,6 +297,139 @@ func TestSceneSwitchSavesLiveSceneLoadsTargetAndFiltersSnapshots(t *testing.T) {
 	}
 	cancel()
 	<-r.done
+}
+
+func TestSceneSwitchPreservesUnassignedLiveTable(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		occupied []string
+		want     string
+	}{
+		{name: "unused", want: "Current table"},
+		{name: "legacy collisions", occupied: []string{"Current table", "Current table (live)", "Current table (saved)"}, want: "Current table 2"},
+		{name: "numbered gap", occupied: []string{"Current table", "Current table (live)", "Current table (saved)", "Current table 2", "Current table 4"}, want: "Current table 3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			live := Empty()
+			live.Rev = 4
+			live.Map = &Map{URL: "/live.png", Width: 100, Height: 100, Grid: 10, FeetPerGrid: 5}
+			live.Tokens["hero"] = Token{ID: "hero", Name: "Keep"}
+			live.Fog = []Fog{{ID: "fog", Mode: "hide", Shape: "rect"}}
+			live.Explored = map[string]map[string]bool{"player": {"1:2": true}}
+			target := Empty()
+			target.Rev = 70
+			target.Map = &Map{URL: "/target.png", Width: 200, Height: 200, Grid: 10, FeetPerGrid: 5}
+			store := &sceneMemoryStore{state: cloneState(live), scenes: map[string]State{"target": cloneState(target)}, names: map[string]string{"target": "Target"}}
+			before := map[string]State{"target": cloneState(target)}
+			beforeNames := map[string]string{"target": "Target"}
+			for i, name := range tc.occupied {
+				id := fmt.Sprintf("occupied-%d", i)
+				state := Empty()
+				state.Tokens[id] = Token{ID: id, Name: name}
+				store.scenes[id] = cloneState(state)
+				store.names[id] = name
+				before[id] = cloneState(state)
+				beforeNames[id] = name
+			}
+			r := New("campaign", live, store)
+			ctx, cancel := context.WithCancel(context.Background())
+			go r.Run(ctx)
+			t.Cleanup(func() { cancel(); <-r.done })
+			dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 8), Done: make(chan struct{})}
+			r.Join(dm)
+			<-dm.Send
+			if _, err := r.Scene(context.Background(), "switch", "target", ""); err != nil {
+				t.Fatal(err)
+			}
+			var snapshot struct {
+				Type  string `json:"type"`
+				State State  `json:"state"`
+			}
+			if err := json.Unmarshal(<-dm.Send, &snapshot); err != nil {
+				t.Fatal(err)
+			}
+			target.Rev = live.Rev + 1
+			if snapshot.Type != "snapshot" || !reflect.DeepEqual(cloneState(snapshot.State), cloneState(target)) {
+				t.Fatalf("target snapshot=%+v want %+v", snapshot, target)
+			}
+			store.mu.Lock()
+			active, savedLive := store.active, cloneState(store.state)
+			preservedID, preservedName := "", ""
+			for id, previous := range before {
+				if !reflect.DeepEqual(store.scenes[id], previous) || store.names[id] != beforeNames[id] {
+					t.Errorf("existing scene %q changed: %+v", id, store.scenes[id])
+				}
+			}
+			for id, state := range store.scenes {
+				if _, ok := before[id]; !ok {
+					preservedID, preservedName = id, store.names[id]
+					if !reflect.DeepEqual(state, cloneState(presetState(live))) {
+						t.Errorf("preserved scene lost live state: %+v", state)
+					}
+				}
+			}
+			count := len(store.scenes)
+			store.mu.Unlock()
+			if count != len(before)+1 || preservedID == "" || preservedName != tc.want {
+				t.Fatalf("preserved ID=%q name=%q count=%d want name=%q count=%d", preservedID, preservedName, count, tc.want, len(before)+1)
+			}
+			if active != "target" || !reflect.DeepEqual(savedLive, cloneState(target)) {
+				t.Fatalf("active=%q live=%+v want target", active, savedLive)
+			}
+			if _, err := r.Scene(context.Background(), "switch", preservedID, ""); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(<-dm.Send, &snapshot); err != nil {
+				t.Fatal(err)
+			}
+			live.Rev += 2
+			if !reflect.DeepEqual(cloneState(snapshot.State), cloneState(live)) {
+				t.Fatalf("return snapshot lost live state: %+v want %+v", snapshot.State, live)
+			}
+		})
+	}
+}
+
+func TestSceneSwitchPreserveCreateError(t *testing.T) {
+	for _, injected := range []error{errors.New("storage unavailable"), context.DeadlineExceeded} {
+		t.Run(injected.Error(), func(t *testing.T) {
+			live := Empty()
+			live.Rev = 3
+			live.Tokens["live"] = Token{ID: "live", Name: "Keep"}
+			target := Empty()
+			store := &sceneMemoryStore{state: cloneState(live), scenes: map[string]State{"target": cloneState(target)}, createErr: injected}
+			r := New("campaign", live, store)
+			ctx, cancel := context.WithCancel(context.Background())
+			go r.Run(ctx)
+			t.Cleanup(func() { cancel(); <-r.done })
+			dm := &Client{Role: DM, Account: "dm", Send: make(chan []byte, 8), Done: make(chan struct{})}
+			r.Join(dm)
+			<-dm.Send
+			if _, err := r.Scene(context.Background(), "switch", "target", ""); !errors.Is(err, injected) {
+				t.Fatalf("switch error=%v want %v", err, injected)
+			}
+			store.mu.Lock()
+			if store.createAttempts != 1 || store.sequence != 0 || len(store.scenes) != 1 || len(store.names) != 0 || store.active != "" || !reflect.DeepEqual(store.state, cloneState(live)) || !reflect.DeepEqual(store.scenes["target"], cloneState(target)) {
+				t.Errorf("failed preservation changed storage or retried: %+v", store)
+			}
+			store.mu.Unlock()
+			select {
+			case message := <-dm.Send:
+				t.Fatalf("failed preservation sent client update: %s", message)
+			default:
+			}
+			r.Join(dm)
+			var snapshot struct {
+				State State `json:"state"`
+			}
+			if err := json.Unmarshal(<-dm.Send, &snapshot); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(cloneState(snapshot.State), cloneState(live)) {
+				t.Fatalf("failed preservation changed room state: %+v", snapshot.State)
+			}
+		})
+	}
 }
 
 func TestFailedSceneSwitchKeepsLiveStateAndSendsNoSnapshot(t *testing.T) {
