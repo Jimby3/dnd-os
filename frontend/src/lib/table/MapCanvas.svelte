@@ -34,6 +34,7 @@
 		type TokenRequest
 	} from './state';
 	import { conditionBadge, inBox } from './selection';
+	import { resizeLabelPosition } from './resizeLabel';
 	import { toast } from './toast.svelte';
 	let {
 		pen,
@@ -51,6 +52,7 @@
 		showPointers = true,
 		focusPlayers = false,
 		panTool,
+		mapViewControls,
 		selection,
 		select,
 		openMenu,
@@ -88,6 +90,7 @@
 		/** A DM ping pans every player view to the point. */
 		focusPlayers?: boolean;
 		panTool: boolean;
+		mapViewControls?: HTMLElement;
 		/** Selected token ids. */
 		selection: string[];
 		select: (ids: string[]) => void;
@@ -881,7 +884,7 @@
 		handle.cursor = 'nwse-resize';
 		const g = room.map?.grid || 70,
 			t = sizeTarget(),
-			key = JSON.stringify([t, zoom, g]);
+			key = JSON.stringify([t, zoom, g, !!resizing]);
 		if (key === handleKey) return;
 		handleKey = key;
 		handle.clear();
@@ -905,7 +908,23 @@
 				? radiusLabel(t.size, room.map?.feetPerGrid || 5)
 				: `${t.size}×${t.size}`;
 		handleLabel.scale.set(1 / zoom);
-		handleLabel.position.set(cx + 2 * r, cy + 2 * r);
+	}
+	function placeResizeLabel(t: SizeTarget) {
+		const side = t.size * (room.map?.grid || 70),
+			handlePoint = world.toGlobal({ x: t.left + side, y: t.top + side }),
+			hostRect = host.getBoundingClientRect(),
+			controlsRect = mapViewControls?.getBoundingClientRect(),
+			bottomLimit =
+				controlsRect && controlsRect.width > 0 && controlsRect.height > 0
+					? Math.max(0, Math.min(app.screen.height, controlsRect.top - hostRect.top))
+					: app.screen.height,
+			position = resizeLabelPosition(
+				handlePoint,
+				{ width: handleLabel.width * zoom, height: handleLabel.height * zoom },
+				app.screen,
+				bottomLimit
+			);
+		handleLabel.position.copyFrom(world.toLocal(position));
 	}
 	function redrawTokens() {
 		if (!ready) return;
@@ -1815,6 +1834,7 @@
 			// Name tags follow their token every frame and keep their screen size on every zoom change.
 			instance.ticker.add(() => {
 				drawHandle();
+				if (resizing && handleLabel.visible) placeResizeLabel(resizing);
 				for (const [id, tag] of tags) tag.position.copyFrom(views.get(id)!.position);
 				if (labelZoom === world.scale.x) return;
 				labelZoom = world.scale.x;

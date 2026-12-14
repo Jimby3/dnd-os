@@ -32,12 +32,12 @@ test.afterAll(() => {
 });
 
 // Screen point of a map point while a 1400x900 map is fitted to the canvas.
-async function mapPoint(page: Page, x: number, y: number) {
+async function mapPoint(page: Page, x: number, y: number, offset = { x: 0, y: 0 }) {
 	const box = (await page.locator('canvas:not(.dice-canvas)').boundingBox())!;
 	const scale = Math.min(box.width / 1400, box.height / 900) * 0.96;
 	return {
-		x: box.x + (box.width - 1400 * scale) / 2 + x * scale,
-		y: box.y + (box.height - 900 * scale) / 2 + y * scale
+		x: box.x + (box.width - 1400 * scale) / 2 + x * scale + offset.x,
+		y: box.y + (box.height - 900 * scale) / 2 + y * scale + offset.y
 	};
 }
 
@@ -170,28 +170,83 @@ test('DM finds a prop, drags it to a cell, the player sees it, and Delete remove
 	const under = await mapPoint(player, 735, 455);
 	await player.mouse.click(under.x, under.y);
 	await expect(player.getByRole('toolbar', { name: 'Selected tokens' })).toBeVisible();
+	const offset = { x: 0, y: 0 };
 	if (shots) {
 		await dm.keyboard.press('Escape');
 		await dm.screenshot({ path: `${shots}/effect-1400.png` });
-		// Hold the resize handle at the footprint corner to show the radius label.
-		const body = await mapPoint(dm, 1000, 300),
-			corner = await mapPoint(dm, 1120, 770);
+		// Pan the eight-square handle one grid square above-left of the final corner.
+		const body = await mapPoint(dm, 1000, 300, offset);
 		await dm.mouse.click(body.x, body.y);
+		const canvas = (await dm.locator('canvas:not(.dice-canvas)').boundingBox())!,
+			controls = (await dm.getByRole('navigation', { name: 'Map view' }).boundingBox())!,
+			corner = await mapPoint(dm, 1120, 770, offset),
+			next = await mapPoint(dm, 1190, 840, offset),
+			final = { x: canvas.x + canvas.width - 24, y: controls.y - 24 },
+			delta = { x: final.x - next.x, y: final.y - next.y },
+			center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+		await dm.mouse.move(center.x, center.y);
+		await dm.mouse.down({ button: 'middle' });
+		await dm.mouse.move(center.x + delta.x, center.y + delta.y, { steps: 5 });
+		await dm.mouse.up({ button: 'middle' });
+		offset.x += delta.x;
+		offset.y += delta.y;
+		corner.x += delta.x;
+		corner.y += delta.y;
 		await dm.mouse.move(corner.x, corner.y);
 		await dm.mouse.down();
-		const out = await mapPoint(dm, 1050, 700);
-		await dm.mouse.move(out.x, out.y, { steps: 5 });
-		await dm.screenshot({ path: `${shots}/effect-resize-1400.png` });
-		await dm.mouse.move(corner.x, corner.y, { steps: 5 });
+		await dm.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+		);
+		await dm.screenshot({ path: `${shots}/resize-press-1400.png` });
+		await dm.mouse.move(final.x, final.y, { steps: 5 });
+		await dm.screenshot({ path: `${shots}/resize-grown-1400.png` });
 		await dm.mouse.up();
-		await expect(dm.getByLabel('Placed assets').getByText('effect asset at 840, 490, 8×8')).toBeAttached();
+		await expect(dm.getByLabel('Placed assets').getByText('effect asset at 875, 525, 9×9')).toBeAttached();
+		await dm.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+		);
+		await dm.screenshot({ path: `${shots}/resize-release-1400.png` });
+		const grown = await mapPoint(dm, 1190, 840, offset);
+		await dm.mouse.move(grown.x, grown.y);
+		await dm.mouse.down();
+		await dm.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+		);
+		await dm.mouse.up();
+		await expect(dm.getByLabel('Placed assets').getByText('effect asset at 875, 525, 9×9')).toBeAttached();
 		await player.screenshot({ path: `${shots}/effect-player.png` });
 	}
 
 	if (shots) {
 		await dm.setViewportSize({ width: 390, height: 800 });
 		await dm.getByRole('button', { name: 'Fit map' }).click();
+		offset.x = 0;
+		offset.y = 0;
 		await dm.screenshot({ path: `${shots}/effect-390.png` });
+		await dm.keyboard.press('Escape');
+		const body = await mapPoint(dm, 1000, 300, offset);
+		await dm.mouse.click(body.x, body.y);
+		const canvas = (await dm.locator('canvas:not(.dice-canvas)').boundingBox())!,
+			controls = (await dm.getByRole('navigation', { name: 'Map view' }).boundingBox())!,
+			corner = await mapPoint(dm, 1190, 840, offset),
+			final = { x: canvas.x + canvas.width - 24, y: controls.y - 24 },
+			delta = { x: final.x - corner.x, y: final.y - corner.y },
+			center = { x: canvas.x + canvas.width / 2, y: canvas.y + canvas.height / 2 };
+		await dm.mouse.move(center.x, center.y);
+		await dm.mouse.down({ button: 'middle' });
+		await dm.mouse.move(center.x + delta.x, center.y + delta.y, { steps: 5 });
+		await dm.mouse.up({ button: 'middle' });
+		offset.x += delta.x;
+		offset.y += delta.y;
+		const handle = await mapPoint(dm, 1190, 840, offset);
+		await dm.mouse.move(handle.x, handle.y);
+		await dm.mouse.down();
+		await dm.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+		);
+		await dm.screenshot({ path: `${shots}/resize-press-390.png` });
+		await dm.mouse.up();
+		await expect(dm.getByLabel('Placed assets').getByText('effect asset at 875, 525, 9×9')).toBeAttached();
 		await dm.getByRole('button', { name: 'DM panels' }).click();
 		await dm.getByRole('group', { name: 'DM panels' }).getByRole('button', { name: 'Props' }).click();
 		await dm.screenshot({ path: `${shots}/props-390.png` });
